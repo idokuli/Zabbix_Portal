@@ -6,6 +6,9 @@ from Zabbix_Base import ZabbixBase
 
 logger = logging.getLogger(__name__)
 
+# Upper bound on events read to rank triggers, so one busy window can't pull the whole table.
+_MAX_COUNTED_EVENTS = 50000
+
 SEVERITY_MAP = {
     0: "Not classified",
     1: "Information",
@@ -84,35 +87,50 @@ class ReportManager(ZabbixBase):
 
     # ── Top Triggers ───────────────────────────────────────────────────
 
+    def _count_problem_events(self, since: int) -> dict[str, tuple[int, int]]:
+        """Return {triggerid: (problem_count, last_fired_clock)} for trigger problem events
+        since `since`. Newest events are kept if the window holds more than
+        _MAX_COUNTED_EVENTS, so a very busy server under-counts the oldest ones."""
+        events = self.zapi.event.get(
+            source=0,  # trigger events
+            object=0,
+            value=1,  # PROBLEM (not OK) events only
+            time_from=since,
+            output=["eventid", "objectid", "clock"],
+            sortfield=["clock"],
+            sortorder="DESC",
+            limit=_MAX_COUNTED_EVENTS,
+        )
+        counts: dict[str, tuple[int, int]] = {}
+        for e in events:
+            tid = e["objectid"]
+            n, last = counts.get(tid, (0, 0))
+            counts[tid] = (n + 1, max(last, int(e["clock"])))
+        return counts
+
     def get_top_triggers(
         self, limit: int = 100, severity_min: int = 0, hours: int = 24
     ) -> list[dict]:
+        """Triggers ranked by how many times they went into PROBLEM in the window.
+
+        A trigger that fired often but is fine now still appears; a currently-firing
+        trigger with no new event in the window does not (its problem started earlier)."""
         if not self.zapi:
             return []
         try:
-            since = int(time.time()) - hours * 3600
+            counts = self._count_problem_events(int(time.time()) - hours * 3600)
+            if not counts:
+                return []
             params: dict[str, Any] = dict(
-                output=[
-                    "triggerid",
-                    "description",
-                    "priority",
-                    "lastchange",
-                    "status",
-                    "value",
-                ],
+                triggerids=list(counts),
+                output=["triggerid", "description", "priority", "lastchange", "status", "value"],
                 selectHosts=["hostid", "host", "name"],
                 selectLastEvent=["eventid", "clock", "acknowledged"],
-                sortfield="lastchange",
-                sortorder="DESC",
-                limit=limit,
-                only_true=True,
-                filter={"status": 0},
-                lastChangeSince=since,
             )
             if severity_min > 0:
-                params["filter"]["priority"] = list(range(severity_min, 6))
+                params["filter"] = {"priority": list(range(severity_min, 6))}
             triggers = self.zapi.trigger.get(**params)
-            return [
+            rows = [
                 {
                     "triggerid": t["triggerid"],
                     "description": t["description"],
@@ -123,9 +141,14 @@ class ReportManager(ZabbixBase):
                     "value": int(t["value"]),
                     "hosts": t.get("hosts", []),
                     "last_event": t.get("lastEvent"),
+                    "problem_count": counts[t["triggerid"]][0],
+                    "last_fired": counts[t["triggerid"]][1],
                 }
                 for t in triggers
+                if t["triggerid"] in counts
             ]
+            rows.sort(key=lambda r: (-r["problem_count"], -r["last_fired"]))
+            return rows[:limit]
         except Exception as e:
             logger.exception("get_top_triggers failed")
             raise RuntimeError(str(e)) from e
@@ -198,8 +221,13 @@ class ReportManager(ZabbixBase):
 
     # ── Notifications (Zabbix delivery history) ───────────────────────
 
-    def get_notification_history(self, hours: int = 24, limit: int = 500) -> list[dict]:
-        """Return recent Zabbix notification deliveries (alerts sent to users by Zabbix actions)."""
+    def get_notification_history(
+        self, hours: int = 24, limit: int = 500, include_commands: bool = False
+    ) -> list[dict]:
+        """Return recent Zabbix notification deliveries (alerts sent to users by Zabbix actions).
+
+        Remote commands run by actions (alerttype 1) are left out unless include_commands is
+        set; rows carry `alerttype` (0 message, 1 remote command) either way."""
         if not self.zapi:
             return []
         import time as _time
@@ -215,19 +243,23 @@ class ReportManager(ZabbixBase):
                     "clock",
                     "sendto",
                     "subject",
+                    "message",
                     "status",
+                    "retries",
                     "error",
+                    "eventid",
+                    "alerttype",
                 ],
                 time_from=since,
                 sortfield="clock",
                 sortorder="DESC",
                 limit=limit,
             )
-            if self._zabbix_version < (7, 0):
+            if self._zabbix_version < (7, 0) and not include_commands:
                 kwargs["alerttype"] = 0
             alerts = self.zapi.alert.get(**kwargs)
-            # Keep only notification-type alerts on Zabbix 7+ (alerttype=0 means notification)
-            if self._zabbix_version >= (7, 0):
+            # Zabbix 7 dropped the alerttype request filter, so filter here (0 = message)
+            if self._zabbix_version >= (7, 0) and not include_commands:
                 alerts = [a for a in alerts if str(a.get("alerttype", "0")) == "0"]
             # Batch-fetch usernames and media type names
             user_ids = list({a["userid"] for a in alerts if a.get("userid")})
@@ -260,6 +292,10 @@ class ReportManager(ZabbixBase):
                     "error": a.get("error", ""),
                     "username": user_map.get(a.get("userid", ""), a.get("userid", "")),
                     "media_type": mtype_map.get(a.get("mediatypeid", ""), ""),
+                    "message": a.get("message", ""),
+                    "retries": int(a.get("retries", 0) or 0),
+                    "eventid": a.get("eventid", ""),
+                    "alerttype": int(a.get("alerttype", 0) or 0),
                 }
                 for a in alerts
             ]

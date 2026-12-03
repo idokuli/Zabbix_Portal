@@ -1,3 +1,4 @@
-"use client";
-import { Reports } from "../../views/Reports";
-export default Reports;
+import { redirect } from "next/navigation";
+
+const Page = () => redirect("/reports/availability");
+export default Page;

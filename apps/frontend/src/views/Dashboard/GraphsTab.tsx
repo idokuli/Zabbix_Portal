@@ -3,20 +3,6 @@
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
-import AddIcon from "@mui/icons-material/Add";
-import SaveIcon from "@mui/icons-material/Save";
-import ShowChartOutlinedIcon from "@mui/icons-material/ShowChart";
-import {
-  Alert,
-  Box,
-  Button,
-  Divider,
-  IconButton,
-  Skeleton,
-  Snackbar,
-  Tooltip,
-  Typography,
-} from "@mui/material";
 import {
   CategoryScale,
   Chart as ChartJS,
@@ -29,7 +15,12 @@ import {
   Title,
 } from "chart.js";
 import ZoomPlugin from "chartjs-plugin-zoom";
+import { LineChart, Plus, Save } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import {
   type AlertEvent,
   api,
@@ -222,45 +213,53 @@ export const GraphsTab = () => {
 
   if (!loaded) {
     return (
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+      <div className="grid grid-cols-2 gap-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-          <Skeleton key={i} variant="rectangular" height={320} sx={{}} />
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
+            key={i}
+            className="h-80 animate-pulse rounded-[var(--radius-lg)] bg-surface-raised"
+          />
         ))}
-      </Box>
+      </div>
     );
   }
 
+  const saveTip = isAllScope
+    ? "Read-only across teams"
+    : saving
+      ? "Saving…"
+      : isDirty
+        ? "Save layout"
+        : "Layout saved";
+
   return (
-    <Box>
+    <div>
       <TabHeader
         title="Graphs"
         description="Zabbix native graphs arranged in a customisable drag-and-drop layout."
         count={widgets.length}
       />
-      {/* Toolbar */}
-      <Box
-        sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 2 }}
-      >
-        {/* Add graph */}
-        <Tooltip title={isAllScope ? "Read-only across teams" : ""}>
-          <span>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-              onClick={() => setAddOpen(true)}
-              disabled={isAllScope}
-              sx={{ fontSize: "0.75rem", height: 28, px: 1.5 }}
-            >
-              Add Graph
-            </Button>
-          </span>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                disabled={isAllScope}
+              >
+                <Plus className="size-4" />
+                Add graph
+              </Button>
+            </span>
+          </TooltipTrigger>
+          {isAllScope && <TooltipContent>Read-only across teams</TooltipContent>}
         </Tooltip>
 
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        <span className="h-5 w-px bg-border" />
 
-        {/* Dashboard pages */}
         <DashboardPageManager
           kind="dashboard"
           scope={saveScope}
@@ -269,12 +268,9 @@ export const GraphsTab = () => {
           onPageChange={handlePageChange}
         />
 
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        <span className="h-5 w-px bg-border" />
 
-        {/* Layout scope + save */}
-        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-          Layout:
-        </Typography>
+        <span className="whitespace-nowrap text-xs text-text-muted">Layout:</span>
         <LayoutScopeSelect
           scope={saveScope}
           onChange={(newScope) => {
@@ -295,56 +291,36 @@ export const GraphsTab = () => {
               .catch(() => {});
           }}
         />
-        <Tooltip
-          title={
-            isAllScope
-              ? "Read-only across teams"
-              : saving
-                ? "Saving…"
-                : isDirty
-                  ? "Save layout"
-                  : "Layout saved"
-          }
-        >
-          <span>
-            <IconButton
-              size="small"
-              color={isDirty ? "warning" : "default"}
-              onClick={saveLayout}
-              disabled={!isDirty || saving || isAllScope}
-            >
-              <SaveIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span>
+              <button
+                type="button"
+                aria-label={saveTip}
+                onClick={saveLayout}
+                disabled={!isDirty || saving || isAllScope}
+                className={cn(
+                  "cursor-pointer rounded p-1.5 disabled:cursor-default disabled:opacity-40",
+                  isDirty ? "text-warning hover:bg-warning-soft" : "text-text-muted",
+                )}
+              >
+                <Save className="size-[18px]" />
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{saveTip}</TooltipContent>
         </Tooltip>
-      </Box>
+      </div>
 
-      {/* Empty state */}
       {widgets.length === 0 ? (
-        <Box
-          sx={{
-            py: 10,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 2,
-            border: "1px dashed",
-            borderColor: "divider",
-          }}
-        >
-          <ShowChartOutlinedIcon sx={{ fontSize: 48, color: "text.disabled" }} />
-          <Typography color="text.secondary" variant="body2">
-            No graphs added yet
-          </Typography>
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={<AddIcon />}
-            onClick={() => setAddOpen(true)}
-          >
+        <div className="flex flex-col items-center gap-3 rounded-[var(--radius-lg)] border border-dashed border-border-strong py-16">
+          <LineChart className="size-10 text-text-faint" />
+          <p className="text-sm text-text-muted">No graphs added yet</p>
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" />
             Add your first graph
           </Button>
-        </Box>
+        </div>
       ) : (
         <AutoWidthGridLayout
           layout={layout}
@@ -374,21 +350,10 @@ export const GraphsTab = () => {
         onAdd={addWidget}
         existingIds={existingIds}
       />
-      <Snackbar
-        open={!!saveError}
-        autoHideDuration={4000}
+      <Toast
+        state={{ open: !!saveError, message: saveError, severity: "error" }}
         onClose={() => setSaveError("")}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          severity="error"
-          onClose={() => setSaveError("")}
-          variant="filled"
-          sx={{ fontSize: "0.82rem" }}
-        >
-          {saveError}
-        </Alert>
-      </Snackbar>
-    </Box>
+      />
+    </div>
   );
 };

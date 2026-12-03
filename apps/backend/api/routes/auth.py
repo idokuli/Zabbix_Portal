@@ -5,6 +5,7 @@ from Auth import create_token, get_current_user, hash_password, verify_password
 import User_Management as um
 from api.limiter import limiter
 from api.schemas import LoginRequest
+from permissions import permissions_for_roles
 from ldap_auth import LdapUserNotFoundError, authenticate_ldap, is_ldap_enabled
 
 logger = logging.getLogger(__name__)
@@ -135,4 +136,9 @@ def ldap_status():
 
 @router.get("/auth/me", tags=["Auth"], summary="Current user")
 def me(current_user: dict = Depends(get_current_user)):
-    return current_user
+    """The token's claims plus what the caller's roles allow, read fresh so a changed custom
+    role shows up without a new sign-in (the roles themselves still come from the token)."""
+    return {
+        **current_user,
+        "permissions": sorted(permissions_for_roles(current_user.get("roles", []))),
+    }

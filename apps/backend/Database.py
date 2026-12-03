@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS dashboard_pages (
     UNIQUE(owner_type, owner_id, kind, page_key)
 );
 
+CREATE TABLE IF NOT EXISTS portal_roles (
+    key         VARCHAR(64) PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    permissions TEXT[] NOT NULL DEFAULT '{}',
+    created_by  INTEGER REFERENCES team_users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS alert_rules (
     id         SERIAL PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES team_users(id) ON DELETE CASCADE,
@@ -344,6 +353,11 @@ def init_db() -> None:
             lock_held = True
             cur.execute(_SCHEMA)
             cur.execute(_MIGRATIONS)
+            # Commit BEFORE releasing the lock. The lock is session-scoped, so it is freed the
+            # instant pg_advisory_unlock runs — if the schema were still uncommitted, the next
+            # worker would get the lock, not see the new tables yet, try to CREATE them too, and
+            # fail with a UniqueViolation on pg_type_typname_nsp_index once we commit.
+            conn.commit()
             cur.execute("SELECT pg_advisory_unlock(%s)", (_SCHEMA_LOCK_KEY,))
             cur.execute(_RESET_LOCK_TIMEOUT)
         conn.commit()
@@ -481,7 +495,11 @@ def install_notify_triggers() -> None:
                         )
 
             # Every failure path above is now savepoint-contained, so the transaction is
-            # never left aborted here — these two are safe to run unconditionally.
+            # never left aborted here — these two are safe to run unconditionally. Commit first:
+            # the lock is session-scoped, so unlocking before the commit lets the next worker
+            # start while this function/trigger DDL is still uncommitted, which is what produced
+            # "tuple concurrently updated" when four workers started together.
+            conn.commit()
             cur.execute("SELECT pg_advisory_unlock(8472910234)")
             cur.execute(_RESET_LOCK_TIMEOUT)
         conn.commit()

@@ -9,7 +9,6 @@
     "dashboard": "לוח מחוונים",
     "metrics": "מדדים",
     "monitoring": "ניטור",
-    "services": "שירותים",
     "reports": "דוחות",
     "dataCollection": "איסוף נתונים",
     "alerts": "התראות",
@@ -24,7 +23,6 @@
     "graphs": "גרפים",
     "hostMetrics": "מדדי שרת",
     "recentItems": "פריטים אחרונים",
-    "businessServices": "שירותים עסקיים",
     "alertRules": "כללי התראה",
     "zabbixActions": "פעולות Zabbix",
     "templateGroups": "קבוצות תבניות",
@@ -37,16 +35,16 @@
     "topTriggers": "טריגרים מובילים",
     "auditLog": "יומן ביקורת",
     "portalActions": "פעולות פורטל",
-    "actionLog": "יומן פעולות",
     "alertHistory": "היסטוריית התראות",
     "usersGroup": "משתמשים",
     "portalUsers": "משתמשי פורטל",
+    "rolesPermissions": "תפקידים והרשאות",
     "sectionManagement": "ניהול",
     "sectionAdministration": "ניהול מערכת",
-    "userAdmin": "ניהול משתמשים",
+    "userAdmin": "גישת Zabbix",
     "zabbixServer": "שרת Zabbix",
     "userGroups": "קבוצות משתמשים",
-    "userRoles": "תפקידי משתמשים",
+    "userRoles": "תפקידי Zabbix",
     "apiTokens": "אסימוני API",
     "portalLogin": "כניסה לפורטל",
     "proxies": "פרוקסי",
@@ -54,7 +52,8 @@
     "globalMacros": "מאקרו גלובלי",
     "housekeeping": "ניהול שטח",
     "zabbixAuth": "אימות Zabbix",
-    "notificationCenter": "מרכז התראות"
+    "notificationCenter": "מרכז התראות",
+    "notificationMedia": "Notification media"
   },
   "common": {
     "add": "הוסף",
@@ -239,19 +238,11 @@
     "noHistory": "אין נתוני היסטוריה",
     "selectHost": "בחר שרת"
   },
-  "services": {
-    "title": "שירותים",
-    "addService": "הוסף שירות",
-    "noServices": "לא נמצאו שירותים",
-    "sla": "SLA",
-    "status": "סטטוס"
-  },
   "reports": {
     "title": "דוחות",
     "topTriggers": "טריגרים מובילים",
     "auditLog": "יומן ביקורת",
     "portalActions": "פעולות פורטל",
-    "actionLog": "יומן פעולות",
     "availability": "זמינות",
     "notifications": "התראות"
   },

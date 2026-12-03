@@ -5,7 +5,12 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
+
+import "@fontsource/fira-code/latin-400.css";
+import "@fontsource/fira-code/latin-500.css";
+import "@fontsource/fira-code/latin-600.css";
 import "./globals.css";
+import "./tailwind.css";
 
 export const metadata: Metadata = {
   title: "Overwatch",

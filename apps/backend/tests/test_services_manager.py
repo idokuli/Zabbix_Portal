@@ -33,6 +33,7 @@ def _svc():
         "status": "0",
         "description": "",
         "tags": [],
+        "problem_tags": [{"tag": "service", "operator": "0", "value": "shop"}],
         "children": [],
         "parents": [],
     }
@@ -43,7 +44,22 @@ def test_list_services_returns_list(mgr):
     result = mgr.list_services()
     assert isinstance(result, list)
     assert result[0]["serviceid"] == "1"
-    assert result[0]["algorithm_label"] == "Most critical of children"
+    assert result[0]["algorithm_label"] == "Most critical if all children have problems"
+
+
+def test_list_services_returns_problem_tags(mgr):
+    mgr.zapi.service.get.return_value = [_svc()]
+    result = mgr.list_services()
+    assert result[0]["problem_tags"] == [{"tag": "service", "operator": "0", "value": "shop"}]
+    assert "selectProblemTags" in mgr.zapi.service.get.call_args.kwargs
+
+
+def test_algorithm_labels_match_zabbix(mgr):
+    from Services_Manager import SERVICE_ALGORITHM
+
+    assert SERVICE_ALGORITHM[0] == "Set status to OK"
+    assert SERVICE_ALGORITHM[1] == "Most critical if all children have problems"
+    assert SERVICE_ALGORITHM[2] == "Most critical of child services"
 
 
 def test_list_services_with_parentid(mgr):
@@ -62,6 +78,27 @@ def test_create_service_returns_id(mgr):
     mgr.zapi.service.create.return_value = {"serviceids": ["42"]}
     result = mgr.create_service(name="New Service")
     assert result == "42"
+
+
+def test_create_service_sends_parents_and_problem_tags(mgr):
+    mgr.zapi.service.create.return_value = {"serviceids": ["9"]}
+    mgr.create_service(
+        name="Web tier",
+        parent_ids=["1", "2"],
+        problem_tags=[{"tag": "tier", "operator": 2, "value": "web"}, {"tag": ""}],
+    )
+    kwargs = mgr.zapi.service.create.call_args.kwargs
+    assert kwargs["parents"] == [{"serviceid": "1"}, {"serviceid": "2"}]
+    # the blank tag is dropped; operator 2 (contains) is preserved
+    assert kwargs["problem_tags"] == [{"tag": "tier", "operator": 2, "value": "web"}]
+
+
+def test_create_service_without_parents_omits_them(mgr):
+    mgr.zapi.service.create.return_value = {"serviceids": ["9"]}
+    mgr.create_service(name="Top level")
+    kwargs = mgr.zapi.service.create.call_args.kwargs
+    assert "parents" not in kwargs
+    assert "problem_tags" not in kwargs
 
 
 def test_create_service_zapi_none(mgr):
@@ -117,6 +154,25 @@ def test_update_service_true(mgr):
     mgr.zapi.service.update.return_value = {"serviceids": ["1"]}
     result = mgr.update_service("1", name="Updated")
     assert result is True
+
+
+def test_update_service_none_leaves_parents_alone(mgr):
+    mgr.update_service("1", name="X")
+    kwargs = mgr.zapi.service.update.call_args.kwargs
+    assert "parents" not in kwargs
+    assert "problem_tags" not in kwargs
+
+
+def test_update_service_empty_list_clears_parents_and_tags(mgr):
+    mgr.update_service("1", parent_ids=[], problem_tags=[])
+    kwargs = mgr.zapi.service.update.call_args.kwargs
+    assert kwargs["parents"] == []
+    assert kwargs["problem_tags"] == []
+
+
+def test_update_service_sets_parents(mgr):
+    mgr.update_service("1", parent_ids=["7"])
+    assert mgr.zapi.service.update.call_args.kwargs["parents"] == [{"serviceid": "7"}]
 
 
 # ── get_sla_report ────────────────────────────────────────────────────────────
@@ -234,3 +290,50 @@ def test_delete_health_monitor_zapi_none(mgr):
     mgr.zapi = None
     with pytest.raises(RuntimeError):
         mgr.delete_health_monitor("1")
+
+
+# ── get_service_sla_status ────────────────────────────────────────────────────
+
+
+def _sla(slaid="1", status=1):
+    return {
+        "slaid": slaid,
+        "name": f"SLA {slaid}",
+        "slo": 99.9,
+        "period": "PERIOD_WEEKLY",
+        "period_label": "Weekly",
+        "status": status,
+    }
+
+
+def test_service_sla_status_returns_covering_slas(mgr):
+    mgr.list_slas = MagicMock(return_value=[_sla("1")])
+    mgr.zapi.sla.getsli.return_value = {
+        "periods": [{"period_from": 100, "period_to": 200}],
+        "serviceids": ["7"],
+        "sli": [[{"uptime": 90, "downtime": 10, "sli": "99.62", "error_budget": -5}]],
+    }
+    out = mgr.get_service_sla_status("7")
+    assert out == [
+        {
+            "slaid": "1",
+            "name": "SLA 1",
+            "slo": 99.9,
+            "period_label": "Weekly",
+            "sli": 99.62,
+            "uptime": 90,
+            "downtime": 10,
+            "error_budget": -5,
+            "period_from": 100,
+            "period_to": 200,
+        }
+    ]
+    assert mgr.zapi.sla.getsli.call_args.kwargs["serviceids"] == ["7"]
+
+
+def test_service_sla_status_skips_disabled_uncovered_and_failing(mgr):
+    mgr.list_slas = MagicMock(return_value=[_sla("1", status=0), _sla("2"), _sla("3")])
+    # SLA 2 doesn't cover the service (empty result); SLA 3 raises
+    mgr.zapi.sla.getsli.side_effect = [{"periods": [], "sli": [[]]}, Exception("not covered")]
+    assert mgr.get_service_sla_status("7") == []
+    assert mgr.zapi.sla.getsli.call_count == 2  # the disabled SLA is never queried

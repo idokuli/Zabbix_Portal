@@ -1,5 +1,4 @@
-"use client";
-import { Dashboard } from "@/views/Dashboard";
+import { redirect } from "next/navigation";
 
-const Page = () => <Dashboard />;
+const Page = () => redirect("/dashboard/graphs");
 export default Page;

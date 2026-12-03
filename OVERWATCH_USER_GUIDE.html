@@ -327,7 +327,6 @@ footer {
         <li><a href="#hosts">Hosts</a></li>
         <li><a href="#dashboard">Dashboard</a></li>
         <li><a href="#monitoring">Monitoring</a></li>
-        <li><a href="#services">Services &amp; SLA</a></li>
         <li><a href="#reports">Reports</a></li>
         <li><a href="#datacollection">Data Collection</a></li>
         <li><a href="#alerts">Alerts</a></li>
@@ -418,7 +417,7 @@ footer {
 <table>
   <thead><tr><th>Element</th><th>Description</th></tr></thead>
   <tbody>
-  <tr><td><strong>Activity rail</strong></td><td>The narrow icon-only column on the far left. Each icon is one top-level section (Overview, Hosts, Dashboard, Monitoring, Services, Reports, Data Collection, Alerts, Users, Administration). Click an icon to switch sections.</td></tr>
+  <tr><td><strong>Activity rail</strong></td><td>The narrow icon-only column on the far left. Each icon is one top-level section (Overview, Hosts, Dashboard, Monitoring, Reports, Data Collection, Alerts, Users, Administration). Click an icon to switch sections.</td></tr>
   <tr><td><strong>Section panel</strong></td><td>The wider column next to the rail, showing the current section's sub-pages as a list. Sections with no sub-pages (Overview, Hosts) don't get one — the rail alone is enough.</td></tr>
   <tr><td><strong>Collapsing the panel</strong></td><td>Click the already-active rail icon again, or use the <strong>&lt;</strong> chevron in the panel's own header, to hide it and give the page more width. A thin handle stays in its place — click it (or the rail icon again) to bring the panel back.</td></tr>
   </tbody>
@@ -461,17 +460,66 @@ footer {
   <tbody>
   <tr><td><strong>Root</strong></td><td>Full access to everything. Can manage all users, teams, and system settings. Can grant any role.</td></tr>
   <tr><td><strong>Team Lead</strong></td><td>Can manage users within their team, assign hosts, see all admin sections, and unacknowledge problems (reopening them). Cannot manage other team leads or root users.</td></tr>
-  <tr><td><strong>Operator</strong></td><td>Can create, edit, and delete hosts and monitoring configuration (items, triggers, host groups) within their team, view metrics and problems, and acknowledge alerts. Cannot create or delete users or change system settings. The default role assigned to LDAP users on first login.</td></tr>
+  <tr><td><strong>Operator</strong></td><td>Can create and delete hosts, edit host tags, and create, edit and delete items, triggers and health monitors within their team, view metrics and problems, and acknowledge alerts. Cannot create or delete users or change system settings. The default role assigned to LDAP users on first login.</td></tr>
   <tr><td><strong>Member</strong></td><td>Read-only access to the team's hosts and monitoring data. Cannot make changes or acknowledge problems.</td></tr>
   <tr><td><strong>Auditor</strong></td><td>Read-only access across all teams. Can view everything but cannot make changes. Only Root can grant this role.</td></tr>
   </tbody>
 </table>
 </div>
 
-<p>A user can hold multiple roles simultaneously. When a higher role is selected, all lower roles in the hierarchy are automatically selected too (Windows-style cascade). You cannot assign a role higher than your own.</p>
+<p>A user can hold multiple roles simultaneously. When a higher built-in role is selected, all lower ones in the hierarchy are automatically selected too (Windows-style cascade). You cannot assign a role higher than your own.</p>
+
+<h2 id="custom-roles">Roles and permissions page</h2>
+<p>Under <span class="ui">Users → Roles &amp; permissions</span> you can see exactly what each role allows and make <strong>your own roles</strong>. A role is just a set of permissions: switch on the ones you want, give the role a name, and assign it to people from <span class="ui">Portal users</span> (a <em>Custom roles</em> section appears in the role list) or to a whole team as an extra role. Anyone with the <em>Create and edit roles</em> permission — Root and Team Leads by default — can do this.</p>
+<ul>
+  <li><strong>You can only give a role permissions you hold yourself.</strong> Switches for permissions you don't have are greyed out. This means nobody can create a role as a way to gain more access than they already have, and a Team Lead can't create a role that can change platform settings.</li>
+  <li><strong>Creating a role:</strong> click <span class="ui">New role</span>. A two-step form opens. <em>Basics</em>: a name (the form warns you if it clashes with an existing role — names that differ only by spaces, dashes or capitals count as the same), an optional description, and an optional <strong>Start from</strong>, which copies the permissions of an existing role into the new one (only the ones you hold). <em>Permissions</em>: switch on what the role should allow, then click <span class="ui">Create role</span>. The panel on the right shows how many permissions are on in each group. Editing an existing role still happens on the page itself, with <span class="ui">Save changes</span>.</li>
+  <li>You can change or delete the roles <strong>you created</strong>; Root can change or delete any custom role. <strong>Built-in roles</strong> (Root, Team Lead, Operator, Member, Auditor) are shown read-only so you can see what they allow, but can't be edited.</li>
+  <li>A role that is still given to a user or a team can't be deleted — change their roles first. The list shows how many people and teams use each role.</li>
+  <li><strong>People with this role</strong> (shown for every role, including the built-in ones) lists who has it. <span class="ui">Add people</span> gives it to several people at once and the cross on a row takes it away; they keep their other roles, and a person left with no role falls back to Member. The same limits as the Edit User dialog apply: you can only give or take away roles whose permissions you hold yourself, only people in your own team (Root: anyone), and never a Root or Auditor account unless you are Root. The last Root account can't lose the Root role. The change applies the next time that person signs in. You need the <em>Manage portal users</em> permission to see and use this section.</li>
+  <li>Reading what your team's scope shows needs no permission; permissions are for changing things, for seeing every team, and for the audit logs.</li>
+  <li>Changes to a role's permissions apply within a few seconds. Giving someone a different role takes effect the next time they sign in.</li>
+  <li>The per-user <a href="#restrictions">restrictions</a> still apply on top: a role with <em>Create and edit items</em> still can't edit items for a user who has the Items restriction.</li>
+</ul>
+<p>The full list of permissions:</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Area</th><th>Permission</th><th>What it allows</th></tr></thead>
+  <tbody>
+  <tr><td rowspan=4><strong>Hosts</strong></td><td>Create hosts</td><td>Add hosts, import them, and link templates to a host.</td></tr>
+  <tr><td>Edit host settings</td><td>Change a host&#x27;s name, interfaces, groups and status.</td></tr>
+  <tr><td>Edit host tags</td><td>Add, change or remove tags on a host.</td></tr>
+  <tr><td>Delete hosts</td><td>Remove a host from Zabbix.</td></tr>
+  <tr><td rowspan=4><strong>Monitoring</strong></td><td>Create and edit items</td><td>Add, change and delete items. A per-user &#x27;Items&#x27; restriction still removes this.</td></tr>
+  <tr><td>Create and edit triggers</td><td>Add, change and delete triggers. A per-user &#x27;Triggers&#x27; restriction still removes this.</td></tr>
+  <tr><td>Reopen acknowledged problems</td><td>Undo an acknowledgement. Acknowledging itself needs no permission.</td></tr>
+  <tr><td>Manage health monitors</td><td>Create and delete simple URL or host checks.</td></tr>
+  <tr><td rowspan=4><strong>Data collection</strong></td><td>Manage host groups</td><td>Create, rename, delete and fill host groups. A per-user &#x27;Host groups&#x27; restriction still removes this.</td></tr>
+  <tr><td>Manage templates</td><td>Create, edit and delete templates and template groups.</td></tr>
+  <tr><td>Manage maintenance windows</td><td>Schedule and delete maintenance windows.</td></tr>
+  <tr><td>Manage discovery and correlation</td><td>Create and delete discovery rules and event correlation rules.</td></tr>
+  <tr><td rowspan=3><strong>Alerts</strong></td><td>Manage Zabbix actions</td><td>Create, edit, enable and delete trigger, service and discovery actions.</td></tr>
+  <tr><td>Manage media types and scripts</td><td>Create and edit email, chat and webhook media types and scripts.</td></tr>
+  <tr><td>Manage services and SLAs</td><td>Create and delete business services and SLAs.</td></tr>
+  <tr><td rowspan=1><strong>Reports</strong></td><td>See audit logs</td><td>Zabbix audit log, portal actions log, and the text of sent messages.</td></tr>
+  <tr><td rowspan=2><strong>Zabbix</strong></td><td>Manage Zabbix access</td><td>Zabbix user groups, roles, users and notification media.</td></tr>
+  <tr><td>Manage Zabbix infrastructure</td><td>Proxies, proxy groups, global macros, and the item queue.</td></tr>
+  <tr><td rowspan=4><strong>Users and teams</strong></td><td>Manage portal users</td><td>Create, edit, reset passwords for and delete users in your own team.</td></tr>
+  <tr><td>Manage own team</td><td>Members, servers, linked host groups and extra roles of your own team.</td></tr>
+  <tr><td>Create and delete teams</td><td>Create new teams and delete existing ones.</td></tr>
+  <tr><td>Create and edit roles</td><td>Create roles up to your own permissions, and edit or delete the ones you made.</td></tr>
+  <tr><td rowspan=1><strong>Scope</strong></td><td>See every team&#x27;s data</td><td>Read-only view of all teams&#x27; hosts and problems, not only your own.</td></tr>
+  <tr><td rowspan=2><strong>Platform</strong></td><td>Change platform settings</td><td>Portal and Zabbix authentication, LDAP, housekeeping, and manual sync.</td></tr>
+  <tr><td>Manage API tokens</td><td>Create and delete Zabbix API tokens.</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout note">
+  Custom roles are never mapped to a higher Zabbix account type: people with only a custom role get an ordinary Zabbix <em>User</em> account type. For users that are managed by the Zabbix sync, the built-in role still comes from Zabbix, but any custom roles you gave them are kept.
+</div>
 
 <div class="callout info">
-  The admin sections (Data Collection, Alerts, Users, Administration) are only visible in the activity rail for <strong>Root</strong> and <strong>Team Lead</strong> roles. The underlying API endpoints are independently gated — a missing nav icon is not the only access control.
+  Sections such as Zabbix access and Administration, and the Roles page, only appear in the activity rail for people whose roles hold the matching permissions (Root and Team Lead by default). The underlying API endpoints are independently gated — a missing nav icon is not the only access control.
 </div>
 
 <h2 id="restrictions">Restrictions</h2>
@@ -509,14 +557,16 @@ footer {
 
 <h2 id="hosts">Hosts</h2>
 
-<p>Hosts are shown in a sortable table — click any column header to sort ascending, click again for descending, and a third time to clear the sort. Use the search field to filter by name or IP.</p>
+<p>Hosts are shown in a sortable table — click any column header to sort ascending, click again for descending, and a third time to clear the sort. Use the search field to filter by name or IP, and the host-group picker beside it to narrow by group. <strong>Each column header also has a small filter button</strong> beside its name: <em>Name</em>, <em>IP Address</em> and <em>Tags</em> take text (any part of the value, capitals ignored), while <em>Proxy</em> (including "Direct (no proxy)"), <em>Availability</em> and <em>Status</em> let you pick one value. A small dot on a filter button means it is active, and filters combine with each other and with the search. If nothing matches, the table offers <span class="ui">Clear filters</span>.</p>
 
 <h3>Adding a host</h3>
 <ol>
-  <li>Click <span class="ui">Add Host</span>.</li>
-  <li>Fill in: Hostname, IP address, Host group (required), and Templates (optional).</li>
-  <li>Click <span class="ui">Save</span>.</li>
+  <li>Click <span class="ui">Add host</span> at the top right of the Hosts page. A three-step form opens.</li>
+  <li><strong>Basics:</strong> enter the host name and IP address. The form tells you straight away if the name is already taken or contains characters Zabbix does not allow.</li>
+  <li><strong>Monitoring:</strong> optionally pick host groups, a template and a proxy.</li>
+  <li><strong>Review:</strong> choose whether to tag the host with your team, then click <span class="ui">Create host</span>.</li>
 </ol>
+<p>The panel on the right always shows what is about to be created, so you can check it before you confirm. Click a completed step at the top to go back and change it. Clicking outside the form does not close it, so you will not lose what you typed; use <span class="ui">Cancel</span> or the close button.</p>
 
 <h3>Importing hosts from CSV or Excel</h3>
 <ol>
@@ -548,11 +598,26 @@ footer {
     <ul>
       <li><strong>Graph</strong> — a Zabbix native graph for a selected host</li>
       <li><strong>Last Value</strong> — the current reading of a single metric</li>
-      <li><strong>Recent Items</strong> — a table of the most recently added monitoring items</li>
     </ul>
   </li>
   <li>Configure the widget and click <span class="ui">Save</span>.</li>
 </ol>
+
+<h3>Reading a graph</h3>
+<p>Every graph card shows the latest value in large type, with the minimum, average and maximum for the selected range beside it. Under that:</p>
+<ul>
+  <li><strong>Trend</strong> — "Up 12% over the last 3 h", "Down…" or "Stable". It is the real change across the visible range, and needs at least 5 minutes of data.</li>
+  <li><strong>Fill bar</strong> — for any percentage graph, a bar that turns amber at 75% and red at 90%.</li>
+  <li><strong>Disk and storage graphs</strong> — shown as <em>used / free</em> with a stepped line, because storage rarely spikes and recovers; it climbs and stays. They also estimate <strong>days until full</strong> from the visible range. The estimate needs at least an hour of data, and one big file in a short range will make it too pessimistic — pick a longer range for a steadier number.</li>
+  <li><strong>Trigger lines</strong> — if a Zabbix trigger fires when the metric crosses a single value (for example CPU above 90), a dashed line marks it on the graph. Triggers with several conditions are not drawn.</li>
+  <li><strong>Alert rules</strong> — when one of your <em>alert rules</em> has fired on a graph's item in the visible range, the stretch where the value was beyond the rule's level is shaded between the line and a dashed level line, in the rule's severity colour, and the highest value of each wide stretch is labelled. A "Beyond alert rule" entry appears under the graph while something is shaded, and hovering inside a shaded stretch says which rule it is beyond. Zabbix problems still show as small triangles on the line. Text-match rules ("contains") have no level, so they are not drawn.</li>
+  <li><strong>Gaps</strong> — if a host stopped reporting, the line breaks instead of being drawn across the hole.</li>
+  <li><strong>Hover</strong> — pointing at one graph shows a matching marker at the same time on every other graph on the page.</li>
+</ul>
+<p>Click a graph's gear icon to configure it, or the cross to remove it. Both icons appear when you hover over the card.</p>
+
+<h3>Host Metrics</h3>
+<p>The <span class="ui">Host Metrics</span> tab shows one tile per host with live CPU, memory and disk (root volume) bars — green below 75%, amber from 75%, red from 90%. Use the search box, host group, status (<em>All hosts</em>, <em>Needs attention</em>, <em>Critical only</em>) and sort (<em>Busiest first</em> or <em>Name</em>) to narrow it down. Each tile also draws a small line of the host's CPU over the last hour, when there is enough history. Click a tile to open that host's details in <span class="ui">Hosts</span>.</p>
 
 <h3>Pages</h3>
 <p>Dashboards support multiple named pages. Use <span class="ui">Add Page</span> to create tabs within your dashboard, and drag widgets between them.</p>
@@ -664,13 +729,15 @@ footer {
   <li>Optionally assign a custom alert sound for this rule.</li>
   <li>Click <span class="ui">Save</span>.</li>
 </ol>
+<p>Each row shows the item's <strong>current value</strong> under the condition ("now 93.4"), whether the rule is firing, and <strong>when it last fired</strong> (or "Never fired"). The switch in the <em>Active</em> column turns the rule on or off.</p>
 <div class="callout tip">When a rule fires, a notification card appears in the bottom-right corner and is logged in the Notification Center. The rule stays active until the value drops back past the threshold.</div>
 
 <h3>Alert History</h3>
 <p>A log of all alert-rule events — when each rule fired and when it resolved.</p>
 
 <h3 id="items-page">Items</h3>
-<p>Add a monitoring item to a host by picking an item type (Agent, HTTP, SNMP, Database, Script, and around a dozen others) and filling in its form — each type asks for what it needs (a URL for HTTP checks, an OID for SNMP, a script for Script items, and so on).</p>
+<p>The Items page starts empty so it opens quickly: <strong>choose a host</strong> to list its items. If you really need every host's items at once, pick <span class="ui">All hosts (slower)</span> or the link under the empty table — loading them all can take a while on a large installation.</p>
+<p>Click <span class="ui">Add Item</span>. A two-step window opens. <strong>Item type:</strong> 21 types are shown as cards, grouped by where the check runs — by the agent on the host, by the Zabbix server, against devices and remote shells, or from other sources — each with a one-line description. Click a card to continue. <strong>Details:</strong> that type's form, which asks for what it needs (a URL for HTTP checks, an OID for SNMP, a script for Script items, and so on) and has its own <span class="ui">Add item</span> button. The window stays open after you add an item so you can add more; use <span class="ui">Back</span> to change the type and <span class="ui">Close</span> when you are done.</p>
 
 <div class="callout note">
   <span class="panel-title">Auto-create trigger</span>
@@ -684,35 +751,21 @@ footer {
 </div>
 
 <h3>Triggers</h3>
-<p>Lists all triggers across your hosts, with severity and current state. Use <span class="ui">Add Trigger</span> to create one manually against an existing item, with the same numeric-threshold or string-pattern choice described above.</p>
-
-<hr>
-
-<h2 id="services">Services &amp; SLA</h2>
-
-<h3>Services</h3>
-<p>Lists all Zabbix services (logical business nodes such as "Payment API" or "Database Cluster"). You can create, edit, and delete services here. Services can be nested — a parent service aggregates the status of its child services.</p>
-
-<h3>SLA</h3>
-<p>Lists SLA definitions. Each SLA has a target uptime percentage, a measurement period (weekly, monthly, quarterly, or annually), and service tags that define which services it applies to. Click the SLA row to view a detailed report broken down by period.</p>
-<div class="callout note">SLA is a Zabbix 6.0+ feature. If your Zabbix version is older, the SLA tab will always be empty.</div>
-
-<h3>Health Monitors</h3>
-<p>Simple URL or host reachability checks (HTTP GET / ICMP) that are surfaced as service items. Use this tab to add lightweight uptime monitoring without writing full item definitions.</p>
+<p>Like Items, this page starts empty: <strong>choose a host</strong> to list its triggers with severity and current state, or pick <span class="ui">All hosts (slower)</span> to list every host's. Under each expression the list adds a <strong>plain-English sentence</strong>, for example "Fires when the minimum value of Percentage of free space on /var over the last 5m is less than the macro {$VFS.FS.PFREE.MIN.CRIT}". It understands rules with several conditions joined by <em>and</em>/<em>or</em>, time windows, text matches and the older Zabbix syntax; an item the portal has no description for is named as written. A rule too unusual to explain (for example one that does arithmetic between two items) shows only its expression. The same sentence appears in the trigger's detail panel and the edit form, and the search box also searches it. Use <span class="ui">Add Trigger</span> to create one manually against an existing item. A three-step form opens: <strong>What to watch</strong> (the host and one of its items), <strong>Condition</strong> (a numeric threshold, or a text pattern for text items, plus the severity) and <strong>Details</strong> (name, optional event name and description). The panel on the right shows the trigger in plain English, for example "Fires when CPU load average is greater than 5", before you create it.</p>
 
 <hr>
 
 <h2 id="reports">Reports</h2>
+<p>A box at the top asks <em>which report answers what</em> and marks the one you are on; close it with <span class="ui">×</span> and bring it back with the small <span class="ui">i</span>. Every report below can be exported with <span class="ui">Export CSV</span> — it downloads what is currently shown (after your search and filters) so you can open it in Excel. Text that a spreadsheet would read as a formula is saved with a leading apostrophe.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Sub-page</th><th>What it shows</th></tr></thead>
   <tbody>
-  <tr><td><strong>Availability</strong></td><td>Uptime percentages per host group, over a preset window (1h – 30 days) or a custom From/To month range spanning up to 6 months</td></tr>
-  <tr><td><strong>Top Triggers</strong></td><td>The top 100 triggers that fired most frequently, filterable by severity and time range</td></tr>
-  <tr><td><strong>Audit Log</strong></td><td>Zabbix's own record of config changes and logins, timestamped and categorized by resource type</td></tr>
-  <tr><td><strong>Portal Actions</strong></td><td>Who did what inside Overwatch itself, correctly attributed to the real logged-in portal user</td></tr>
-  <tr><td><strong>Action Log</strong></td><td>Records of Zabbix actions (notifications sent, remote commands run)</td></tr>
-  <tr><td><strong>Notifications</strong></td><td>History of notifications sent by Zabbix media types (email, webhook, SMS)</td></tr>
+  <tr><td><strong>Availability</strong></td><td>Uptime per host over a preset window (1h – 30 days) or a custom From/To month range of up to 6 months, worst host first. The <strong>goal</strong> is the uptime you promise, for example 99.9%. Rows are coloured against it — green at or above, amber within one point below, red worse — and a sentence under the filters says how many hosts meet it. To act on the goal, set <span class="ui">Show</span> to <em>Below the goal</em>, <em>Exactly at the goal</em> or <em>Above the goal</em>: a <span class="ui">Goal</span> box then appears where you can type any percentage from above 0 up to 100 (it is remembered in your browser), and the list shows only the matching hosts. Hosts are compared at the two decimals the table shows. You can also filter by host group or search by name</td></tr>
+  <tr><td><strong>Top Triggers</strong></td><td>Triggers ranked by how many times they went into a problem state in the chosen window (up to 100), with a <strong>Problems</strong> count and the time of the latest one. A trigger that fired often but has recovered still appears; one that has been in problem since before the window with no new problem does not. Filter by severity, time range, or search by trigger or host. Click a row for its details</td></tr>
+  <tr><td><strong>Notifications</strong></td><td>Every message Zabbix sent through its media types (email, chat, SMS, webhook): when, to whom, and whether it was delivered or failed and why. Click a row for the full message and the number of retries. Team leads can also switch to <em>Messages + remote commands</em> to see scripts that actions ran. Below the table, <em>Portal alert events</em> lists the portal's own threshold alerts. This replaces the old Action Log page, which showed the same Zabbix data with wrong status labels</td></tr>
+  <tr><td><strong>Audit Log</strong></td><td>Zabbix's own record of config changes and logins, timestamped and categorized by resource type. Search by user, action or resource; shows the newest 200 entries</td></tr>
+  <tr><td><strong>Portal Actions</strong></td><td>Who did what inside Overwatch itself, correctly attributed to the real logged-in portal user, including attempts that were refused. Search, or show only refused/failed ones (status 400 and above); shows the newest 200 entries</td></tr>
   </tbody>
 </table>
 </div>
@@ -739,11 +792,29 @@ footer {
 </table>
 </div>
 
+<p>A box at the top of the section explains what each of these is for, in plain words, and marks the page you are on. Close it with the <span class="ui">×</span>; the small <span class="ui">i</span> button brings it back. A common order is: make host groups, create or import templates, then link the templates to hosts.</p>
+
+<h3>Maintenance status</h3>
+<p>The Maintenance list shows whether each window is <strong>Active now</strong> (alerts for its hosts are being held back), <strong>Recurring</strong> (repeats on a schedule between its dates, so it may or may not be in effect right now), <strong>Starts in …</strong> (not begun yet) or <strong>Finished</strong>. Active and upcoming windows come first. Finished windows are hidden to keep the list short; use <span class="ui">Show finished</span> to see them.</p>
+
+<h3>Recurring maintenance windows</h3>
+<p>In <span class="ui">Create maintenance</span>, the <span class="ui">Repeats</span> choice turns a one-off window into a schedule: <strong>every day</strong>, <strong>every week</strong> (pick the weekdays) or <strong>every month</strong> (pick the day of the month). Set what time it starts and how many minutes it lasts (at least 5). The two dates then become <em>Schedule starts</em> and <em>Schedule ends</em> — the range in which the schedule applies; it is set to a year by default. A line under the fields spells the schedule out so you can check it before saving.</p>
+
+<h3>Which hosts use a template</h3>
+<p>The Templates list has a <strong>Hosts</strong> column with the number of hosts each template is linked to directly, and the template's detail window has a <strong>Hosts</strong> tab listing them (click one to open it). Hosts that get a template only through another template are not counted. The delete warning for a template uses the same number.</p>
+
+<h3>Before you delete</h3>
+<p>The delete confirmation tells you what will be affected: how many hosts or templates a group still contains (Zabbix refuses to delete a group if that would leave a host or template with no group at all), which other templates link to a template you are deleting and that hosts using it lose the items, triggers, graphs and history it provided, whether a maintenance window is still holding back alerts, and which IP range a discovery rule stops scanning.</p>
+
 <hr>
 
 <h2 id="alerts">Alerts <em>(Admin only)</em></h2>
 
 <p>The Alerts section manages how Zabbix reacts to events, in addition to the per-user Alert Rules described in the Monitoring section above.</p>
+
+<div class="callout note">Three different things can tell you something is wrong, and they don't depend on each other. <strong>Triggers</strong> are how Zabbix decides something is wrong. <strong>Alert rules</strong> are simple threshold checks run by this portal; they notify you in the browser only (popup and sound), never by email, and are usually set at a lower threshold than the trigger as an early warning. <strong>Zabbix actions</strong> are what Zabbix itself does about a problem: send email, SMS or chat messages, run a script, escalate. A short box at the top of the Alert Rules and Zabbix actions pages repeats this.</div>
+
+<p>The Zabbix actions pages are grouped as <span class="ui">Actions</span> (Trigger, Service, Discovery, Autoregistration, Internal), <span class="ui">Delivery</span> (Media types, Scripts) and <span class="ui">History</span>. The History page is the archive of this portal's notification bell; messages Zabbix actually sent by email, SMS or chat are under <span class="ui">Reports → Notifications</span>.</p>
 
 <div class="table-wrap">
 <table>
@@ -760,12 +831,51 @@ footer {
 </table>
 </div>
 
+<h3>Trigger actions: who gets told, and when</h3>
+<p>Each trigger action shows a plain sentence describing what it does, for example <em>"When a problem of severity High or worse occurs on hosts in Linux servers, notify Ops team via Email; if it's still unresolved after 15m, also notify Dana Roth. Sends a message when it recovers."</em></p>
+<p>Use <span class="ui">Add</span> (or the pencil on an existing action) to build one:</p>
+<ul>
+  <li><strong>When</strong> — the lowest problem severity that should trigger it, and optionally only for certain host groups or hosts.</li>
+  <li><strong>Notify straight away</strong> — pick people and/or user groups, and the channel to use (or "any channel the person has").</li>
+  <li><strong>If it's still unresolved</strong> — optionally also notify someone else after a delay (5 minutes to 4 hours).</li>
+  <li><strong>Recovery message</strong> — optionally tell the same people when the problem is resolved.</li>
+</ul>
+<p>The box at the bottom of the form always shows the finished sentence, so you can read back what you built. If someone you picked has no matching channel set up, a warning names them.</p>
+<div class="callout note">Actions that use things the form doesn't cover (running a script, custom condition logic, tags, and so on) can't be edited here; their pencil is greyed out and says why. Edit those in Zabbix itself so nothing in them is lost.</div>
+
+<h3>Setting up notifications step by step</h3>
+<ol>
+  <li><strong>Create the channel.</strong> Under <span class="ui">Alerts → Zabbix actions → Delivery → Media types</span>, add or import a media type: <em>Email</em> for an SMTP server (for Outlook, your Exchange or Microsoft 365 SMTP relay), or a <em>Webhook</em> for chat tools such as Rocket.Chat. For Rocket.Chat, importing Zabbix's own Rocket.Chat template in the Zabbix web interface is the most reliable way, since webhooks need parameters.</li>
+  <li><strong>Say where each person is reached.</strong> Under <span class="ui">Users → Notification media</span>, open a person and add the channel with their address (an email address, or a chat handle such as <code>@name</code> or <code>#channel</code>, as the media type expects). Someone with no media can't be notified.</li>
+  <li><strong>Create the action.</strong> Under <span class="ui">Alerts → Zabbix actions → Actions → Trigger</span>, click <span class="ui">Add</span> and choose the severity, the people or groups, and the channel.</li>
+  <li><strong>Test it.</strong> In Zabbix, use the media type's <span class="ui">Test</span> button to send a message to one person before relying on it, then watch <span class="ui">Reports → Notifications</span> for the next real problem.</li>
+</ol>
+<div class="callout note">Microsoft 365 no longer accepts plain username-and-password SMTP in many tenants. The dependable options are an SMTP relay connector that trusts your Zabbix server's address, or, on newer Zabbix 7.x releases, the media type's OAuth sign-in option if your version has one.</div>
+
 <hr>
 
 <h2 id="users">Users <em>(Admin only)</em></h2>
 
 <h3>Users page</h3>
-<p>Lists all portal users. Root sees all users platform-wide; Team Leads see only their own team. You can create, edit role assignments, change passwords, and delete users here.</p>
+<p>Lists all portal users — the people who sign in to Overwatch (the page is called <em>Portal users</em>; each one also gets a matching account in Zabbix). Root sees all users platform-wide; Team Leads see only their own team. You can create, edit role assignments, change passwords, and delete users here. A box at the top explains what each role allows; close it with <span class="ui">×</span> and bring it back with the small <span class="ui">i</span>.</p>
+<h4>Creating a user</h4>
+<ol>
+  <li>Click <span class="ui">New User</span>. A two-step form opens.</li>
+  <li><strong>Account:</strong> enter a username, a password and, optionally, an email. The form warns you if the username is already taken (capital letters don't make a name different) — usernames are saved in lowercase.</li>
+  <li><strong>Access:</strong> choose one or more roles (required), any restrictions that remove write access, and optionally a team. Then click <span class="ui">Create user</span>.</li>
+</ol>
+<p>The panel on the right shows what is about to be created. The person signs in with the password you set, and a matching account is created in Zabbix.</p>
+
+<p>Each row shows the person's name, email and <strong>where the account comes from</strong> (Local, LDAP or Zabbix), their roles, any <strong>restrictions</strong> (an amber "No write: Triggers" tag) and their team, so you don't have to open every row to find out. Open a row for the buttons.</p>
+<div class="callout note">
+  <span class="panel-title">What you can and can't do to an account</span>
+  <ul>
+    <li><strong>Team Leads cannot manage anyone above them.</strong> Only Root can edit, reset the password of or delete a Root or Auditor account (and Team Leads see "Only root can change this account" on those rows). Team Leads also cannot move a user to another team — only Root can.</li>
+    <li><strong>You cannot delete your own account</strong> (the row says "This is your account").</li>
+    <li><strong>The last Root account cannot be deleted or demoted</strong>, so you can never lock everyone out of user management.</li>
+    <li><strong>LDAP users have no Reset password button</strong>: they always sign in with their directory password, so change it in your directory.</li>
+  </ul>
+</div>
 <div class="callout note">
   <span class="panel-title">Role assignment rules</span>
   You cannot assign a role higher than your own. Only Root can assign the <strong>Auditor</strong> role. When selecting a higher role, lower roles are automatically selected too.
@@ -776,15 +886,16 @@ footer {
 </div>
 <div class="callout info">
   <span class="panel-title">Deleting an LDAP user</span>
-  Deleting a user here removes their <strong>portal</strong> account only — it never touches your LDAP/AD directory. If that person signs in via LDAP again, a fresh portal account is created for them with the default Operator role.
+  Deleting a user here removes their portal account <strong>and their matching Zabbix account</strong>, but never touches your LDAP/AD directory. If that person signs in via LDAP again, a fresh portal account is created for them with the default Operator role — without the roles, restrictions or team you had set. The delete confirmation says this for LDAP users.
 </div>
 
 <h3>Teams</h3>
+<p>A box at the top of the page explains members, servers, linked groups, extra roles and group order; close it with <span class="ui">×</span> and bring it back with the small <span class="ui">i</span>.</p>
 <p>Teams group users with a shared set of assigned hosts. A user can belong to multiple teams simultaneously — they will see the union of all their teams' hosts.</p>
 
 <h4>Creating a team</h4>
 <ol>
-  <li>Click <span class="ui">Create Team</span> and enter a name.</li>
+  <li>Click <span class="ui">New Team</span>. A two-step form opens: enter a name (and optionally a description) — it warns you if a team with that name already exists — then review what will be created and click <span class="ui">Create team</span>. A Zabbix host group with the same name is created, or reused if it already exists.</li>
   <li>Use <span class="ui">Add Member</span> to add existing portal users — a searchable multi-select dialog lets you pick several users at once and confirm in one action.</li>
   <li>Use <span class="ui">Assign Server</span> to assign hosts to the team.</li>
 </ol>
@@ -799,6 +910,16 @@ footer {
 </ul>
 <p>The collapsed row shows the display name as the primary label (falls back to the login name for local accounts).</p>
 
+<h4>What you can and can't do</h4>
+<ul>
+  <li>Team Leads can only manage <strong>their own team</strong> — members, servers, linked groups, extra roles. Only Root can create or delete teams or change another team.</li>
+  <li>Team Leads cannot add, remove or reset the password of a <strong>Root or Auditor</strong> account; only Root can. LDAP members have no Reset password button (they sign in with their directory password).</li>
+  <li>The <strong>Auditor</strong> extra role can only be changed by Root; a Team Lead sees it greyed out if root set it.</li>
+</ul>
+
+<h4>Access settings: extra roles</h4>
+<p>Each team card has a collapsed <span class="ui">Access settings</span> row summarising the team's extra roles and linked groups; click it to edit them. <strong>Extra roles for every member</strong> are added to each member's own roles when they sign in — in <em>every</em> team they belong to, not only this one — so a team set to <em>Team Lead</em> turns all its members into team leads. Leave it empty unless the whole team should have the role. Changes apply at each member's next sign-in.</p>
+
 <h4>Removing a user from a team</h4>
 <p>Click the trash icon on a member row to remove that user from <em>this team only</em>. Their portal account is not deleted and they can be re-added at any time. To delete a user account entirely, use the Users page.</p>
 
@@ -806,17 +927,25 @@ footer {
 <p>Each team owns a matching Zabbix host group of the same name, which is what the "Filter by group" dropdowns on the Problems and Hosts pages use — members only see their own team's group(s) there, not every host group in Zabbix.</p>
 <p>If a team should also see a group that doesn't share its name — for example one created directly in Zabbix, or a shared group like "Linux servers" — a Team Lead+ can add it: click <span class="ui">Assign Group</span> at the bottom of that team's card, tick one or more groups in the list (search to narrow it down), and click <span class="ui">Assign</span> — the same way you'd click <span class="ui">Assign Server</span> to add hosts to the team. The card's <strong>Linked Host Groups</strong> list shows what's currently linked; click the × on a chip there to unlink one. Members of that team then see every linked group in "Filter by group" pickers, alongside the team's own auto-created one.</p>
 
+<h4>Deleting a team</h4>
+<p>Only Root can delete a team. Besides removing its server assignments, this also deletes the <strong>Zabbix user group and host group with the same name</strong>, so members lose the Zabbix permissions that came from the team (the people are not deleted). If Zabbix refuses part of it — for example a host group that still holds a host that would be left with no group — the portal tells you what is left over so you can finish it in Zabbix.</p>
+
 <h4>Group Order</h4>
 <p>Click <span class="ui">Group Order</span> at the top of the Teams page to open a list of your teams with an up/down arrow next to each one. Moving a team up or down changes where its group(s) appear in the "Filter by group" dropdown; changes save immediately, no separate save step. This only makes a visible difference for someone who belongs to two or more teams.</p>
 
-<h3>User Groups</h3>
-<p>Zabbix-side permission groups (separate from portal teams). Manage which Zabbix user groups exist and add/remove members.</p>
+<p>This section (<span class="ui">Zabbix access</span> in the menu) is Zabbix's own side of access — who can do what inside Zabbix, and how alerts reach people. Who can do what in <em>this portal</em> is under <span class="ui">Users</span>. A box at the top lists each page; close it with <span class="ui">×</span> and bring it back with the small <span class="ui">i</span>. Pages that only Root can use (API tokens, Portal login) don't appear in the menu for anyone else.</p>
 
-<h3>User Roles</h3>
-<p>Zabbix permission profiles — control which Zabbix UI sections and API calls each role can access.</p>
+<h3>User Groups</h3>
+<p>Zabbix permission groups. You can create a group (with its members and rights on host groups and template groups), <strong>edit</strong> one with the pencil icon (the form opens with everything it currently has; saving replaces the group's members, rights and filters with what the form shows) and delete one. <strong>Team Leads can only grant rights on their own team's host groups</strong> — Root can use any — so a user group can't be used to give someone Zabbix access to another team's hosts. For the same reason a Team Lead can only edit or delete a group whose existing host-group rights are all on their own team's host groups; a group that also reaches other teams (a company-wide group, say) can only be changed by Root. Groups that the portal keeps in step are marked: a <span class="ui">Team group</span> is the same-named group each portal team has, and a <span class="ui">Portal sync</span> group is one the user sync relies on. Those can't be edited or deleted here (change or delete the team on the Teams page instead). Deleting any other group takes away the permissions it gave its members; Zabbix refuses if that would leave someone in no group.</p>
+
+<h3>Zabbix roles</h3>
+<p>Roles inside Zabbix — which parts of the Zabbix interface and API a Zabbix user can use. These are <strong>not</strong> the portal's roles (those are under <span class="ui">Users → Roles &amp; permissions</span>). Zabbix won't delete a role that users still have.</p>
+
+<h3>Notification media</h3>
+<p>Where Zabbix reaches each person: an email address, a chat handle or a phone number, per channel, with the severities they want and the hours it is active. A person with no media here can't receive any Zabbix notification. The page lists everyone and can filter to people <span class="ui">Without media</span>.</p>
 
 <h3>API Tokens</h3>
-<p>Zabbix API tokens for external integrations. Only Root can create and delete tokens.</p>
+<p>Zabbix API tokens for external integrations. Only Root can create and delete tokens. When you create one you pick the <strong>Zabbix user</strong> it acts as (names come from Zabbix, not from the portal's user list), and the token value is shown once — copy it then. Deleting a token stops everything that uses it immediately.</p>
 
 <h3 id="auth-portal-ldap">Authentication</h3>
 <p>The Authentication tab has two sections: <strong>Zabbix Settings</strong> (the Zabbix server's own authentication config — LDAP, SAML, HTTP auth) and <strong>Portal Login</strong> (Overwatch's built-in LDAP connector for portal users).</p>
@@ -862,18 +991,20 @@ footer {
 <hr>
 
 <h2 id="administration">Administration <em>(Admin only)</em></h2>
+<p>Settings of the Zabbix server itself, rather than of what it monitors. A box at the top lists each page; close it with <span class="ui">×</span> and bring it back with the small <span class="ui">i</span>.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Sub-page</th><th>What it does</th></tr></thead>
   <tbody>
-  <tr><td><strong>Housekeeping</strong></td><td>Data retention settings — how long Zabbix keeps history and trend data before purging it</td></tr>
-  <tr><td><strong>Proxies</strong></td><td>Zabbix proxy servers used for distributed monitoring across sites or behind firewalls</td></tr>
-  <tr><td><strong>Proxy Groups</strong></td><td>Groups of proxies for load-balanced data collection (Zabbix 7.x+)</td></tr>
-  <tr><td><strong>Macros</strong></td><td>Global Zabbix macros (e.g. <code>{$SNMP_COMMUNITY}</code>) shared across all templates</td></tr>
-  <tr><td><strong>Queue</strong></td><td>Zabbix server's internal item processing queue — useful for diagnosing collection delays or backlogs</td></tr>
+  <tr><td><strong>Proxies</strong></td><td>Zabbix proxy servers used for distributed monitoring across sites or behind firewalls. The <strong>State</strong> column shows <em>Online</em>, <em>Offline</em> or <em>Unknown</em> (a proxy never heard from); on older Zabbix versions the state is estimated from when the proxy was last seen. Deleting a proxy tells you how many hosts still use it — Zabbix refuses to delete one that hosts use.</td></tr>
+  <tr><td><strong>Proxy groups</strong></td><td>Groups of proxies that take over for each other (Zabbix 7.x+). Create, <strong>edit</strong> (pencil icon) and delete.</td></tr>
+  <tr><td><strong>Global macros</strong></td><td>Global Zabbix macros (e.g. <code>{$SNMP_COMMUNITY}</code>) shared across all templates. A <strong>secret</strong> macro's value is never shown: when you edit one, leave the value empty to keep the current secret (change only the description, say) or type a new value to replace it. Deleting a macro warns that anything using it stops resolving it.</td></tr>
+  <tr><td><strong>Housekeeping</strong> <em>(Root)</em></td><td>Data retention settings — how long Zabbix keeps events, history and trends before purging them. Storage periods must be a number with an optional unit (<code>365d</code>, <code>24h</code>, <code>2y</code>); anything else is flagged in red and can't be saved. <span class="ui">Save changes</span> first shows exactly what will change and, if you shorten a period or switch a housekeeping option on, warns that Zabbix will delete older data at its next cleanup and that it can't be recovered.</td></tr>
+  <tr><td><strong>Zabbix authentication</strong> <em>(Root)</em></td><td>How people sign in to Zabbix itself: the default method, LDAP servers and password rules. How people sign in to <em>this portal</em> is a separate page, <span class="ui">Zabbix access → Portal login</span>; the two used to share one page.</td></tr>
   </tbody>
 </table>
 </div>
+<p>Only people whose roles include the <em>Manage Zabbix infrastructure</em> permission (Team Lead and Root by default) can read or change proxies, proxy groups and macros. The Zabbix item queue has no page: Zabbix 7 removed the API it needed, so check it in the Zabbix web interface under <em>Administration → Queue</em>.</p>
 </section>
 
 <!-- ══════════════════════════════════════════════════════════════════════ -->
@@ -883,28 +1014,27 @@ footer {
 <h2>In-app popup cards</h2>
 <p>When a new problem fires, a notification card appears in the <strong>bottom-right corner</strong>. Each card shows: severity, how long ago it fired, host name, problem description, and — for real Zabbix problems — a <strong>snooze</strong> icon.</p>
 <ul>
-  <li><strong>Not classified</strong>, <strong>Information</strong>, and <strong>Warning</strong> cards auto-dismiss after <strong>8 seconds</strong></li>
-  <li><strong>Average</strong>, <strong>High</strong>, and <strong>Disaster</strong> cards stay until you dismiss them</li>
+  <li>Whether a card stays or fades is decided by your <a href="#alert-settings">notification settings</a>, not by severity: a card set to <em>keep on screen</em> stays until you dismiss it, any other card disappears after <strong>8 seconds</strong></li>
   <li>If more than 3 stack up, a <span class="ui">Dismiss all</span> link appears</li>
 </ul>
 
 <h2 id="repeat-ring">Repeat-ring for unacknowledged problems</h2>
 <p>An alert that nobody acted on is easy to miss with a single beep. Overwatch keeps ringing:</p>
 <div class="callout info">
-  <span class="panel-title">Every 5 minutes, until acknowledged or snoozed</span>
-  As long as a real Zabbix problem stays unacknowledged, its alert sound repeats every 5 minutes — not just once when it first fires. This stops as soon as the problem is <a href="#problems-tab">acknowledged</a>, or the resolved trigger clears in Zabbix.
+  <span class="panel-title">On a timer you choose, until acknowledged or snoozed</span>
+  As long as a real Zabbix problem stays unacknowledged, its alert sound repeats — by default every 5 minutes, or whatever you set under <span class="ui">Notification settings</span> — not just once when it first fires. You can also cap how many times it repeats. This stops as soon as the problem is <a href="#problems-tab">acknowledged</a>, or the resolved trigger clears in Zabbix.
 </div>
 <p>To silence the repeat-ring for one problem without acknowledging it, click the <strong>snooze</strong> icon on its popup card and pick a duration: <strong>5, 15, or 30 minutes, or 1 hour</strong>. The problem stops repeat-ringing until the snooze expires, then resumes if it's still unacknowledged. Snoozing is per-browser and does not acknowledge the problem — it stays visible and open to everyone else.</p>
 <div class="callout note">Alert-rule events (the custom threshold alerts under <a href="#monitoring">Monitoring → Alert Rules</a>) don't have a Zabbix acknowledgement state, so they don't repeat-ring or offer a snooze — only real Zabbix problems do.</div>
 
 <h2>Notification Center</h2>
-<p>Click the <strong>bell / inbox icon</strong> in the top bar to open the Notification Center. It has two tabs:</p>
+<p>Click the <strong>bell icon</strong> in the top bar to open the Notification Center. It has two tabs, and a <strong>gear icon</strong> in its header opens <a href="#alert-settings">Notification settings</a> directly:</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Tab</th><th>What it shows</th></tr></thead>
   <tbody>
-  <tr><td><strong>Alert History</strong></td><td>Every notification received, persisted to your account. You can acknowledge directly from here.</td></tr>
-  <tr><td><strong>Active Problems</strong></td><td>All currently open Zabbix problems. You can acknowledge from here too.</td></tr>
+  <tr><td><strong>Activity</strong></td><td>Every notification received, persisted to your account. You can acknowledge directly from here.</td></tr>
+  <tr><td><strong>Active problems</strong></td><td>All currently open Zabbix problems. You can acknowledge from here too.</td></tr>
   </tbody>
 </table>
 </div>
@@ -916,6 +1046,10 @@ footer {
 <table>
   <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
   <tbody>
+  <tr>
+    <td><strong>Notifications</strong></td>
+    <td><strong>The master switch, at the top of the menu.</strong> Turn it off to stop <em>everything</em>: no popup cards, no sound, no desktop notifications, no repeat-ring and no new entries in the Notification Center. Problems are still listed on the Problems page, the Overview and the bell's <em>Active problems</em> tab — they just stop announcing themselves. While it is off, the three switches below are greyed out, and popups already on screen are cleared. Turning it back on does not replay what happened in between. Alert sound and Desktop notifications on their own only control the sound and the operating-system notification; the popup cards and history are what this switch controls.</td>
+  </tr>
   <tr>
     <td><strong>Alert sound</strong></td>
     <td>Master on/off for audible alerts. Higher severity plays more beeps at a higher frequency.</td>
@@ -935,6 +1069,16 @@ footer {
   </tbody>
 </table>
 </div>
+
+<h3>Notification settings</h3>
+<p>Open <span class="ui">Notification settings…</span> at the bottom of this menu, or the gear icon in the Notification Center. These are saved in this browser only.</p>
+<ul>
+  <li><strong>Repeat unacknowledged alerts</strong> — how often (<em>Repeat every</em>) and how many times (<em>Stop repeating after</em>, 0 = never stop).</li>
+  <li><strong>Check for new problems every</strong> — how often the portal looks for new problems.</li>
+  <li><strong>Per host-group rules</strong> — for chosen host groups, decide whether notifications stay on screen. This applies to both Zabbix problems and portal alert rules. Example: development hosts fade, production hosts stay pinned.</li>
+  <li><strong>Only notify for configured groups</strong> — silences everything for host groups that have no rule (no popup, sound or history entry).</li>
+</ul>
+<p>With <span class="ui">Alert sound</span> off, desktop notifications are silent too.</p>
 
 <h3>Turning on desktop notifications</h3>
 <ol>
@@ -1180,11 +1324,6 @@ footer {
     <td><strong>Custom alert rule is not firing</strong></td>
     <td>The check runs every 15 seconds, or the item is not collecting data.</td>
     <td>Wait up to 15 seconds after the threshold is crossed. Check Latest Data for that item — it should not show a <span class="chip red">No data</span> chip. Verify the operator and threshold are correct.</td>
-  </tr>
-  <tr>
-    <td><strong>SLA tab is always empty</strong></td>
-    <td>No SLAs defined in Zabbix, or Zabbix version is older than 6.0.</td>
-    <td>Confirm SLAs exist in Zabbix directly. Verify the Zabbix service account has read access to services.</td>
   </tr>
   <tr>
     <td><strong>Cannot assign a role / option is greyed out</strong></td>

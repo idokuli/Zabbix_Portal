@@ -9,7 +9,6 @@
     "dashboard": "Dashboard",
     "metrics": "Metrics",
     "monitoring": "Monitoring",
-    "services": "Services",
     "reports": "Reports",
     "dataCollection": "Data collection",
     "alerts": "Alerts",
@@ -24,7 +23,6 @@
     "graphs": "Graphs",
     "hostMetrics": "Host metrics",
     "recentItems": "Recent items",
-    "businessServices": "Business services",
     "alertRules": "Alert rules",
     "zabbixActions": "Zabbix actions",
     "templateGroups": "Template groups",
@@ -37,16 +35,16 @@
     "topTriggers": "Top triggers",
     "auditLog": "Audit log",
     "portalActions": "Portal actions",
-    "actionLog": "Action log",
-    "alertHistory": "Alert history",
+    "alertHistory": "Notifications",
     "usersGroup": "Users",
     "portalUsers": "Portal users",
+    "rolesPermissions": "Roles & permissions",
     "sectionManagement": "Management",
     "sectionAdministration": "Administration",
-    "userAdmin": "User admin",
+    "userAdmin": "Zabbix access",
     "zabbixServer": "Zabbix server",
     "userGroups": "User groups",
-    "userRoles": "User roles",
+    "userRoles": "Zabbix roles",
     "apiTokens": "API tokens",
     "portalLogin": "Portal login",
     "proxies": "Proxies",
@@ -54,7 +52,8 @@
     "globalMacros": "Global macros",
     "housekeeping": "Housekeeping",
     "zabbixAuth": "Zabbix auth",
-    "notificationCenter": "Notification center"
+    "notificationCenter": "Notification center",
+    "notificationMedia": "Notification media"
   },
   "common": {
     "add": "Add",
@@ -239,19 +238,11 @@
     "noHistory": "No history data",
     "selectHost": "Select host"
   },
-  "services": {
-    "title": "Services",
-    "addService": "Add Service",
-    "noServices": "No services found",
-    "sla": "SLA",
-    "status": "Status"
-  },
   "reports": {
     "title": "Reports",
     "topTriggers": "Top Triggers",
     "auditLog": "Audit Log",
     "portalActions": "Portal Actions",
-    "actionLog": "Action Log",
     "availability": "Availability",
     "notifications": "Notifications"
   },

@@ -11,6 +11,12 @@ bcrypt==5.0.0
 python-jose[cryptography]==3.5.0
 slowapi
 ldap3==2.9.1
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-grpc==1.45.3
+opentelemetry-instrumentation-fastapi==0.66b3
+opentelemetry-instrumentation-psycopg2==0.66b3
+opentelemetry-instrumentation-requests==0.66b3
+opentelemetry-instrumentation-urllib==0.66b3
 pytest==8.3.5
 pytest-cov==7.1.0
 httpx2

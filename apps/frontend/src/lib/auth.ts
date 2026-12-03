@@ -6,6 +6,8 @@ export type AuthUser = {
   display_name: string;
   roles: string[];
   restrictions: string[];
+  /** What the user's roles allow (permission keys from the backend catalog). */
+  permissions: string[];
   team_id: number | null;
 };
 

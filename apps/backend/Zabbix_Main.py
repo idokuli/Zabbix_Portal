@@ -12,17 +12,14 @@ from starlette.concurrency import run_in_threadpool
 
 import Audit_Log
 from Auth import try_decode_token
+from Observability import setup_observability
 from api.lifespan import lifespan
 from api.limiter import limiter
 from api.routes import register_routes
 
-# ── Logging configuration ─────────────────────────────────────────────
-_log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-logging.basicConfig(
-    level=getattr(logging, _log_level, logging.INFO),
-    format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
+# ── Logging ───────────────────────────────────────────────────────────
+# Format, level and shipping are set up by Observability.configure_logging(), which
+# api/managers.py runs while the imports above load.
 # /health is polled every 15 s — suppress its access log to avoid noise
 logging.getLogger("uvicorn.access").addFilter(
     type(
@@ -84,6 +81,26 @@ def _record_portal_audit(request: Request, status_code: int, action: str) -> Non
     )
 
 
+def _log_request(request: Request, status_code: int, started: float, level: int) -> None:
+    ms = (time.monotonic() - started) * 1000
+    logger.log(
+        level,
+        "%s %s → %d (%.0f ms)",
+        request.method,
+        request.url.path,
+        status_code,
+        ms,
+        # Separate fields for OpenSearch (see Observability.py); the console line is unchanged.
+        extra={
+            "method": request.method,
+            "route": getattr(request.scope.get("route"), "path", None),
+            "path": request.url.path,
+            "status": status_code,
+            "duration_ms": round(ms, 2),
+        },
+    )
+
+
 @app.middleware("http")
 async def _log_requests(request: Request, call_next):
     """Log every request with method, path, status code, and duration. Skip /health.
@@ -92,15 +109,13 @@ async def _log_requests(request: Request, call_next):
     if request.url.path == "/health":
         return await call_next(request)
     t0 = time.monotonic()
-    response = await call_next(request)
-    ms = (time.monotonic() - t0) * 1000
-    logger.info(
-        "%s %s → %d (%.0f ms)",
-        request.method,
-        request.url.path,
-        response.status_code,
-        ms,
-    )
+    try:
+        response = await call_next(request)
+    except Exception:
+        # uvicorn logs the stack trace; this line adds the request it belongs to.
+        _log_request(request, 500, t0, logging.ERROR)
+        raise
+    _log_request(request, response.status_code, t0, logging.INFO)
     action = _MUTATING_ACTIONS.get(request.method)
     # /auth/login is a POST but the caller isn't authenticated yet — nothing to attribute.
     if action and request.url.path != "/auth/login":
@@ -111,6 +126,8 @@ async def _log_requests(request: Request, call_next):
 
 
 register_routes(app)
+# After the middleware and routes, so tracing wraps all of them.
+setup_observability(app)
 
 if __name__ == "__main__":
     import uvicorn

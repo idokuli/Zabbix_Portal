@@ -13,7 +13,7 @@ export const teamsApi = {
       body: JSON.stringify(payload),
     }),
   deleteTeam: (teamId: number) =>
-    apiFetch<{ message: string }>(`/teams/${teamId}`, { method: "DELETE" }),
+    apiFetch<{ message: string; warnings?: string[] }>(`/teams/${teamId}`, { method: "DELETE" }),
   assignHost: (teamId: number, hostname: string) =>
     apiFetch<{ message: string }>(`/teams/${teamId}/hosts`, {
       method: "POST",

@@ -1,5 +1,7 @@
 const isProd = process.env.NODE_ENV === "production";
 
+// The prefix is joined onto the message, not passed on its own: console only fills
+// in %s / %d placeholders found in its first argument.
 export const logger = {
   debug: (..._args: unknown[]) => {
     if (!isProd) {
@@ -9,6 +11,6 @@ export const logger = {
     if (!isProd) {
     }
   },
-  warn: (...args: unknown[]) => console.warn("[warn]", ...args),
-  error: (...args: unknown[]) => console.error("[error]", ...args),
+  warn: (message: string, ...args: unknown[]) => console.warn(`[warn] ${message}`, ...args),
+  error: (message: string, ...args: unknown[]) => console.error(`[error] ${message}`, ...args),
 };

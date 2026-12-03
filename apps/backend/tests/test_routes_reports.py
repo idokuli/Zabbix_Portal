@@ -195,3 +195,31 @@ def test_notifications_zabbix_error():
     with patch("api.routes.reports.report_bot", mock), TestClient(app) as c:
         r = c.get("/reports/notifications")
     assert r.status_code == 502
+
+
+def test_notifications_hide_message_body_from_non_admins():
+    mock, app = _bot()
+    app.dependency_overrides[get_current_user] = lambda: {**FAKE_ROOT, "roles": ["operator"]}
+    mock.get_notification_history.return_value = [{"alertid": "1", "message": "secret body"}]
+    with patch("api.routes.reports.report_bot", mock), TestClient(app) as c:
+        r = c.get("/reports/notifications")
+    assert r.status_code == 200
+    assert "message" not in r.json()["notifications"][0]
+
+
+def test_notifications_admin_gets_message_and_can_include_commands():
+    mock, app = _bot()
+    mock.get_notification_history.return_value = [{"alertid": "1", "message": "body"}]
+    with patch("api.routes.reports.report_bot", mock), TestClient(app) as c:
+        r = c.get("/reports/notifications?include_commands=true")
+    assert r.json()["notifications"][0]["message"] == "body"
+    assert mock.get_notification_history.call_args.kwargs["include_commands"] is True
+
+
+def test_notifications_include_commands_forbidden_for_non_admins():
+    mock, app = _bot()
+    app.dependency_overrides[get_current_user] = lambda: {**FAKE_ROOT, "roles": ["operator"]}
+    with patch("api.routes.reports.report_bot", mock), TestClient(app) as c:
+        r = c.get("/reports/notifications?include_commands=true")
+    assert r.status_code == 403
+    mock.get_notification_history.assert_not_called()

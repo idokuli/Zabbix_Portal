@@ -144,7 +144,7 @@ def test_create_media_type_email(mgr):
 
 def test_create_media_type_script(mgr):
     mgr.zapi.mediatype.create.return_value = {"mediatypeids": ["6"]}
-    result = mgr.create_media_type(name="MyScript", mtype=2, script="/bin/notify.sh")
+    result = mgr.create_media_type(name="MyScript", mtype=1, script="/bin/notify.sh")
     assert result == "6"
     call_kwargs = mgr.zapi.mediatype.create.call_args[1]
     assert call_kwargs["exec_path"] == "/bin/notify.sh"
@@ -179,7 +179,7 @@ def test_update_media_type_email(mgr):
 
 
 def test_update_media_type_script(mgr):
-    result = mgr.update_media_type("1", name="S", mtype=2, script="/bin/s.sh")
+    result = mgr.update_media_type("1", name="S", mtype=1, script="/bin/s.sh")
     assert result is True
     call_kwargs = mgr.zapi.mediatype.update.call_args[1]
     assert call_kwargs["exec_path"] == "/bin/s.sh"
@@ -255,3 +255,94 @@ def test_delete_media_type_zapi_none(mgr):
     mgr.zapi = None
     with pytest.raises(RuntimeError):
         mgr.delete_media_type("1")
+
+
+def test_media_type_labels_match_zabbix(mgr):
+    from Actions_Manager import MEDIATYPE_TYPES
+
+    assert MEDIATYPE_TYPES == {0: "Email", 1: "Script", 2: "SMS", 4: "Webhook"}
+
+
+# ── builder: create / update ──────────────────────────────────────────────────
+
+_SPEC = {
+    "conditions": [{"type": "severity", "operator": 5, "value": "4"}],
+    "steps": [{"user_ids": ["5"], "group_ids": [], "mediatypeid": "1"}],
+    "recovery_message": True,
+}
+
+
+def test_create_action_with_spec_sends_full_configuration(mgr):
+    mgr.zapi.action.create.return_value = {"actionids": ["9"]}
+    assert mgr.create_action("Notify ops", 0, "15m", _SPEC) == "9"
+    kwargs = mgr.zapi.action.create.call_args.kwargs
+    assert kwargs["eventsource"] == 0 and kwargs["status"] == 0
+    assert kwargs["filter"]["conditions"][0]["conditiontype"] == 4
+    assert kwargs["operations"][0]["opmessage_usr"] == [{"userid": "5"}]
+    assert kwargs["recovery_operations"][0]["operationtype"] == 11
+
+
+def test_create_action_without_spec_is_the_old_bare_action(mgr):
+    mgr.zapi.action.create.return_value = {"actionids": ["9"]}
+    mgr.create_action("Bare", 0)
+    assert mgr.zapi.action.create.call_args.kwargs["operations"] == []
+
+
+def test_create_action_invalid_form_raises_runtime_error(mgr):
+    with pytest.raises(RuntimeError, match="at least one"):
+        mgr.create_action("X", 0, "1h", {**_SPEC, "steps": []})
+    mgr.zapi.action.create.assert_not_called()
+
+
+def _stored(**over):
+    base = {
+        "actionid": "9",
+        "eventsource": "0",
+        "filter": {"evaltype": "0", "conditions": []},
+        "operations": [],
+        "recovery_operations": [],
+    }
+    base.update(over)
+    return base
+
+
+def test_update_action_replaces_configuration_when_simple(mgr):
+    mgr.zapi.action.get.return_value = [_stored()]
+    assert mgr.update_action("9", "Renamed", "30m", _SPEC) is True
+    kwargs = mgr.zapi.action.update.call_args.kwargs
+    assert kwargs["actionid"] == "9" and kwargs["name"] == "Renamed"
+    assert kwargs["esc_period"] == "30m"
+
+
+def test_update_action_refuses_actions_the_builder_would_damage(mgr):
+    mgr.zapi.action.get.return_value = [_stored(operations=[{"operationtype": "1"}])]
+    with pytest.raises(RuntimeError, match="can't be edited here"):
+        mgr.update_action("9", "X", "1h", _SPEC)
+    mgr.zapi.action.update.assert_not_called()
+
+
+def test_update_action_refuses_non_trigger_actions(mgr):
+    mgr.zapi.action.get.return_value = [_stored(eventsource="2")]
+    with pytest.raises(RuntimeError, match="isn't a trigger action"):
+        mgr.update_action("9", "X", "1h", _SPEC)
+
+
+def test_list_actions_includes_structured_detail(mgr):
+    mgr.zapi.action.get.return_value = [
+        {
+            "actionid": "9",
+            "name": "A",
+            "eventsource": "0",
+            "status": "0",
+            "esc_period": "1h",
+            "filter": {
+                "evaltype": "0",
+                "conditions": [{"conditiontype": "4", "operator": "5", "value": "3"}],
+            },
+            "operations": [],
+            "recovery_operations": [],
+        }
+    ]
+    row = mgr.list_actions(0)[0]
+    assert row["condition_count"] == 1 and row["operation_count"] == 0
+    assert row["detail"]["conditions"] == [{"type": "severity", "operator": 5, "value": "3"}]

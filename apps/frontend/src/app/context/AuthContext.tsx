@@ -60,9 +60,14 @@ export const useAuth = () => {
   return ctx;
 };
 
-// root/auditor can see every team's data (e.g. the "All Teams" dashboard scope) —
-// mirrors is_global_viewer() in apps/backend/api/deps.py.
-export const useCanViewAllTeams = () => {
+// Whether the signed-in user holds a permission (keys come from the backend's catalog).
+// This only decides what to show; the server checks every request itself.
+export const useCan = () => {
   const { user } = useAuth();
-  return !!user?.roles?.some((r) => r === "root" || r === "auditor");
+  return useCallback((key: string) => !!user?.permissions?.includes(key), [user]);
 };
+
+// Everyone with the scope.all_teams permission (root, auditor, or a custom role) sees every
+// team's data (e.g. the "All Teams" dashboard scope) — mirrors is_global_viewer() in
+// apps/backend/api/deps.py.
+export const useCanViewAllTeams = () => useCan()("scope.all_teams");

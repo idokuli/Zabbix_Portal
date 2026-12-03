@@ -151,6 +151,19 @@ def test_set_setting_passes_key_and_value(mock_conn_fixture):
     assert "bar" in call_args[0][1]
 
 
+def _record_commit_and_unlock_order(conn, cur):
+    """Record the order of commit() and pg_advisory_unlock calls on a mocked connection."""
+    order: list[str] = []
+    conn.commit.side_effect = lambda: order.append("commit")
+
+    def _execute(sql, *args, **kwargs):
+        if "pg_advisory_unlock" in str(sql):
+            order.append("unlock")
+
+    cur.execute.side_effect = _execute
+    return order
+
+
 # ── install_notify_triggers ───────────────────────────────────────────────────
 
 
@@ -158,10 +171,14 @@ def test_install_notify_triggers_commits(mock_conn_fixture):
     import Database
 
     conn, cur = mock_conn_fixture
+    order = _record_commit_and_unlock_order(conn, cur)
     with patch("Database.get_conn", return_value=conn):
         Database.install_notify_triggers()
-    conn.commit.assert_called_once()
     conn.close.assert_called_once()
+    # The DDL must be committed before the session-scoped advisory lock is released, otherwise
+    # the next worker starts while it is still uncommitted ("tuple concurrently updated").
+    assert order.index("commit") < order.index("unlock")
+    assert order[-1] == "commit"
 
 
 def test_install_notify_triggers_handles_exception(mock_conn_fixture):
@@ -183,6 +200,7 @@ def test_init_db_creates_pool_and_commits(mock_conn_fixture):
     import Database
 
     conn, cur = mock_conn_fixture
+    order = _record_commit_and_unlock_order(conn, cur)
     mock_pool = MagicMock()
 
     original = Database._pool
@@ -192,8 +210,12 @@ def test_init_db_creates_pool_and_commits(mock_conn_fixture):
             patch("Database.get_conn", return_value=conn),
         ):
             Database.init_db()
-        conn.commit.assert_called_once()
         conn.close.assert_called_once()
+        # The schema must be committed before the session-scoped advisory lock is released,
+        # otherwise another worker gets the lock, can't see the new tables, tries to CREATE
+        # them too and dies with a UniqueViolation on pg_type_typname_nsp_index.
+        assert order.index("commit") < order.index("unlock")
+        assert order[-1] == "commit"
     finally:
         Database._pool = original
 

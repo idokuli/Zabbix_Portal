@@ -1,29 +1,79 @@
 "use client";
-import ClearIcon from "@mui/icons-material/Clear";
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  IconButton,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "../../../app/api";
-import { generateId } from "../../../app/utils";
 import type { Item } from "../shared";
 import { valueTypes } from "../shared";
 import {
   CommonFields,
   EnabledSwitch,
+  Field,
   HostSelect,
+  KeyValueListEditor,
   type PanelProps,
+  TextField,
   TriggerToggleFields,
   useCommonItemState,
 } from "./shared";
+
+const ValueTypeField = ({
+  valueType,
+  onChange,
+}: {
+  valueType: number;
+  onChange: (v: number) => void;
+}) => (
+  <Field label="Value type">
+    {(id) => (
+      <Select value={String(valueType)} onValueChange={(v) => onChange(Number(v))}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {valueTypes.map((t) => (
+            <SelectItem key={t.value} value={String(t.value)}>
+              {t.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    )}
+  </Field>
+);
+
+const SubmitButton = ({
+  saving,
+  disabled,
+  onClick,
+}: {
+  saving: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) => (
+  <div>
+    <Button onClick={onClick} disabled={disabled}>
+      {saving ? (
+        <>
+          <Loader2 className="size-4 animate-spin" />
+          Adding…
+        </>
+      ) : (
+        "Add item"
+      )}
+    </Button>
+  </div>
+);
 
 // ── Internal ──────────────────────────────────────────────────────────
 export const InternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelProps) => {
@@ -62,7 +112,7 @@ export const InternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -70,33 +120,15 @@ export const InternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="Item key *"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         placeholder="e.g. zabbix[queue]"
-        helperText="Must be a valid Zabbix internal item key"
+        hint="Must be a valid Zabbix internal item key"
       />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -124,24 +156,12 @@ export const InternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -183,7 +203,7 @@ export const TrapperItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -191,56 +211,38 @@ export const TrapperItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="Trap key *"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         placeholder="e.g. my.custom.trap"
       />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
+      <div className="flex flex-col gap-4 sm:flex-row">
         <TextField
-          size="small"
           label="History"
           value={common.history}
-          onChange={(e) => common.setHistory(e.target.value)}
-          fullWidth
+          onChange={common.setHistory}
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
         <TextField
-          size="small"
           label="Trends"
           value={common.trends}
-          onChange={(e) => common.setTrends(e.target.value)}
-          fullWidth
+          onChange={common.setTrends}
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
-      </Stack>
-      <TextField
-        size="small"
-        label="Description"
-        value={common.description}
-        onChange={(e) => common.setDescription(e.target.value)}
-        multiline
-        minRows={2}
-      />
+      </div>
+      <Field label="Description">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={common.description}
+            onChange={(e) => common.setDescription(e.target.value)}
+          />
+        )}
+      </Field>
       <EnabledSwitch value={common.enabled} onChange={common.setEnabled} />
       <TriggerToggleFields
         valueType={valueType}
@@ -257,24 +259,12 @@ export const TrapperItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -315,7 +305,7 @@ export const ExternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -323,33 +313,15 @@ export const ExternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="Script name (key) *"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         placeholder="e.g. check_disk.sh[/,pfree]"
-        helperText="Script in ExternalScripts dir — may include [] params"
+        hint="Script in ExternalScripts dir — may include [] params"
       />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -377,24 +349,12 @@ export const ExternalItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }:
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -435,7 +395,7 @@ export const IpmiItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -444,32 +404,14 @@ export const IpmiItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         hostsLoading={hostsLoading}
       />
       <TextField
-        size="small"
         label="IPMI sensor *"
         value={sensor}
-        onChange={(e) => setSensor(e.target.value)}
+        onChange={setSensor}
         placeholder="e.g. CPU Temp"
-        helperText="Sensor name as reported by ipmitool"
+        hint="Sensor name as reported by ipmitool"
       />
-      <TextField
-        size="small"
-        label="Item name (optional)"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <TextField label="Item name (optional)" value={itemName} onChange={setItemName} />
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -497,24 +439,8 @@ export const IpmiItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !sensor}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton saving={saving} disabled={saving || !hostname || !sensor} onClick={onSubmit} />
+    </div>
   );
 };
 
@@ -574,7 +500,7 @@ export const SshItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -582,83 +508,78 @@ export const SshItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
-      <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
-        label="Command *"
-        value={params}
-        onChange={(e) => setParams(e.target.value)}
-        placeholder="e.g. df -h / | awk 'NR==2{print $5}'"
-        multiline
-        minRows={2}
-      />
-      <TextField
-        select
-        size="small"
-        label="Auth type"
-        value={authType}
-        onChange={(e) => {
-          setAuthType(Number(e.target.value));
-          setPassword("");
-          setPublicKey("");
-          setPrivateKey("");
-        }}
-      >
-        <MenuItem value={0}>Password</MenuItem>
-        <MenuItem value={1}>Public key</MenuItem>
-      </TextField>
-      <TextField
-        size="small"
-        label="Username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-        autoComplete="off"
-      />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
+      <Field label="Command *">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={params}
+            onChange={(e) => setParams(e.target.value)}
+            placeholder="e.g. df -h / | awk 'NR==2{print $5}'"
+          />
+        )}
+      </Field>
+      <Field label="Auth type">
+        {(id) => (
+          <Select
+            value={String(authType)}
+            onValueChange={(v) => {
+              setAuthType(Number(v));
+              setPassword("");
+              setPublicKey("");
+              setPrivateKey("");
+            }}
+          >
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">Password</SelectItem>
+              <SelectItem value="1">Public key</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      <Field label="Username">
+        {(id) => (
+          <Input
+            id={id}
+            autoComplete="off"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        )}
+      </Field>
       {authType === 0 ? (
-        <TextField
-          size="small"
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-        />
+        <Field label="Password">
+          {(id) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
       ) : (
-        <Stack spacing={2}>
+        <div className="flex flex-col gap-4">
           <TextField
-            size="small"
             label="Public key file"
             value={publicKey}
-            onChange={(e) => setPublicKey(e.target.value)}
+            onChange={setPublicKey}
             placeholder="/var/lib/zabbix/.ssh/id_rsa.pub"
           />
           <TextField
-            size="small"
             label="Private key file"
             value={privateKey}
-            onChange={(e) => setPrivateKey(e.target.value)}
+            onChange={setPrivateKey}
             placeholder="/var/lib/zabbix/.ssh/id_rsa"
           />
-        </Stack>
+        </div>
       )}
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -686,24 +607,12 @@ export const SshItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !params}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !params}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -750,7 +659,7 @@ export const TelnetItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: P
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -758,52 +667,36 @@ export const TelnetItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: P
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
-      <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
-        label="Command *"
-        value={params}
-        onChange={(e) => setParams(e.target.value)}
-        multiline
-        minRows={2}
-      />
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          size="small"
-          label="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          fullWidth
-          autoComplete="off"
-        />
-        <TextField
-          size="small"
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          fullWidth
-          autoComplete="new-password"
-        />
-      </Stack>
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
+      <Field label="Command *">
+        {(id) => (
+          <Textarea id={id} rows={2} value={params} onChange={(e) => setParams(e.target.value)} />
+        )}
+      </Field>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Username" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              autoComplete="off"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Password" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -831,24 +724,12 @@ export const TelnetItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: P
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !params}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !params}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -898,7 +779,7 @@ export const JmxItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -906,59 +787,44 @@ export const JmxItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="JMX key *"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         placeholder='jmx["java.lang:type=Memory","HeapMemoryUsage.used"]'
       />
       <TextField
-        size="small"
         label="JMX endpoint (optional)"
         value={endpoint}
-        onChange={(e) => setEndpoint(e.target.value)}
+        onChange={setEndpoint}
         placeholder="service:jmx:rmi:///jndi/rmi://host:9999/jmxrmi"
-        helperText="Leave empty to use the host JMX interface"
+        hint="Leave empty to use the host JMX interface"
       />
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          size="small"
-          label="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          fullWidth
-          autoComplete="off"
-        />
-        <TextField
-          size="small"
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          fullWidth
-          autoComplete="new-password"
-        />
-      </Stack>
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Username" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              autoComplete="off"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Password" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -986,24 +852,12 @@ export const JmxItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -1047,7 +901,7 @@ export const CalculatedItemPanel = ({ hosts, hostsLoading, showToast, onSuccess 
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -1055,42 +909,25 @@ export const CalculatedItemPanel = ({ hosts, hostsLoading, showToast, onSuccess 
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="Item key *"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         placeholder="e.g. cpu.usage.total"
       />
-      <TextField
-        size="small"
-        label="Formula *"
-        value={formula}
-        onChange={(e) => setFormula(e.target.value)}
-        multiline
-        minRows={2}
-        placeholder='avg("hostname","system.cpu.util[,user]",5m) + avg("hostname","system.cpu.util[,system]",5m)'
-        helperText="Zabbix calculated item formula — use item keys from this host"
-      />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <Field label="Formula *" hint="Zabbix calculated item formula — use item keys from this host">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={formula}
+            onChange={(e) => setFormula(e.target.value)}
+            placeholder='avg("hostname","system.cpu.util[,user]",5m) + avg("hostname","system.cpu.util[,system]",5m)'
+          />
+        )}
+      </Field>
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -1118,24 +955,12 @@ export const CalculatedItemPanel = ({ hosts, hostsLoading, showToast, onSuccess 
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key || !formula}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key || !formula}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -1190,7 +1015,7 @@ export const DependentItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -1198,72 +1023,58 @@ export const DependentItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
-      <TextField
-        select
-        size="small"
+      <Field
         label="Master item *"
-        value={masterItemId}
-        onChange={(e) => setMasterItemId(e.target.value)}
-        helperText="Select the master item — this dependent item will derive its value from it"
+        hint="Select the master item — this dependent item will derive its value from it"
       >
-        <MenuItem value="">
-          <em>Select master item…</em>
-        </MenuItem>
-        {inlineItems.map((i) => (
-          <MenuItem key={i.itemid} value={i.itemid}>
-            {i.name} ({i.key_})
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
-        label="Item key *"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-      />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+        {(id) => (
+          <Select
+            value={masterItemId || "__none__"}
+            onValueChange={(v) => setMasterItemId(v === "__none__" ? "" : v)}
+          >
+            <SelectTrigger id={id}>
+              <SelectValue placeholder="Select master item…" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__" disabled>
+                Select master item…
+              </SelectItem>
+              {inlineItems.map((i) => (
+                <SelectItem key={i.itemid} value={i.itemid}>
+                  {i.name} ({i.key_})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
+      <TextField label="Item key *" value={key} onChange={setKey} />
+      <ValueTypeField valueType={valueType} onChange={setValueType} />
+      <div className="flex flex-col gap-4 sm:flex-row">
         <TextField
-          size="small"
           label="History"
           value={common.history}
-          onChange={(e) => common.setHistory(e.target.value)}
-          fullWidth
+          onChange={common.setHistory}
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
         <TextField
-          size="small"
           label="Trends"
           value={common.trends}
-          onChange={(e) => common.setTrends(e.target.value)}
-          fullWidth
+          onChange={common.setTrends}
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
-      </Stack>
-      <TextField
-        size="small"
-        label="Description"
-        value={common.description}
-        onChange={(e) => common.setDescription(e.target.value)}
-        multiline
-        minRows={2}
-      />
+      </div>
+      <Field label="Description">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={common.description}
+            onChange={(e) => common.setDescription(e.target.value)}
+          />
+        )}
+      </Field>
       <EnabledSwitch value={common.enabled} onChange={common.setEnabled} />
       <TriggerToggleFields
         valueType={valueType}
@@ -1280,26 +1091,86 @@ export const DependentItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key || !masterItemId}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key || !masterItemId}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
+
+type ScriptParam = { _key: string; name: string; value: string };
+
+const ScriptLikePanelFields = ({
+  itemKey,
+  onKeyChange,
+  keyPlaceholder,
+  scriptLabel,
+  script,
+  onScriptChange,
+  scriptPlaceholder,
+  params,
+  onParamsChange,
+  paramsLabel,
+  valueType,
+  onValueTypeChange,
+  timeout,
+  onTimeoutChange,
+  timeoutPlaceholder,
+}: {
+  itemKey: string;
+  onKeyChange: (v: string) => void;
+  keyPlaceholder: string;
+  scriptLabel: string;
+  script: string;
+  onScriptChange: (v: string) => void;
+  scriptPlaceholder: string;
+  params: ScriptParam[];
+  onParamsChange: (updater: (prev: ScriptParam[]) => ScriptParam[]) => void;
+  paramsLabel: string;
+  valueType: number;
+  onValueTypeChange: (v: number) => void;
+  timeout: string;
+  onTimeoutChange: (v: string) => void;
+  timeoutPlaceholder: string;
+}) => (
+  <>
+    <TextField
+      label="Item key *"
+      value={itemKey}
+      onChange={onKeyChange}
+      placeholder={keyPlaceholder}
+    />
+    <Field label={scriptLabel}>
+      {(id) => (
+        <Textarea
+          id={id}
+          rows={5}
+          className="font-mono text-[0.82rem]"
+          value={script}
+          onChange={(e) => onScriptChange(e.target.value)}
+          placeholder={scriptPlaceholder}
+        />
+      )}
+    </Field>
+    <KeyValueListEditor
+      label={paramsLabel}
+      namePlaceholder="name"
+      addLabel="+ Add parameter"
+      items={params}
+      onChange={onParamsChange}
+    />
+    <Separator />
+    <ValueTypeField valueType={valueType} onChange={onValueTypeChange} />
+    <TextField
+      label="Timeout (optional)"
+      value={timeout}
+      onChange={onTimeoutChange}
+      placeholder={timeoutPlaceholder}
+    />
+  </>
+);
 
 // ── Zabbix Script (JS) ────────────────────────────────────────────────
 export const ZabbixScriptItemPanel = ({
@@ -1312,7 +1183,7 @@ export const ZabbixScriptItemPanel = ({
   const [itemName, setItemName] = useState("");
   const [key, setKey] = useState("");
   const [script, setScript] = useState("");
-  const [params, setParams] = useState<{ _key: string; name: string; value: string }[]>([]);
+  const [params, setParams] = useState<ScriptParam[]>([]);
   const [valueType, setValueType] = useState(4);
   const [timeout, setScriptTimeout] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1352,7 +1223,7 @@ export const ZabbixScriptItemPanel = ({
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -1360,96 +1231,23 @@ export const ZabbixScriptItemPanel = ({
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
-      <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
-        label="Item key *"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-        placeholder="e.g. custom.js.check"
-      />
-      <TextField
-        slotProps={{ htmlInput: { style: { fontFamily: "monospace", fontSize: "0.82rem" } } }}
-        size="small"
-        label="JavaScript *"
-        value={script}
-        onChange={(e) => setScript(e.target.value)}
-        multiline
-        minRows={5}
-        placeholder={"var r = new HttpRequest();\nreturn r.get('http://example.com/health');"}
-      />
-      <Box>
-        <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: "block" }}>
-          Script parameters (accessible in JS as value)
-        </Typography>
-        <Stack spacing={1}>
-          {params.map((p, i) => (
-            <Stack sx={{ alignItems: "center" }} key={p._key} direction="row" spacing={1}>
-              <TextField
-                size="small"
-                placeholder="name"
-                value={p.name}
-                sx={{ flex: 1 }}
-                onChange={(e) =>
-                  setParams((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
-                  )
-                }
-              />
-              <TextField
-                size="small"
-                placeholder="value"
-                value={p.value}
-                sx={{ flex: 2 }}
-                onChange={(e) =>
-                  setParams((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)),
-                  )
-                }
-              />
-              <IconButton
-                size="small"
-                onClick={() => setParams((prev) => prev.filter((_, j) => j !== i))}
-              >
-                <ClearIcon fontSize="small" />
-              </IconButton>
-            </Stack>
-          ))}
-          <Button
-            size="small"
-            variant="text"
-            sx={{ alignSelf: "flex-start", fontSize: "0.75rem" }}
-            onClick={() => setParams((p) => [...p, { _key: generateId(), name: "", value: "" }])}
-          >
-            + Add parameter
-          </Button>
-        </Stack>
-      </Box>
-      <Divider />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        size="small"
-        label="Timeout (optional)"
-        value={timeout}
-        onChange={(e) => setScriptTimeout(e.target.value)}
-        placeholder="3s"
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
+      <ScriptLikePanelFields
+        itemKey={key}
+        onKeyChange={setKey}
+        keyPlaceholder="e.g. custom.js.check"
+        scriptLabel="JavaScript *"
+        script={script}
+        onScriptChange={setScript}
+        scriptPlaceholder={"var r = new HttpRequest();\nreturn r.get('http://example.com/health');"}
+        params={params}
+        onParamsChange={setParams}
+        paramsLabel="Script parameters (accessible in JS as value)"
+        valueType={valueType}
+        onValueTypeChange={setValueType}
+        timeout={timeout}
+        onTimeoutChange={setScriptTimeout}
+        timeoutPlaceholder="3s"
       />
       <CommonFields
         delay={common.delay}
@@ -1478,24 +1276,12 @@ export const ZabbixScriptItemPanel = ({
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key || !script}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key || !script}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };
 
@@ -1505,7 +1291,7 @@ export const BrowserItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
   const [itemName, setItemName] = useState("");
   const [key, setKey] = useState("");
   const [script, setScript] = useState("");
-  const [params, setParams] = useState<{ _key: string; name: string; value: string }[]>([]);
+  const [params, setParams] = useState<ScriptParam[]>([]);
   const [valueType, setValueType] = useState(4);
   const [timeout, setBrowserTimeout] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1545,7 +1331,7 @@ export const BrowserItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -1553,98 +1339,25 @@ export const BrowserItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
-      <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
-        label="Item key *"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-        placeholder="e.g. browser.login.check"
-      />
-      <TextField
-        slotProps={{ htmlInput: { style: { fontFamily: "monospace", fontSize: "0.82rem" } } }}
-        size="small"
-        label="Browser script *"
-        value={script}
-        onChange={(e) => setScript(e.target.value)}
-        multiline
-        minRows={5}
-        placeholder={
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
+      <ScriptLikePanelFields
+        itemKey={key}
+        onKeyChange={setKey}
+        keyPlaceholder="e.g. browser.login.check"
+        scriptLabel="Browser script *"
+        script={script}
+        onScriptChange={setScript}
+        scriptPlaceholder={
           "var page = new WebPage();\npage.navigate('https://example.com');\nreturn page.title;"
         }
-      />
-      <Box>
-        <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: "block" }}>
-          Script parameters
-        </Typography>
-        <Stack spacing={1}>
-          {params.map((p, i) => (
-            <Stack sx={{ alignItems: "center" }} key={p._key} direction="row" spacing={1}>
-              <TextField
-                size="small"
-                placeholder="name"
-                value={p.name}
-                sx={{ flex: 1 }}
-                onChange={(e) =>
-                  setParams((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
-                  )
-                }
-              />
-              <TextField
-                size="small"
-                placeholder="value"
-                value={p.value}
-                sx={{ flex: 2 }}
-                onChange={(e) =>
-                  setParams((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)),
-                  )
-                }
-              />
-              <IconButton
-                size="small"
-                onClick={() => setParams((prev) => prev.filter((_, j) => j !== i))}
-              >
-                <ClearIcon fontSize="small" />
-              </IconButton>
-            </Stack>
-          ))}
-          <Button
-            size="small"
-            variant="text"
-            sx={{ alignSelf: "flex-start", fontSize: "0.75rem" }}
-            onClick={() => setParams((p) => [...p, { _key: generateId(), name: "", value: "" }])}
-          >
-            + Add parameter
-          </Button>
-        </Stack>
-      </Box>
-      <Divider />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        size="small"
-        label="Timeout (optional)"
-        value={timeout}
-        onChange={(e) => setBrowserTimeout(e.target.value)}
-        placeholder="30s"
+        params={params}
+        onParamsChange={setParams}
+        paramsLabel="Script parameters"
+        valueType={valueType}
+        onValueTypeChange={setValueType}
+        timeout={timeout}
+        onTimeoutChange={setBrowserTimeout}
+        timeoutPlaceholder="30s"
       />
       <CommonFields
         delay={common.delay}
@@ -1673,23 +1386,11 @@ export const BrowserItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: 
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName || !key || !script}
-        >
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add item"
-          )}
-        </Button>
-      </Box>
-    </Stack>
+      <SubmitButton
+        saving={saving}
+        disabled={saving || !hostname || !itemName || !key || !script}
+        onClick={onSubmit}
+      />
+    </div>
   );
 };

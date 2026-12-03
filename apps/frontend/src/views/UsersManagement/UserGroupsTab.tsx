@@ -1,42 +1,145 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  FormControlLabel,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
-  Switch,
-  Tab,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tabs,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { generateId } from "../../app/utils";
 import { ConfirmDelete } from "./shared";
+
+const SwitchRow = ({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) => (
+  <div className="flex items-center gap-2.5">
+    <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
+    <span className="text-sm text-text">{label}</span>
+  </div>
+);
+
+// One editor for both host-group and template-group permissions — the two tabs
+// were identical apart from their labels and which form field they write to.
+const RightsEditor = ({
+  intro,
+  groupLabel,
+  addLabel,
+  rights,
+  groups,
+  onAdd,
+  onPermission,
+  onRemove,
+}: {
+  intro: string;
+  groupLabel: string;
+  addLabel: string;
+  rights: HGRight[];
+  groups: Array<{ groupid: string; name: string }>;
+  onAdd: (id: string) => void;
+  onPermission: (id: string, perm: number) => void;
+  onRemove: (id: string) => void;
+}) => (
+  <div className="flex flex-col gap-3">
+    <p className="text-sm text-text-muted">{intro}</p>
+    {rights.length > 0 && (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{groupLabel}</TableHead>
+            <TableHead className="w-[160px]">Permission</TableHead>
+            <TableHead className="w-[40px]">
+              <span className="sr-only">Remove</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rights.map((r) => {
+            const grp = groups.find((g) => g.groupid === r.id);
+            return (
+              <TableRow key={r.id}>
+                <TableCell>{grp?.name ?? r.id}</TableCell>
+                <TableCell>
+                  <Select
+                    value={String(r.permission)}
+                    onValueChange={(v) => onPermission(r.id, Number(v))}
+                  >
+                    <SelectTrigger aria-label="Permission" className="h-8">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Denied</SelectItem>
+                      <SelectItem value="2">Read only</SelectItem>
+                      <SelectItem value="3">Read-write</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${grp?.name ?? r.id}`}
+                    onClick={() => onRemove(r.id)}
+                    className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    )}
+    <div className="w-[280px]">
+      <Select value="" onValueChange={onAdd}>
+        <SelectTrigger aria-label={addLabel}>
+          <SelectValue placeholder={addLabel} />
+        </SelectTrigger>
+        <SelectContent>
+          {groups
+            .filter((g) => !rights.some((r) => r.id === g.groupid))
+            .map((g) => (
+              <SelectItem key={g.groupid} value={g.groupid}>
+                {g.name}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+    </div>
+  </div>
+);
 
 // ── User Groups ───────────────────────────────────────────────────────
 
@@ -46,6 +149,7 @@ type UserGroup = {
   gui_access_label: string;
   users_status_label: string;
   user_count: number;
+  managed_by?: { kind: "team" | "sync"; name: string } | null;
 };
 type ZabbixUser = { userid: string; username: string; display: string };
 type HGRight = { id: string; permission: number };
@@ -71,6 +175,8 @@ export const UserGroupsTab = ({
   const [items, setItems] = useState<UserGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  // The group being edited; null while creating a new one.
+  const [editTarget, setEditTarget] = useState<UserGroup | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UserGroup | null>(null);
   const [form, setForm] = useState(makeEmptyUGForm());
@@ -108,14 +214,12 @@ export const UserGroupsTab = ({
     }
   }, [tick]);
 
-  const openAdd = async () => {
-    setForm(makeEmptyUGForm());
-    setDialogTab(0);
-    setAddOpen(true);
+  const loadChoices = async () => {
     try {
       const [zu, hg, tg] = await Promise.all([
         api.listZabbixUsers(),
-        api.listHostGroups(),
+        // Only the groups you may grant rights on: your own team's unless you're root.
+        api.listHostGroups({ mine: true }),
         api.listTemplateGroups(),
       ]);
       setZabbixUsers(zu.users);
@@ -126,9 +230,56 @@ export const UserGroupsTab = ({
     }
   };
 
+  const openAdd = async () => {
+    setEditTarget(null);
+    setForm(makeEmptyUGForm());
+    setDialogTab(0);
+    setAddOpen(true);
+    await loadChoices();
+  };
+
+  const openEdit = async (g: UserGroup) => {
+    setEditTarget(g);
+    setForm({ ...makeEmptyUGForm(), name: g.name });
+    setDialogTab(0);
+    setAddOpen(true);
+    try {
+      const [d] = await Promise.all([api.getUserGroup(g.usrgrpid), loadChoices()]);
+      setForm({
+        name: d.name,
+        gui_access: d.gui_access,
+        users_status: d.users_status,
+        debug_mode: d.debug_mode,
+        userids: d.userids,
+        hostgroup_rights: d.hostgroup_rights,
+        templategroup_rights: d.templategroup_rights,
+        tag_filters: d.tag_filters.map((f) => ({ ...f, _key: generateId() })),
+      });
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), "error");
+      setAddOpen(false);
+    }
+  };
+
   const onSave = async () => {
     setSaving(true);
     try {
+      if (editTarget) {
+        await api.updateUserGroup(editTarget.usrgrpid, {
+          name: form.name,
+          gui_access: form.gui_access,
+          users_status: form.users_status,
+          debug_mode: form.debug_mode,
+          userids: form.userids,
+          hostgroup_rights: form.hostgroup_rights,
+          templategroup_rights: form.templategroup_rights,
+          tag_filters: form.tag_filters.map(({ groupid, tag, value }) => ({ groupid, tag, value })),
+        });
+        showToast("User group updated.", "success");
+        setAddOpen(false);
+        void load();
+        return;
+      }
       await api.createUserGroup({
         name: form.name,
         gui_access: form.gui_access,
@@ -182,6 +333,14 @@ export const UserGroupsTab = ({
     perm: number,
   ) => setRights(rights.map((r) => (r.id === id ? { ...r, permission: perm } : r)));
 
+  const setHostRights = (v: HGRight[]) => setForm((f) => ({ ...f, hostgroup_rights: v }));
+  const setTemplateRights = (v: HGRight[]) => setForm((f) => ({ ...f, templategroup_rights: v }));
+  const patchFilter = (idx: number, patch: Partial<TagFilter>) =>
+    setForm((f) => ({
+      ...f,
+      tag_filters: f.tag_filters.map((x, i) => (i === idx ? { ...x, ...patch } : x)),
+    }));
+
   return (
     <>
       <TabHeader
@@ -191,511 +350,323 @@ export const UserGroupsTab = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
-              onClick={openAdd}
-            >
+            <Button size="sm" onClick={openAdd}>
+              <Plus className="size-4" />
               Add
             </Button>
           </>
         }
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 130 }}>GUI Access</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 110 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 80 }}>Members</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Delete</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[130px]">GUI access</TableHead>
+            <TableHead className="w-[110px]">Status</TableHead>
+            <TableHead className="w-[90px]">Members</TableHead>
+            <TableHead className="w-[60px]">Delete</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={5} className="py-4 text-text-muted">
+                No user groups found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No user groups found.
-                  </Typography>
+          ) : (
+            items.map((g) => (
+              <TableRow key={g.usrgrpid}>
+                <TableCell className="font-medium">
+                  {g.name}
+                  {g.managed_by && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="ml-2 align-middle">
+                          <Badge variant="info" className="normal-case">
+                            {g.managed_by.kind === "team" ? "Team group" : "Portal sync"}
+                          </Badge>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {g.managed_by.kind === "team"
+                          ? `Created and kept in step by the portal team "${g.managed_by.name}". Change it on the Teams page.`
+                          : "Used by the portal's user sync, so it can't be deleted here."}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </TableCell>
+                <TableCell className="text-text-muted">{g.gui_access_label}</TableCell>
+                <TableCell>
+                  <Badge variant={g.users_status_label === "Enabled" ? "success" : "neutral"}>
+                    {g.users_status_label}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-text-muted">{g.user_count}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${g.name}`}
+                        disabled={!!g.managed_by}
+                        onClick={() => void openEdit(g)}
+                        className="cursor-pointer rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                      >
+                        <Pencil className="size-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {g.managed_by ? "Managed by the portal — can't be edited here" : "Edit"}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${g.name}`}
+                        disabled={!!g.managed_by}
+                        onClick={() => setDeleteTarget(g)}
+                        className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                      >
+                        <Trash2 className="size-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {g.managed_by ? "Managed by the portal — can't be deleted here" : "Delete"}
+                    </TooltipContent>
+                  </Tooltip>
                 </TableCell>
               </TableRow>
-            ) : (
-              items.map((g) => (
-                <TableRow key={g.usrgrpid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {g.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {g.gui_access_label}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={g.users_status_label}
-                      size="small"
-                      color={g.users_status_label === "Enabled" ? "success" : "default"}
-                      variant="outlined"
-                      sx={{ height: 18, fontSize: "0.62rem" }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {g.user_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(g)}>
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, pb: 0 }}>Create user group</DialogTitle>
-        <Tabs
-          slotProps={{ indicator: { style: { height: 2 } } }}
-          value={dialogTab}
-          onChange={(_, v) => setDialogTab(v)}
-          sx={{ px: 3, borderBottom: "1px solid", borderColor: "divider", minHeight: 36 }}
-        >
-          <Tab
-            label="User group"
-            sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-          />
-          <Tab
-            label="Users"
-            sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-          />
-          <Tab
-            label="Host permissions"
-            sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-          />
-          <Tab
-            label="Template permissions"
-            sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-          />
-          <Tab
-            label="Problem tag filter"
-            sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-          />
-        </Tabs>
-        <DialogContent sx={{ minHeight: 320 }}>
-          {/* Tab 0 — Basic */}
-          {dialogTab === 0 && (
-            <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField
-                size="small"
-                label="Group name *"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              />
-              <FormControl size="small" fullWidth>
-                <InputLabel>Frontend access</InputLabel>
-                <Select
-                  label="Frontend access"
-                  value={form.gui_access}
-                  onChange={(e) => setForm((f) => ({ ...f, gui_access: Number(e.target.value) }))}
-                >
-                  <MenuItem value={0}>System default</MenuItem>
-                  <MenuItem value={1}>Internal</MenuItem>
-                  <MenuItem value={2}>LDAP</MenuItem>
-                  <MenuItem value={3}>Disabled</MenuItem>
-                </Select>
-              </FormControl>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={form.users_status === 0}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, users_status: e.target.checked ? 0 : 1 }))
-                    }
-                    size="small"
-                  />
-                }
-                label="Enabled"
-              />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={form.debug_mode === 1}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, debug_mode: e.target.checked ? 1 : 0 }))
-                    }
-                    size="small"
-                  />
-                }
-                label="Debug mode"
-              />
-            </Stack>
+            ))
           )}
+        </TableBody>
+      </Table>
 
-          {/* Tab 1 — Users */}
-          {dialogTab === 1 && (
-            <Box sx={{ mt: 1 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Select users to add to this group:
-              </Typography>
-              {zabbixUsers.length === 0 ? (
-                <Typography variant="body2" color="text.disabled">
-                  No users found.
-                </Typography>
-              ) : (
-                <Box
-                  sx={{
-                    maxHeight: 320,
-                    overflowY: "auto",
-                    border: "1px solid",
-                    borderColor: "divider",
-                  }}
-                >
-                  {zabbixUsers.map((u) => (
-                    <FormControlLabel
-                      key={u.userid}
-                      control={
-                        <Switch
-                          size="small"
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {editTarget ? `Edit ${editTarget.name}` : "Create user group"}
+            </DialogTitle>
+          </DialogHeader>
+          <Tabs value={String(dialogTab)} onValueChange={(v) => setDialogTab(Number(v))}>
+            <TabsList>
+              <TabsTrigger value="0">User group</TabsTrigger>
+              <TabsTrigger value="1">Users</TabsTrigger>
+              <TabsTrigger value="2">Host permissions</TabsTrigger>
+              <TabsTrigger value="3">Template permissions</TabsTrigger>
+              <TabsTrigger value="4">Problem tag filter</TabsTrigger>
+            </TabsList>
+            <div className="min-h-[320px] pt-4">
+              <TabsContent value="0">
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Group name *</Label>
+                    <Input
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Frontend access</Label>
+                    <Select
+                      value={String(form.gui_access)}
+                      onValueChange={(v) => setForm((f) => ({ ...f, gui_access: Number(v) }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">System default</SelectItem>
+                        <SelectItem value="1">Internal</SelectItem>
+                        <SelectItem value="2">LDAP</SelectItem>
+                        <SelectItem value="3">Disabled</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <SwitchRow
+                    label="Enabled"
+                    checked={form.users_status === 0}
+                    onChange={(v) => setForm((f) => ({ ...f, users_status: v ? 0 : 1 }))}
+                  />
+                  <SwitchRow
+                    label="Debug mode"
+                    checked={form.debug_mode === 1}
+                    onChange={(v) => setForm((f) => ({ ...f, debug_mode: v ? 1 : 0 }))}
+                  />
+                </div>
+              </TabsContent>
+
+              <TabsContent value="1">
+                <p className="mb-2 text-sm text-text-muted">Select users to add to this group:</p>
+                {zabbixUsers.length === 0 ? (
+                  <p className="text-sm text-text-faint">No users found.</p>
+                ) : (
+                  <div className="ov-scrollbar max-h-[320px] overflow-y-auto rounded-[var(--radius-md)] border border-border">
+                    {zabbixUsers.map((u) => (
+                      <div
+                        key={u.userid}
+                        className="border-b border-border px-3 py-1.5 last:border-0 hover:bg-surface-raised"
+                      >
+                        <SwitchRow
+                          label={`${u.username}${u.display !== u.username ? ` (${u.display})` : ""}`}
                           checked={form.userids.includes(u.userid)}
-                          onChange={(e) =>
+                          onChange={(v) =>
                             setForm((f) => ({
                               ...f,
-                              userids: e.target.checked
+                              userids: v
                                 ? [...f.userids, u.userid]
                                 : f.userids.filter((id) => id !== u.userid),
                             }))
                           }
                         />
-                      }
-                      label={
-                        <Typography variant="body2">
-                          {u.username}
-                          {u.display !== u.username ? ` (${u.display})` : ""}
-                        </Typography>
-                      }
-                      sx={{
-                        display: "flex",
-                        mx: 0,
-                        px: 1.5,
-                        py: 0.5,
-                        "&:hover": { bgcolor: "action.hover" },
-                      }}
-                    />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="2">
+                <RightsEditor
+                  intro="Set host group access permissions:"
+                  groupLabel="Host group"
+                  addLabel="Add host group"
+                  rights={form.hostgroup_rights}
+                  groups={hostGroups}
+                  onAdd={(id) => addHGRight(form.hostgroup_rights, setHostRights, id)}
+                  onPermission={(id, p) => updatePerm(form.hostgroup_rights, setHostRights, id, p)}
+                  onRemove={(id) => removeRight(form.hostgroup_rights, setHostRights, id)}
+                />
+              </TabsContent>
+
+              <TabsContent value="3">
+                <RightsEditor
+                  intro="Set template group access permissions:"
+                  groupLabel="Template group"
+                  addLabel="Add template group"
+                  rights={form.templategroup_rights}
+                  groups={templateGroups}
+                  onAdd={(id) => addHGRight(form.templategroup_rights, setTemplateRights, id)}
+                  onPermission={(id, p) =>
+                    updatePerm(form.templategroup_rights, setTemplateRights, id, p)
+                  }
+                  onRemove={(id) => removeRight(form.templategroup_rights, setTemplateRights, id)}
+                />
+              </TabsContent>
+
+              <TabsContent value="4">
+                <p className="mb-3 text-sm text-text-muted">
+                  Filter problems visible to this group by host group and tag:
+                </p>
+                <div className="flex flex-col gap-2">
+                  {form.tag_filters.map((tf, idx) => (
+                    <div key={tf._key} className="flex items-center gap-2">
+                      <Select
+                        value={tf.groupid || undefined}
+                        onValueChange={(v) => patchFilter(idx, { groupid: v })}
+                      >
+                        <SelectTrigger aria-label="Host group" className="w-[200px]">
+                          <SelectValue placeholder="Host group" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {hostGroups.map((g) => (
+                            <SelectItem key={g.groupid} value={g.groupid}>
+                              {g.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        aria-label="Tag"
+                        placeholder="Tag"
+                        value={tf.tag}
+                        onChange={(e) => patchFilter(idx, { tag: e.target.value })}
+                      />
+                      <Input
+                        aria-label="Value"
+                        placeholder="Value"
+                        value={tf.value}
+                        onChange={(e) => patchFilter(idx, { value: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove filter"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            tag_filters: f.tag_filters.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   ))}
-                </Box>
-              )}
-            </Box>
-          )}
-
-          {/* Tab 2 — Host permissions */}
-          {dialogTab === 2 && (
-            <Box sx={{ mt: 1 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Set host group access permissions:
-              </Typography>
-              {form.hostgroup_rights.length > 0 && (
-                <TableContainer sx={{ border: "1px solid", borderColor: "divider", mb: 1.5 }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 700 }}>Host group</TableCell>
-                        <TableCell sx={{ fontWeight: 700, width: 150 }}>Permission</TableCell>
-                        <TableCell sx={{ width: 40 }} />
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {form.hostgroup_rights.map((r) => {
-                        const grp = hostGroups.find((g) => g.groupid === r.id);
-                        return (
-                          <TableRow key={r.id}>
-                            <TableCell>
-                              <Typography variant="body2">{grp?.name ?? r.id}</Typography>
-                            </TableCell>
-                            <TableCell>
-                              <Select
-                                size="small"
-                                value={r.permission}
-                                onChange={(e) =>
-                                  updatePerm(
-                                    form.hostgroup_rights,
-                                    (v) => setForm((f) => ({ ...f, hostgroup_rights: v })),
-                                    r.id,
-                                    Number(e.target.value),
-                                  )
-                                }
-                                sx={{ fontSize: "0.8rem" }}
-                              >
-                                <MenuItem value={0}>Denied</MenuItem>
-                                <MenuItem value={2}>Read only</MenuItem>
-                                <MenuItem value={3}>Read-write</MenuItem>
-                              </Select>
-                            </TableCell>
-                            <TableCell>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() =>
-                                  removeRight(
-                                    form.hostgroup_rights,
-                                    (v) => setForm((f) => ({ ...f, hostgroup_rights: v })),
-                                    r.id,
-                                  )
-                                }
-                              >
-                                <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                              </IconButton>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-              <FormControl size="small" sx={{ minWidth: 260 }}>
-                <InputLabel>Add host group</InputLabel>
-                <Select
-                  label="Add host group"
-                  value=""
-                  onChange={(e) => {
-                    addHGRight(
-                      form.hostgroup_rights,
-                      (v) => setForm((f) => ({ ...f, hostgroup_rights: v })),
-                      e.target.value as string,
-                    );
-                  }}
-                >
-                  {hostGroups
-                    .filter((g) => !form.hostgroup_rights.some((r) => r.id === g.groupid))
-                    .map((g) => (
-                      <MenuItem key={g.groupid} value={g.groupid}>
-                        {g.name}
-                      </MenuItem>
-                    ))}
-                </Select>
-              </FormControl>
-            </Box>
-          )}
-
-          {/* Tab 3 — Template permissions */}
-          {dialogTab === 3 && (
-            <Box sx={{ mt: 1 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Set template group access permissions:
-              </Typography>
-              {form.templategroup_rights.length > 0 && (
-                <TableContainer sx={{ border: "1px solid", borderColor: "divider", mb: 1.5 }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 700 }}>Template group</TableCell>
-                        <TableCell sx={{ fontWeight: 700, width: 150 }}>Permission</TableCell>
-                        <TableCell sx={{ width: 40 }} />
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {form.templategroup_rights.map((r) => {
-                        const grp = templateGroups.find((g) => g.groupid === r.id);
-                        return (
-                          <TableRow key={r.id}>
-                            <TableCell>
-                              <Typography variant="body2">{grp?.name ?? r.id}</Typography>
-                            </TableCell>
-                            <TableCell>
-                              <Select
-                                size="small"
-                                value={r.permission}
-                                onChange={(e) =>
-                                  updatePerm(
-                                    form.templategroup_rights,
-                                    (v) => setForm((f) => ({ ...f, templategroup_rights: v })),
-                                    r.id,
-                                    Number(e.target.value),
-                                  )
-                                }
-                                sx={{ fontSize: "0.8rem" }}
-                              >
-                                <MenuItem value={0}>Denied</MenuItem>
-                                <MenuItem value={2}>Read only</MenuItem>
-                                <MenuItem value={3}>Read-write</MenuItem>
-                              </Select>
-                            </TableCell>
-                            <TableCell>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() =>
-                                  removeRight(
-                                    form.templategroup_rights,
-                                    (v) => setForm((f) => ({ ...f, templategroup_rights: v })),
-                                    r.id,
-                                  )
-                                }
-                              >
-                                <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                              </IconButton>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-              <FormControl size="small" sx={{ minWidth: 260 }}>
-                <InputLabel>Add template group</InputLabel>
-                <Select
-                  label="Add template group"
-                  value=""
-                  onChange={(e) => {
-                    addHGRight(
-                      form.templategroup_rights,
-                      (v) => setForm((f) => ({ ...f, templategroup_rights: v })),
-                      e.target.value as string,
-                    );
-                  }}
-                >
-                  {templateGroups
-                    .filter((g) => !form.templategroup_rights.some((r) => r.id === g.groupid))
-                    .map((g) => (
-                      <MenuItem key={g.groupid} value={g.groupid}>
-                        {g.name}
-                      </MenuItem>
-                    ))}
-                </Select>
-              </FormControl>
-            </Box>
-          )}
-
-          {/* Tab 4 — Problem tag filter */}
-          {dialogTab === 4 && (
-            <Box sx={{ mt: 1 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Filter problems visible to this group by host group and tag:
-              </Typography>
-              {form.tag_filters.map((tf, idx) => (
-                <Stack
-                  key={tf._key}
-                  direction="row"
-                  spacing={1}
-                  sx={{ alignItems: "center", mb: 1 }}
-                >
-                  <FormControl size="small" sx={{ minWidth: 180 }}>
-                    <InputLabel>Host group</InputLabel>
-                    <Select
-                      label="Host group"
-                      value={tf.groupid}
-                      onChange={(e) =>
+                  <div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
                         setForm((f) => ({
                           ...f,
-                          tag_filters: f.tag_filters.map((x, i) =>
-                            i === idx ? { ...x, groupid: e.target.value as string } : x,
-                          ),
+                          tag_filters: [
+                            ...f.tag_filters,
+                            {
+                              _key: generateId(),
+                              groupid: hostGroups[0]?.groupid ?? "",
+                              tag: "",
+                              value: "",
+                            },
+                          ],
                         }))
                       }
                     >
-                      {hostGroups.map((g) => (
-                        <MenuItem key={g.groupid} value={g.groupid}>
-                          {g.name}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                  <TextField
-                    size="small"
-                    label="Tag"
-                    value={tf.tag}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        tag_filters: f.tag_filters.map((x, i) =>
-                          i === idx ? { ...x, tag: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                    sx={{ width: 140 }}
-                  />
-                  <TextField
-                    size="small"
-                    label="Value"
-                    value={tf.value}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        tag_filters: f.tag_filters.map((x, i) =>
-                          i === idx ? { ...x, value: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                    sx={{ width: 140 }}
-                  />
-                  <IconButton
-                    size="small"
-                    color="error"
-                    onClick={() =>
-                      setForm((f) => ({
-                        ...f,
-                        tag_filters: f.tag_filters.filter((_, i) => i !== idx),
-                      }))
-                    }
-                  >
-                    <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                  </IconButton>
-                </Stack>
-              ))}
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<AddOutlinedIcon />}
-                onClick={() =>
-                  setForm((f) => ({
-                    ...f,
-                    tag_filters: [
-                      ...f.tag_filters,
-                      {
-                        _key: generateId(),
-                        groupid: hostGroups[0]?.groupid ?? "",
-                        tag: "",
-                        value: "",
-                      },
-                    ],
-                  }))
-                }
-              >
-                Add filter
-              </Button>
-            </Box>
-          )}
+                      <Plus className="size-4" />
+                      Add filter
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+            </div>
+          </Tabs>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void onSave()} disabled={saving || !form.name.trim()}>
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : editTarget ? (
+                "Save changes"
+              ) : (
+                "Create"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={onSave} disabled={saving || !form.name.trim()}>
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
-        onConfirm={onDelete}
+        description={`The ${deleteTarget?.user_count ?? 0} member${deleteTarget?.user_count === 1 ? "" : "s"} lose the host and template permissions this group gave them. Zabbix refuses if that would leave someone in no group at all. This cannot be undone.`}
+        onConfirm={() => void onDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </>

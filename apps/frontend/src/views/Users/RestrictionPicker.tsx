@@ -1,5 +1,6 @@
 "use client";
-import { Box, Checkbox, Typography } from "@mui/material";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { RESTRICTION_OPTIONS } from "./shared";
 
 const SECTION_ORDER = ["Data Collection", "Monitoring"] as const;
@@ -15,77 +16,54 @@ export const RestrictionPicker = ({
     onChange((prev) => (prev.includes(value) ? prev.filter((r) => r !== value) : [...prev, value]));
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <div className="flex flex-col gap-3">
       {SECTION_ORDER.map((section) => (
-        <Box key={section}>
-          <Typography
-            variant="caption"
-            sx={{
-              display: "block",
-              mb: 0.5,
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.06em",
-              color: "text.secondary",
-            }}
-          >
-            {section}
-          </Typography>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+        <div key={section}>
+          <p className="mb-1 text-xs font-semibold text-text-muted">{section}</p>
+          <div className="flex flex-col gap-1.5">
             {RESTRICTION_OPTIONS.filter((r) => r.section === section).map((r) => {
               const checked = selected.includes(r.value);
               return (
-                <Box
+                // biome-ignore lint/a11y/useSemanticElements: wraps a real Checkbox <button> — a <button> can't nest inside another <button> (invalid HTML, breaks hydration); the Checkbox itself stays the real keyboard-operable control, this just extends its hit target to the whole row
+                <div
                   key={r.value}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => toggle(r.value)}
-                  sx={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 1.5,
-                    px: 1.5,
-                    py: 1,
-                    cursor: "pointer",
-                    border: `1px solid ${checked ? "rgba(194,87,79,0.4)" : "rgba(148,163,184,0.2)"}`,
-                    backgroundColor: checked ? "rgba(194,87,79,0.08)" : "transparent",
-                    transition: "all 0.15s ease",
-                    "&:hover": {
-                      borderColor: "rgba(194,87,79,0.6)",
-                      backgroundColor: "rgba(194,87,79,0.05)",
-                    },
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggle(r.value);
+                    }
                   }}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-[var(--radius-sm)] border px-3 py-2 text-left transition-colors",
+                    checked
+                      ? "border-danger/40 bg-danger-soft hover:border-danger/60"
+                      : "border-border hover:bg-surface-raised/60",
+                  )}
                 >
                   <Checkbox
                     checked={checked}
-                    size="small"
-                    disableRipple
-                    sx={{
-                      p: 0,
-                      mt: 0.1,
-                      color: "#C2574F",
-                      "&.Mui-checked": { color: "#C2574F" },
-                    }}
+                    className={cn("mt-0.5", checked && "border-danger bg-danger")}
                   />
-                  <Box sx={{ flex: 1 }}>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontWeight: 600,
-                        color: checked ? "#C2574F" : "text.primary",
-                        lineHeight: 1.3,
-                      }}
+                  <div className="flex-1">
+                    <p
+                      className={cn(
+                        "text-sm font-semibold leading-tight",
+                        checked ? "text-danger" : "text-text",
+                      )}
                     >
                       Restrict {r.label}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.4 }}>
-                      {r.description}
-                    </Typography>
-                  </Box>
-                </Box>
+                    </p>
+                    <p className="text-xs leading-relaxed text-text-muted">{r.description}</p>
+                  </div>
+                </div>
               );
             })}
-          </Box>
-        </Box>
+          </div>
+        </div>
       ))}
-    </Box>
+    </div>
   );
 };

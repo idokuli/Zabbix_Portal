@@ -27,11 +27,11 @@ type Destination = {
 export const CommandPalette = ({
   open,
   onClose,
-  roles,
+  permissions,
 }: {
   open: boolean;
   onClose: () => void;
-  roles: string[];
+  permissions: string[];
 }) => {
   const { t } = useTranslation();
   const router = useRouter();
@@ -41,7 +41,7 @@ export const CommandPalette = ({
 
   const destinations = useMemo<Destination[]>(() => {
     const out: Destination[] = [];
-    for (const g of visibleNavGroups(roles)) {
+    for (const g of visibleNavGroups(permissions)) {
       const section = t(g.labelKey);
       if (g.href) {
         out.push({ href: g.href, label: section, section: "", icon: g.icon });
@@ -51,7 +51,7 @@ export const CommandPalette = ({
       }
     }
     return out;
-  }, [roles, t]);
+  }, [permissions, t]);
 
   const q = query.trim().toLowerCase();
   const filtered = q

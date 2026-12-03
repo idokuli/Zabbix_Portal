@@ -64,6 +64,7 @@ export const dcApi = {
         description: string;
         groups: Array<{ groupid: string; name: string }>;
         linked_templates: Array<{ templateid: string; name: string }>;
+        host_count?: number;
       }>;
     }>(`/dc/templates${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   createDcTemplate: (payload: {
@@ -91,6 +92,7 @@ export const dcApi = {
       linked_templates: Array<{ templateid: string; name: string }>;
       tags: Array<{ tag: string; value: string }>;
       macros: Array<{ macro: string; value: string; description: string }>;
+      hosts?: Array<{ hostid: string; host: string; name: string }>;
     }>(`/dc/templates/${templateid}`),
   updateDcTemplate: (
     templateid: string,
@@ -122,6 +124,7 @@ export const dcApi = {
         description: string;
         hosts: Array<{ hostid: string; name: string }>;
         groups: Array<{ groupid: string; name: string }>;
+        recurring?: boolean;
       }>;
     }>("/dc/maintenances"),
   createMaintenance: (payload: {
@@ -132,6 +135,15 @@ export const dcApi = {
     hostids?: string[];
     groupids?: string[];
     description?: string;
+    /** Omit for a one-off window; otherwise a repeating schedule inside active_since..active_till. */
+    schedule?: {
+      type: "daily" | "weekly" | "monthly";
+      every: number;
+      days: number[];
+      day: number;
+      start_time: number;
+      period: number;
+    };
   }) =>
     apiFetch<{ maintenanceid: string; message: string }>("/dc/maintenances", {
       method: "POST",
@@ -149,6 +161,8 @@ export const dcApi = {
         status: string;
         condition_count: number;
         operation_count: number;
+        evaltype?: string;
+        conditions?: Array<{ type: string; operator: string; tag?: string; value?: string }>;
       }>;
     }>("/dc/correlations"),
   createCorrelation: (payload: {

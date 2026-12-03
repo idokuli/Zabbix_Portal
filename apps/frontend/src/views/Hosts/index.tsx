@@ -1,67 +1,64 @@
 "use client";
-import AddIcon from "@mui/icons-material/Add";
-import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import LayersOutlinedIcon from "@mui/icons-material/LayersOutlined";
-import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import RouterOutlinedIcon from "@mui/icons-material/RouterOutlined";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  LinearProgress,
-  Menu,
-  MenuItem,
-  Select,
-  Snackbar,
-  Stack,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useTheme } from "@mui/material/styles";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
-import { useCallback, useEffect, useMemo, useState } from "react";
+  Download,
+  Layers,
+  Loader2,
+  MoreVertical,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Router,
+  Search,
+  Tag,
+  Trash2,
+} from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { type ColumnFilterConfig, DataTable } from "@/components/ui/data-table";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { StatTicker } from "@/components/ui/stat-ticker";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api, type Host, type HostInterface, type HostTag } from "../../app/api";
 import { hostsApi } from "../../app/api/hosts";
 import { ConfirmDelete } from "../../app/components/ConfirmDelete";
-import { StatTicker } from "../../app/components/StatTicker";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { useSync } from "../../app/context/SyncContext";
-import { monoFontFamily } from "../../app/theme";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
 import { useFavorites } from "../../lib/favorites";
-import { AddHostAccordion } from "./AddHostAccordion";
+import { AddHostWizard } from "./AddHostWizard";
 import { BulkImportAccordion } from "./BulkImportAccordion";
 import { EditHostDialog } from "./EditHostDialog";
 import { HostDetailDrawer } from "./HostDetailDrawer";
 import { AVAIL_CONFIG, AvailabilityCell, ProblemsCell } from "./shared";
 import { TagEditorDialog } from "./TagEditorDialog";
 
-// Metadata chip language (proxy, tags) — outlined and neutral, visually
-// distinct from the solid state badges (Availability, Status) above.
-const METADATA_CHIP_SX = {
-  height: 20,
-  fontSize: "0.68rem",
-  fontWeight: 500,
-  borderColor: "#8C939E",
-  color: "text.primary",
-} as const;
+type HostRow = Host & { id: string };
 
 type HostEditForm = {
   name: string;
@@ -115,46 +112,42 @@ const HostTagsCell = ({
   deleteTagInline: (host: Host, tag: HostTag) => void;
 }) => {
   if (tags.length === 0) {
-    return (
-      <Typography variant="caption" color="text.secondary">
-        —
-      </Typography>
-    );
+    return <span className="text-xs text-text-muted">—</span>;
   }
   return (
-    <Box sx={{ display: "flex", flexWrap: "nowrap", gap: 0.4, overflow: "hidden" }}>
+    <div className="flex flex-nowrap items-center gap-1 overflow-hidden">
       {tags.slice(0, 3).map((t) => (
-        <Chip
-          key={`${t.tag}:${t.value}`}
-          label={t.value ? `${t.tag}: ${t.value}` : t.tag}
-          size="small"
-          variant="outlined"
-          onDelete={t.tag !== "team" ? () => deleteTagInline(rowHost, t) : undefined}
-          sx={{
-            ...METADATA_CHIP_SX,
-            flexShrink: 0,
-            "& .MuiChip-deleteIcon": {
-              fontSize: "0.7rem",
-              color: "text.secondary",
-              opacity: 0.7,
-              "&:hover": { color: "error.main", opacity: 1 },
-            },
-          }}
-        />
+        <Badge key={`${t.tag}:${t.value}`} variant="neutral" className="shrink-0 gap-1 normal-case">
+          {t.value ? `${t.tag}: ${t.value}` : t.tag}
+          {t.tag !== "team" && (
+            <button
+              type="button"
+              aria-label={`Remove tag ${t.tag}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                deleteTagInline(rowHost, t);
+              }}
+              className="cursor-pointer text-text-faint hover:text-danger"
+            >
+              ×
+            </button>
+          )}
+        </Badge>
       ))}
       {tags.length > 3 && (
-        <Tooltip
-          title={tags
-            .slice(3)
-            .map((t) => `${t.tag}: ${t.value}`)
-            .join(", ")}
-        >
-          <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
-            +{tags.length - 3}
-          </Typography>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="self-center text-xs text-text-muted">+{tags.length - 3}</span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {tags
+              .slice(3)
+              .map((t) => `${t.tag}: ${t.value}`)
+              .join(", ")}
+          </TooltipContent>
         </Tooltip>
       )}
-    </Box>
+    </div>
   );
 };
 
@@ -171,73 +164,49 @@ const HostRowActionsMenu = ({
   onManageTemplates: () => void;
   onDelete: () => void;
 }) => {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      <IconButton
-        size="small"
-        onClick={(e) => {
-          e.stopPropagation();
-          setAnchor(e.currentTarget);
-        }}
-        sx={{
-          opacity: anchor ? 1 : 0,
-          transition: "opacity 0.1s ease",
-          ".MuiDataGrid-row:hover &, &:focus-visible": { opacity: 1 },
-        }}
-      >
-        <MoreVertIcon fontSize="small" />
-      </IconButton>
-      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            onEdit();
-          }}
-          sx={{ fontSize: "0.8125rem", gap: 1.25 }}
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Row actions"
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "cursor-pointer rounded p-1 text-text-faint transition-opacity hover:text-text group-hover/row:opacity-100",
+            open ? "opacity-100" : "opacity-0",
+          )}
         >
-          <EditOutlinedIcon sx={{ fontSize: 16 }} />
+          <MoreVertical className="size-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onClick={onEdit} className="gap-2">
+          <Pencil className="size-4" />
           Edit host
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            onEditTags();
-          }}
-          sx={{ fontSize: "0.8125rem", gap: 1.25 }}
-        >
-          <LocalOfferOutlinedIcon sx={{ fontSize: 16 }} />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onEditTags} className="gap-2">
+          <Tag className="size-4" />
           Edit tags
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            onManageTemplates();
-          }}
-          sx={{ fontSize: "0.8125rem", gap: 1.25 }}
-        >
-          <LayersOutlinedIcon sx={{ fontSize: 16 }} />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onManageTemplates} className="gap-2">
+          <Layers className="size-4" />
           Manage templates
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            onDelete();
-          }}
-          sx={{ fontSize: "0.8125rem", gap: 1.25, color: "error.main" }}
-        >
-          <DeleteOutlineOutlinedIcon sx={{ fontSize: 16 }} />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onDelete} className="gap-2 text-danger">
+          <Trash2 className="size-4" />
           Delete host
-        </MenuItem>
-      </Menu>
-    </>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
+// Filter value for "no proxy": the proxy column holds "" for those hosts, which can't be a pick-list value.
+const DIRECT_PROXY = "__direct__";
+
 export const Hosts = () => {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const isDark = theme.palette.mode === "dark";
   const { lastSync } = useSync();
   const tick = useRefreshTick();
 
@@ -253,6 +222,8 @@ export const Hosts = () => {
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [applyTeamTag, setApplyTeamTag] = useState(true);
+  const [addOpen, setAddOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [bulkApplyTeamTag, setBulkApplyTeamTag] = useState(true);
   const [hosts, setHosts] = useState<Host[]>([]);
   const [search, setSearch] = useState("");
@@ -260,29 +231,17 @@ export const Hosts = () => {
   const [loading, setLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Host | null>(null);
   const [editHost, setEditHost] = useState<Host | null>(null);
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<HostEditForm>({
     name: "",
     ip: "",
     proxyid: "",
     status: "0",
-    group_ids: [] as string[],
+    group_ids: [],
   });
   const [editSaving, setEditSaving] = useState(false);
   const [tagHost, setTagHost] = useState<Host | null>(null);
-  const [toast, setToast] = useState<{
-    open: boolean;
-    message: string;
-    severity: "success" | "error";
-  }>({
-    open: false,
-    message: "",
-    severity: "success",
-  });
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "success" });
 
-  // ── Export menu ─────────────────────────────────────────────────────
-  const [exportAnchor, setExportAnchor] = useState<null | HTMLElement>(null);
-
-  // ── Host detail drawer ──────────────────────────────────────────────
   const [selectedHost, setSelectedHost] = useState<Host | null>(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   type DrawerItem = {
@@ -302,6 +261,9 @@ export const Hosts = () => {
   };
   const [drawerItems, setDrawerItems] = useState<DrawerItem[]>([]);
   const [drawerTriggers, setDrawerTriggers] = useState<DrawerTrigger[]>([]);
+  const [drawerTemplates, setDrawerTemplates] = useState<
+    Array<{ templateid: string; name: string }>
+  >([]);
   const { isFav: isFavItem } = useFavorites("favorite_items");
   const { isFav: isFavTrigger } = useFavorites("favorite_triggers");
 
@@ -309,14 +271,17 @@ export const Hosts = () => {
     setSelectedHost(host);
     setDrawerItems([]);
     setDrawerTriggers([]);
+    setDrawerTemplates([]);
     setDrawerLoading(true);
     try {
-      const [itemsRes, triggersRes] = await Promise.all([
+      const [itemsRes, triggersRes, templatesRes] = await Promise.all([
         api.listAllItems({ hostname: host.host }),
         api.listAllTriggers({ hostname: host.host }),
+        hostsApi.getHostTemplates(host.host),
       ]);
       setDrawerItems(itemsRes.items);
       setDrawerTriggers(triggersRes.triggers);
+      setDrawerTemplates(templatesRes.templates);
     } catch {
       /* non-critical — drawer shows empty state */
     } finally {
@@ -324,9 +289,21 @@ export const Hosts = () => {
     }
   }, []);
 
-  const closeDrawer = useCallback(() => {
-    setSelectedHost(null);
-  }, []);
+  const closeDrawer = useCallback(() => setSelectedHost(null), []);
+
+  // `/hosts?host=NAME` (e.g. from a Host metrics tile) opens that host's drawer once the list loads.
+  const linkedHost = useSearchParams().get("host");
+  const openedLinkedHost = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedHost || openedLinkedHost.current === linkedHost) {
+      return;
+    }
+    const match = hosts.find((h) => h.host === linkedHost);
+    if (match) {
+      openedLinkedHost.current = linkedHost;
+      void openDrawer(match);
+    }
+  }, [linkedHost, hosts, openDrawer]);
 
   const showToast = useCallback((message: string, severity: "success" | "error") => {
     setToast({ open: true, message, severity });
@@ -347,6 +324,23 @@ export const Hosts = () => {
       }
     },
     [showToast],
+  );
+
+  const onToggleHostStatus = useCallback(
+    async (h: Host) => {
+      const newStatus = h.status === "0" ? "1" : "0";
+      try {
+        await api.updateHost(h.host, { status: Number(newStatus) });
+        showToast(`Host ${newStatus === "0" ? "enabled" : "disabled"}.`, "success");
+        setSelectedHost((cur) =>
+          cur && cur.host === h.host ? { ...cur, status: newStatus } : cur,
+        );
+        await reload();
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : String(e), "error");
+      }
+    },
+    [reload, showToast],
   );
 
   useEffect(() => {
@@ -376,6 +370,7 @@ export const Hosts = () => {
   }, []);
 
   const onCreate = async () => {
+    setCreating(true);
     try {
       await api.createHost({
         hostname,
@@ -390,9 +385,12 @@ export const Hosts = () => {
       setIp("");
       setProxyid("");
       setGroupIds([]);
+      setAddOpen(false);
       await reload();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -411,10 +409,10 @@ export const Hosts = () => {
   );
 
   const openEditHost = useCallback((h: Host) => {
-    const ip = h.interfaces?.find((i) => i.type === "1")?.ip ?? "";
+    const hIp = h.interfaces?.find((i) => i.type === "1")?.ip ?? "";
     setEditForm({
       name: h.name ?? h.host,
-      ip,
+      ip: hIp,
       proxyid: h.proxyid ?? "",
       status: h.status ?? "0",
       group_ids: (h.groups ?? []).map((g) => g.groupid),
@@ -440,11 +438,8 @@ export const Hosts = () => {
     }
   };
 
-  const openTagEditor = useCallback((h: Host) => {
-    setTagHost(h);
-  }, []);
+  const openTagEditor = useCallback((h: Host) => setTagHost(h), []);
 
-  // ── Template management dialog ────────────────────────────────────────
   const [tplHost, setTplHost] = useState<Host | null>(null);
   const [hostTemplates, setHostTemplates] = useState<Array<{ templateid: string; name: string }>>(
     [],
@@ -493,7 +488,7 @@ export const Hosts = () => {
     try {
       await hostsApi.unlinkTemplate(tplHost.host, templateid);
       showToast("Template unlinked.", "success");
-      setHostTemplates((prev) => prev.filter((t) => t.templateid !== templateid));
+      setHostTemplates((prev) => prev.filter((tpl) => tpl.templateid !== templateid));
       await reload();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), "error");
@@ -517,9 +512,10 @@ export const Hosts = () => {
   const deleteTagInline = useCallback(
     async (host: Host, tagToRemove: HostTag) => {
       const remaining = (host.tags ?? []).filter(
-        (t) => t.tag !== "team" && !(t.tag === tagToRemove.tag && t.value === tagToRemove.value),
+        (tg) =>
+          tg.tag !== "team" && !(tg.tag === tagToRemove.tag && tg.value === tagToRemove.value),
       );
-      const teamTag = (host.tags ?? []).filter((t) => t.tag === "team");
+      const teamTag = (host.tags ?? []).filter((tg) => tg.tag === "team");
       setHosts((prev) =>
         prev.map((h) => (h.host === host.host ? { ...h, tags: [...teamTag, ...remaining] } : h)),
       );
@@ -596,251 +592,217 @@ export const Hosts = () => {
 
   const totalProblems = hosts.reduce((sum, h) => sum + (h.problem_count ?? 0), 0);
 
-  const rows = useMemo(() => filteredHosts.map((h) => ({ id: h.hostid, ...h })), [filteredHosts]);
-
-  const headerSx = useMemo(
-    () => ({
-      fontSize: "0.6875rem",
-      fontWeight: 600,
-      textTransform: "uppercase" as const,
-      letterSpacing: "0.05em",
-      color: "text.secondary",
-    }),
-    [],
+  const rows = useMemo<HostRow[]>(
+    () => filteredHosts.map((h) => ({ id: h.hostid, ...h })),
+    [filteredHosts],
   );
 
-  // Clean labeled columns with native click-to-sort headers (asc → desc →
-  // unsorted) — a dedicated Sort control can't be cleared; a column header
-  // click cycle can. Actions live in a single hover-revealed kebab, moved to
-  // the leading column instead of a persistent icon cluster on the right.
-  const columns = useMemo<GridColDef[]>(
+  const columns = useMemo<ColumnDef<HostRow, unknown>[]>(
     () => [
       {
-        field: "actions",
-        headerName: "",
-        width: 40,
-        sortable: false,
-        filterable: false,
-        renderCell: (params) => (
-          <Box onClick={(e) => e.stopPropagation()}>
-            <HostRowActionsMenu
-              onEdit={() => openEditHost(params.row as Host)}
-              onEditTags={() => openTagEditor(params.row as Host)}
-              onManageTemplates={() => void openTplDialog(params.row as Host)}
-              onDelete={() => setConfirmDelete(params.row as Host)}
-            />
-          </Box>
+        id: "actions",
+        header: "",
+        size: 36,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <HostRowActionsMenu
+            onEdit={() => openEditHost(row.original)}
+            onEditTags={() => openTagEditor(row.original)}
+            onManageTemplates={() => void openTplDialog(row.original)}
+            onDelete={() => setConfirmDelete(row.original)}
+          />
         ),
       },
       {
-        field: "host",
-        headerName: "Name",
-        flex: 1.2,
-        minWidth: 180,
-        renderHeader: () => <Typography sx={headerSx}>Name</Typography>,
-        renderCell: (params) => (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <RouterOutlinedIcon sx={{ fontSize: 16, color: "text.secondary", flexShrink: 0 }} />
-            <Typography sx={{ fontSize: "0.9rem", fontWeight: 700 }}>{params.value}</Typography>
-          </Box>
+        accessorKey: "host",
+        header: "Name",
+        filterFn: "includesString",
+        cell: ({ getValue }) => (
+          <div className="flex items-center gap-2">
+            <Router className="size-4 shrink-0 text-text-muted" />
+            <span className="text-sm font-bold text-text">{getValue<string>()}</span>
+          </div>
         ),
       },
       {
-        field: "ip",
-        headerName: "IP",
-        width: 220,
-        filterable: false,
-        // v7+ signature: (value, row, column, apiRef) — the old single `params` object is gone.
-        valueGetter: (_value, row: Host) => {
-          const ifaces = row.interfaces as HostInterface[] | undefined;
-          const iface = ifaces?.find((i) => i.type === "1") ?? ifaces?.[0];
+        id: "ip",
+        header: "IP Address",
+        filterFn: "includesString",
+        accessorFn: (row) => {
+          const iface = row.interfaces?.find((i) => i.type === "1") ?? row.interfaces?.[0];
           return iface?.ip ?? "";
         },
-        renderHeader: () => <Typography sx={headerSx}>IP Address</Typography>,
-        renderCell: (params) => {
-          const ifaces = params.row.interfaces as HostInterface[] | undefined;
+        cell: ({ row }) => {
+          const ifaces = row.original.interfaces as HostInterface[] | undefined;
           const iface = ifaces?.find((i) => i.type === "1") ?? ifaces?.[0];
           if (!iface) {
-            return (
-              <Typography variant="caption" color="text.secondary">
-                —
-              </Typography>
-            );
+            return <span className="text-xs text-text-muted">—</span>;
           }
           return (
-            <Tooltip title={`${iface.ip}:${iface.port}`} placement="top">
-              <Typography
-                noWrap
-                sx={{ fontSize: "0.8rem", fontFamily: monoFontFamily, color: "text.primary" }}
-              >
-                {iface.ip}
-                <Typography
-                  component="span"
-                  sx={{ opacity: 0.6, fontSize: "inherit", fontFamily: "inherit" }}
-                >
-                  :{iface.port}
-                </Typography>
-              </Typography>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="font-mono text-[0.8rem] text-text">
+                  {iface.ip}
+                  <span className="opacity-60">:{iface.port}</span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {iface.ip}:{iface.port}
+              </TooltipContent>
             </Tooltip>
           );
         },
       },
       {
-        field: "proxyid",
-        headerName: "Proxy",
-        width: 140,
-        filterable: false,
-        valueGetter: (value) => {
-          const pid = value as string | undefined;
-          if (!pid || pid === "0") {
-            return "";
-          }
+        id: "proxy",
+        header: "Proxy",
+        // "" means no proxy (shown as "Direct"), which a pick list can't carry as a value.
+        filterFn: (row, id, value: string) =>
+          value === DIRECT_PROXY ? !row.getValue<string>(id) : row.getValue<string>(id) === value,
+        accessorFn: (row) => {
+          const pid = row.proxyid;
+          if (!pid || pid === "0") return "";
           return proxies.find((p) => p.proxyid === pid)?.name ?? pid;
         },
-        renderHeader: () => <Typography sx={headerSx}>Proxy</Typography>,
-        renderCell: (params) => {
-          const name = params.value as string;
-          if (!name) {
-            return (
-              <Typography variant="caption" color="text.secondary">
-                Direct
-              </Typography>
-            );
-          }
-          return <Chip label={name} size="small" variant="outlined" sx={METADATA_CHIP_SX} />;
-        },
-      },
-      {
-        field: "availability",
-        headerName: "Availability",
-        width: 140,
-        filterable: false,
-        valueGetter: (_value, row: Host) => {
-          const ifaces = row.interfaces as HostInterface[] | undefined;
-          const iface = ifaces?.find((i) => i.type === "1") ?? ifaces?.[0];
-          return AVAIL_CONFIG[iface?.available ?? "0"]?.label ?? "Unknown";
-        },
-        renderHeader: () => <Typography sx={headerSx}>Availability</Typography>,
-        renderCell: (params) => (
-          <AvailabilityCell interfaces={params.row.interfaces as HostInterface[]} />
-        ),
-      },
-      {
-        field: "status",
-        headerName: "Status",
-        width: 130,
-        renderHeader: () => <Typography sx={headerSx}>Status</Typography>,
-        renderCell: (params) => {
-          const on = params.value === "0";
-          return (
-            <Box
-              sx={{
-                display: "inline-flex",
-                alignItems: "center",
-                px: 1,
-                py: 0.3,
-                border: "1px solid",
-                borderColor: on ? "#2EA043" : "#6E7681",
-                bgcolor: on ? "#1A7F37" : "#3A414D",
-              }}
-            >
-              <Typography
-                sx={{
-                  fontSize: "0.65rem",
-                  fontWeight: 700,
-                  color: on ? "#fff" : "#E2E4E8",
-                  letterSpacing: "0.06em",
-                }}
-              >
-                {on ? "Enabled" : "Disabled"}
-              </Typography>
-            </Box>
+        cell: ({ getValue }) => {
+          const name = getValue<string>();
+          return name ? (
+            <Badge variant="neutral">{name}</Badge>
+          ) : (
+            <span className="text-xs text-text-muted">Direct</span>
           );
         },
       },
       {
-        field: "tags",
-        headerName: "Tags",
-        flex: 1.4,
-        minWidth: 140,
-        filterable: false,
-        valueGetter: (value) =>
-          ((value as HostTag[] | undefined) ?? [])
-            .map((t) => (t.value ? `${t.tag}:${t.value}` : t.tag))
-            .join(", "),
-        renderCell: (params) => (
-          <HostTagsCell
-            tags={(params.row.tags as HostTag[] | undefined) ?? []}
-            rowHost={params.row as Host}
-            deleteTagInline={(host, tag) => {
-              void deleteTagInline(host, tag);
-            }}
-          />
-        ),
-        renderHeader: () => <Typography sx={headerSx}>Tags</Typography>,
+        id: "availability",
+        header: "Availability",
+        filterFn: "equalsString",
+        accessorFn: (row) => {
+          const ifaces = row.interfaces;
+          const iface = ifaces?.find((i) => i.type === "1") ?? ifaces?.[0];
+          return AVAIL_CONFIG[iface?.available ?? "0"]?.label ?? "Unknown";
+        },
+        cell: ({ row }) => <AvailabilityCell interfaces={row.original.interfaces} />,
       },
       {
-        field: "problem_count",
-        headerName: "Problems",
-        width: 130,
-        renderHeader: () => <Typography sx={headerSx}>Problems</Typography>,
-        renderCell: (params) => <ProblemsCell count={params.value as number} />,
+        accessorKey: "status",
+        header: "Status",
+        filterFn: "equalsString",
+        cell: ({ getValue }) => {
+          const on = getValue<string>() === "0";
+          return (
+            <div className="flex items-center gap-1.5">
+              <span
+                className={cn("size-[7px] rounded-full", on ? "bg-success" : "bg-text-faint")}
+              />
+              <span className="text-xs text-text">{on ? "Enabled" : "Disabled"}</span>
+            </div>
+          );
+        },
+      },
+      {
+        id: "tags",
+        header: "Tags",
+        filterFn: "includesString",
+        accessorFn: (row) =>
+          (row.tags ?? []).map((tg) => (tg.value ? `${tg.tag}:${tg.value}` : tg.tag)).join(", "),
+        cell: ({ row }) => (
+          <HostTagsCell
+            tags={row.original.tags ?? []}
+            rowHost={row.original}
+            deleteTagInline={(host, tg) => void deleteTagInline(host, tg)}
+          />
+        ),
+      },
+      {
+        accessorKey: "problem_count",
+        header: "Problems",
+        cell: ({ getValue }) => <ProblemsCell count={getValue<number>()} />,
       },
     ],
-    [headerSx, deleteTagInline, proxies, openEditHost, openTagEditor, openTplDialog],
+    [deleteTagInline, proxies, openEditHost, openTagEditor, openTplDialog],
+  );
+
+  // Header filter controls, keyed by column id. The matching rules are the columns' `filterFn`s.
+  const columnFilters = useMemo<Record<string, ColumnFilterConfig>>(
+    () => ({
+      host: { type: "text" },
+      ip: { type: "text" },
+      proxy: {
+        type: "select",
+        options: [
+          { value: DIRECT_PROXY, label: "Direct (no proxy)" },
+          ...proxies.map((p) => ({ value: p.name, label: p.name })),
+        ],
+      },
+      availability: {
+        type: "select",
+        // Listed explicitly: object keys "0","1","2" iterate in that order, which would put
+        // "Unknown" first.
+        options: ["1", "2", "0"].map((k) => ({
+          value: AVAIL_CONFIG[k]?.label ?? k,
+          label: AVAIL_CONFIG[k]?.label ?? k,
+        })),
+      },
+      status: {
+        type: "select",
+        options: [
+          { value: "0", label: "Enabled" },
+          { value: "1", label: "Disabled" },
+        ],
+      },
+      tags: { type: "text", placeholder: "Filter tags (e.g. env:prod)…" },
+    }),
+    [proxies],
   );
 
   return (
-    <Stack spacing={2}>
-      {/* ── Header ── */}
-      <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="subtitle1">{t("hosts.title")}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+    <div className="flex flex-col gap-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-text">{t("hosts.title")}</p>
+          <p className="mt-0.5 text-sm text-text-muted">
             Manage hosts, interfaces, and monitor availability
-          </Typography>
-        </Box>
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<DownloadOutlinedIcon />}
-          endIcon={<ArrowDropDownIcon />}
-          onClick={(e) => setExportAnchor(e.currentTarget)}
-          sx={{ flexShrink: 0 }}
-        >
-          Export
-        </Button>
-        <Menu
-          anchorEl={exportAnchor}
-          open={Boolean(exportAnchor)}
-          onClose={() => setExportAnchor(null)}
-          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-          transformOrigin={{ vertical: "top", horizontal: "right" }}
-        >
-          <MenuItem
-            dense
-            onClick={() => {
-              window.location.href = "/api/hosts/download?format=xlsx";
-              setExportAnchor(null);
-            }}
-          >
-            <DownloadOutlinedIcon sx={{ fontSize: 16, mr: 1, color: "text.secondary" }} />
-            Excel (.xlsx)
-          </MenuItem>
-          <MenuItem
-            dense
-            onClick={() => {
-              window.location.href = "/api/hosts/download?format=csv";
-              setExportAnchor(null);
-            }}
-          >
-            <DownloadOutlinedIcon sx={{ fontSize: 16, mr: 1, color: "text.secondary" }} />
-            CSV (.csv)
-          </MenuItem>
-        </Menu>
-      </Box>
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button size="sm" className="normal-case" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" />
+            Add host
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="shrink-0 normal-case">
+                <Download className="size-4" />
+                Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                className="gap-2"
+                onClick={() => {
+                  window.location.href = "/api/hosts/download?format=xlsx";
+                }}
+              >
+                <Download className="size-4 text-text-muted" />
+                Excel (.xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="gap-2"
+                onClick={() => {
+                  window.location.href = "/api/hosts/download?format=csv";
+                }}
+              >
+                <Download className="size-4 text-text-muted" />
+                CSV (.csv)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
 
-      {/* ── Stats ticker ── */}
+      {/* Stats ticker */}
       <StatTicker
         stats={[
           { label: "Total hosts", value: loading ? "–" : hosts.length },
@@ -855,119 +817,73 @@ export const Hosts = () => {
             value: loading
               ? "–"
               : hosts.filter((h) => h.interfaces?.some((i) => i.available === "2")).length,
-            tone: "error.main",
+            tone: "text-danger",
           },
           {
             label: "Active problems",
             value: loading ? "–" : totalProblems,
-            tone: !loading && totalProblems > 0 ? "warning.main" : undefined,
+            tone: !loading && totalProblems > 0 ? "text-warning" : undefined,
           },
         ]}
-        sx={{ mb: 2 }}
       />
 
-      {/* ── Inventory table ── */}
-      <Card sx={{ overflow: "hidden" }}>
-        <Box
-          sx={{
-            px: 2.5,
-            py: 1.5,
-            display: "flex",
-            alignItems: "center",
-            gap: 1.5,
-            borderBottom: "1px solid",
-            borderColor: "divider",
-          }}
-        >
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-            Host inventory
-          </Typography>
-          <FilterSearchField
-            placeholder="Search by name or IP…"
-            value={search}
-            onChange={setSearch}
-          />
-          <FormControl size="small" sx={{ minWidth: 180 }}>
-            <InputLabel sx={filterLabelSx}>Host group</InputLabel>
-            <Select
-              label="Host group"
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-              sx={filterLabelSx}
-            >
-              <MenuItem value="" sx={filterLabelSx}>
-                All groups
-              </MenuItem>
+      {/* Inventory table */}
+      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+          <p className="whitespace-nowrap text-sm font-bold text-text">Host inventory</p>
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+            <Input
+              placeholder="Search by name or IP…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8"
+            />
+          </div>
+          <Select
+            value={groupFilter || "__all__"}
+            onValueChange={(v) => setGroupFilter(v === "__all__" ? "" : v)}
+          >
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Host group" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All groups</SelectItem>
               {hostGroups.map((g) => (
-                <MenuItem key={g.groupid} value={g.groupid} sx={filterLabelSx}>
+                <SelectItem key={g.groupid} value={g.groupid}>
                   {g.name}
-                </MenuItem>
+                </SelectItem>
               ))}
-            </Select>
-          </FormControl>
-          <Tooltip title="Refresh">
-            <IconButton size="small" onClick={() => void reload()}>
-              <RefreshIcon sx={{ fontSize: 18 }} />
-            </IconButton>
+            </SelectContent>
+          </Select>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Refresh"
+                onClick={() => void reload()}
+                className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text"
+              >
+                <RefreshCw className="size-[18px]" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Refresh</TooltipContent>
           </Tooltip>
-        </Box>
-        {loading && <LinearProgress sx={{ height: 2 }} />}
-        <Box sx={{ height: 560 }}>
-          <DataGrid
-            rows={rows}
-            columns={columns}
-            loading={false}
-            rowHeight={58}
-            columnHeaderHeight={46}
-            disableRowSelectionOnClick={false}
-            onRowClick={(params) => {
-              void openDrawer(params.row as Host);
-            }}
-            pageSizeOptions={[10, 25, 50]}
-            initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-            sx={{
-              border: "none",
-              "& .MuiDataGrid-columnHeaders": {
-                bgcolor: "action.hover",
-                borderBottom: "1px solid",
-                borderColor: "divider",
-              },
-              "& .MuiDataGrid-columnHeader": {
-                px: 2.5,
-              },
-              "& .MuiDataGrid-cell": {
-                px: 2.5,
-                borderBottom: "1px solid",
-                borderColor: "divider",
-                display: "flex",
-                alignItems: "center",
-              },
-              "& .MuiDataGrid-row": {
-                cursor: "pointer",
-              },
-              // Subtle zebra — a structural cue against "flat", not a loud stripe.
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                bgcolor: "action.hover",
-              },
-              "& .MuiDataGrid-row:hover": {
-                bgcolor: "action.selected",
-              },
-              "& .MuiDataGrid-row.Mui-selected": {
-                bgcolor: "action.selected",
-              },
-              "& .MuiDataGrid-footerContainer": {
-                borderTop: "1px solid",
-                borderColor: "divider",
-                minHeight: 48,
-              },
-              "& .MuiDataGrid-overlay": { bgcolor: "transparent" },
-            }}
-          />
-        </Box>
-      </Card>
+        </div>
+        {loading && <div className="h-0.5 w-full animate-pulse bg-accent" />}
+        <DataTable
+          columns={columns}
+          data={rows}
+          filters={columnFilters}
+          getRowId={(r) => r.id}
+          onRowClick={(row) => void openDrawer(row)}
+        />
+      </div>
 
-      {/* ── Management accordions ── */}
-      <AddHostAccordion
+      {/* Management accordions */}
+      <AddHostWizard
+        open={addOpen}
+        onOpenChange={setAddOpen}
         hostname={hostname}
         setHostname={setHostname}
         ip={ip}
@@ -983,7 +899,9 @@ export const Hosts = () => {
         hostGroups={hostGroups}
         applyTeamTag={applyTeamTag}
         setApplyTeamTag={setApplyTeamTag}
-        onCreate={onCreate}
+        existingNames={hosts.map((h) => h.host)}
+        submitting={creating}
+        onCreate={() => void onCreate()}
       />
 
       <BulkImportAccordion
@@ -994,7 +912,7 @@ export const Hosts = () => {
         pickUploadFile={pickUploadFile}
         applyTeamTag={bulkApplyTeamTag}
         setApplyTeamTag={setBulkApplyTeamTag}
-        onBulkUpload={onBulkUpload}
+        onBulkUpload={() => void onBulkUpload()}
       />
 
       <TagEditorDialog tagHost={tagHost} onClose={() => setTagHost(null)} onSave={onSaveTags} />
@@ -1007,7 +925,7 @@ export const Hosts = () => {
         proxies={proxies}
         hostGroups={hostGroups}
         editSaving={editSaving}
-        onSave={onEditSave}
+        onSave={() => void onEditSave()}
       />
 
       <ConfirmDelete
@@ -1017,103 +935,106 @@ export const Hosts = () => {
         onClose={() => setConfirmDelete(null)}
       />
 
-      {/* ── Manage Templates dialog ── */}
-      <Dialog open={!!tplHost} onClose={() => setTplHost(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Manage Templates — {tplHost?.host}</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            {tplLoading && <CircularProgress size={20} />}
+      {/* Manage Templates dialog */}
+      <Dialog open={!!tplHost} onOpenChange={(v) => !v && setTplHost(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Manage Templates — {tplHost?.host}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            {tplLoading && <Loader2 className="size-5 animate-spin text-text-muted" />}
             {!tplLoading && hostTemplates.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
-                No templates linked to this host.
-              </Typography>
+              <p className="text-sm text-text-muted">No templates linked to this host.</p>
             )}
-            {hostTemplates.map((t) => (
-              <Box
-                key={t.templateid}
-                sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="body2">{t.name}</Typography>
-                <Tooltip title="Unlink template (removes inherited items)">
-                  <IconButton
-                    size="small"
-                    color="error"
-                    onClick={() => void onUnlinkTemplate(t.templateid)}
-                  >
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
+            {hostTemplates.map((tpl) => (
+              <div key={tpl.templateid} className="flex items-center justify-between">
+                <span className="text-sm text-text">{tpl.name}</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Unlink template ${tpl.name}`}
+                      onClick={() => void onUnlinkTemplate(tpl.templateid)}
+                      className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Unlink template (removes inherited items)</TooltipContent>
                 </Tooltip>
-              </Box>
+              </div>
             ))}
 
-            <Box sx={{ borderTop: "1px solid", borderColor: "divider", pt: 1.5 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: "block" }}>
-                Link a new template
-              </Typography>
-              <Stack sx={{ alignItems: "center" }} direction="row" spacing={1}>
-                <FormControl size="small" sx={{ flex: 1 }}>
-                  <InputLabel>Template</InputLabel>
-                  <Select
-                    label="Template"
-                    value={tplLinkId}
-                    onChange={(e) => setTplLinkId(e.target.value)}
-                  >
-                    <MenuItem value="">
-                      <em>Select…</em>
-                    </MenuItem>
-                    {templates
-                      .filter((t) => !hostTemplates.some((ht) => ht.templateid === t.templateid))
-                      .map((t) => (
-                        <MenuItem key={t.templateid} value={t.templateid}>
-                          {t.name}
-                        </MenuItem>
-                      ))}
+            <div className="border-t border-border pt-3">
+              <p className="mb-2 text-xs text-text-muted">Link a new template</p>
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <Label className="sr-only">Template</Label>
+                  <Select value={tplLinkId || "__none__"} onValueChange={setTplLinkId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__" disabled>
+                        Select…
+                      </SelectItem>
+                      {templates
+                        .filter(
+                          (tpl) => !hostTemplates.some((ht) => ht.templateid === tpl.templateid),
+                        )
+                        .map((tpl) => (
+                          <SelectItem key={tpl.templateid} value={tpl.templateid}>
+                            {tpl.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
                   </Select>
-                </FormControl>
+                </div>
                 <Button
-                  variant="contained"
-                  size="small"
-                  startIcon={tplLinking ? <CircularProgress size={12} /> : <AddIcon />}
-                  disabled={!tplLinkId || tplLinking}
+                  size="sm"
+                  disabled={!tplLinkId || tplLinkId === "__none__" || tplLinking}
                   onClick={() => void onLinkTemplate()}
+                  className="shrink-0 normal-case"
                 >
+                  {tplLinking ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Plus className="size-4" />
+                  )}
                   Link
                 </Button>
-              </Stack>
-            </Box>
-          </Stack>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTplHost(null)}>
+              Close
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setTplHost(null)}>Close</Button>
-        </DialogActions>
       </Dialog>
 
       <HostDetailDrawer
         selectedHost={selectedHost}
         onClose={closeDrawer}
-        isDark={isDark}
         drawerLoading={drawerLoading}
         drawerItems={drawerItems}
         drawerTriggers={drawerTriggers}
+        drawerTemplates={drawerTemplates}
         isFavItem={isFavItem}
         isFavTrigger={isFavTrigger}
+        onEdit={(h) => {
+          closeDrawer();
+          openEditHost(h);
+        }}
+        onToggleStatus={(h) => void onToggleHostStatus(h)}
+        onDelete={(h) => {
+          closeDrawer();
+          setConfirmDelete(h);
+        }}
       />
 
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3500}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          onClose={() => setToast((t) => ({ ...t, open: false }))}
-          severity={toast.severity}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
-    </Stack>
+      <Toast state={toast} onClose={() => setToast((s) => ({ ...s, open: false }))} />
+    </div>
   );
 };

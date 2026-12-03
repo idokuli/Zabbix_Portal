@@ -1,5 +1,4 @@
 "use client";
-import { Box, Typography } from "@mui/material";
 import { SEVERITIES } from "../../app/severity";
 
 export type TriggerRow = {
@@ -10,7 +9,15 @@ export type TriggerRow = {
   status: number;
   value: number; // 0 = OK, 1 = PROBLEM
   lastchange: number; // unix timestamp of last state change
+  tags?: Array<{ tag: string; value: string }>;
+  dependencies?: string[];
+  hostname?: string;
+  hostAvailable?: string; // '0'=Unknown '1'=Available '2'=Unavailable
 };
+
+// Host-filter value meaning "every host", chosen on purpose. An empty selection means no host has
+// been picked yet and nothing is loaded — fetching every host's triggers on entry made the page slow.
+export const ALL_HOSTS = "__all__";
 
 export const SEVERITY_CONFIG = SEVERITIES.map((s) => ({
   severity: s.value,
@@ -38,15 +45,10 @@ export const timeAgo = (ts: number): string => {
 export const SeverityChip = ({ priority }: { priority: number }) => {
   const cfg = SEVERITY_CONFIG.find((s) => s.severity === priority) ?? SEVERITY_CONFIG[0];
   return (
-    <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
-      <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: cfg.color, flexShrink: 0 }} />
-      <Typography
-        variant="caption"
-        sx={{ fontWeight: 500, whiteSpace: "nowrap", color: "text.primary" }}
-      >
-        {cfg.label}
-      </Typography>
-    </Box>
+    <div className="inline-flex items-center gap-1.5">
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: cfg.color }} />
+      <span className="whitespace-nowrap text-xs font-medium text-text">{cfg.label}</span>
+    </div>
   );
 };
 

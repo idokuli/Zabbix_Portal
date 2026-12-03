@@ -1,40 +1,48 @@
 "use client";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
-  Alert,
-  Box,
-  Chip,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
   Select,
-  Skeleton,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import type { StoredNotif } from "../../app/api/types";
 import { TabHeader } from "../../app/components/TabHeader";
 import { formatDateTime } from "../../app/datetime";
-import { FILTER_BAR_SX, FilterSearchField, filterLabelSx } from "../../components/FilterBar";
-import { formatAge, SeverityChip } from "../Metrics/shared";
+import { severityOf } from "../../app/severity";
+import { formatAge } from "../Metrics/shared";
+
+const SEVERITY_OPTIONS = [
+  { value: "5", label: "Disaster" },
+  { value: "4", label: "High" },
+  { value: "3", label: "Average" },
+  { value: "2", label: "Warning" },
+  { value: "1", label: "Information" },
+  { value: "0", label: "Not classified" },
+];
 
 export const NotificationHistoryTab = () => {
   const [history, setHistory] = useState<StoredNotif[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"" | "zabbix" | "rule">("");
-  const [severityFilter, setSeverityFilter] = useState<number | "">("");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "zabbix" | "rule">("all");
+  const [severityFilter, setSeverityFilter] = useState<string>("all");
 
   const load = useCallback((silent = false) => {
     if (!silent) {
@@ -56,173 +64,150 @@ export const NotificationHistoryTab = () => {
     const q = search.toLowerCase();
     const matchesSearch =
       !q || n.hostname.toLowerCase().includes(q) || n.name.toLowerCase().includes(q);
-    const matchesSource = !sourceFilter || n.source === sourceFilter;
-    const matchesSeverity = severityFilter === "" || n.severity === severityFilter;
+    const matchesSource = sourceFilter === "all" || n.source === sourceFilter;
+    const matchesSeverity = severityFilter === "all" || n.severity === Number(severityFilter);
     return matchesSearch && matchesSource && matchesSeverity;
   });
 
   const now = Math.floor(Date.now() / 1000);
 
   return (
-    <Box>
+    <>
       <TabHeader
         title="Notification History"
-        description="Full archive of all portal alert notifications. Records persist even after clearing the notification bell."
+        description="Full archive of the notifications shown in this portal (the bell). Records persist even after clearing the bell."
+        count={history.length}
+        loading={loading}
       />
+      <p className="-mt-2 mb-4 text-xs text-text-muted">
+        Looking for messages Zabbix sent by email, SMS or chat? Those are under{" "}
+        <Link href="/reports/notifications" className="text-accent hover:underline">
+          Reports → Notifications
+        </Link>
+        .
+      </p>
 
       {fetchError && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setFetchError("")}>
+        <div className="mb-4 rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
           {fetchError}
-        </Alert>
+        </div>
       )}
 
-      <Box sx={FILTER_BAR_SX}>
-        {!loading && <Chip label={`${filtered.length} / ${history.length}`} size="small" />}
-        <FilterSearchField placeholder="Search host or name…" value={search} onChange={setSearch} />
-        <FormControl size="small" sx={{ minWidth: 130 }}>
-          <InputLabel sx={filterLabelSx}>Source</InputLabel>
-          <Select
-            label="Source"
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value as "" | "zabbix" | "rule")}
-            sx={filterLabelSx}
-          >
-            <MenuItem value="" sx={filterLabelSx}>
-              All
-            </MenuItem>
-            <MenuItem value="zabbix" sx={filterLabelSx}>
-              Zabbix
-            </MenuItem>
-            <MenuItem value="rule" sx={filterLabelSx}>
-              Alert rule
-            </MenuItem>
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 130 }}>
-          <InputLabel sx={filterLabelSx}>Severity</InputLabel>
-          <Select
-            label="Severity"
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value as number | "")}
-            sx={filterLabelSx}
-          >
-            <MenuItem value="" sx={filterLabelSx}>
-              All
-            </MenuItem>
-            <MenuItem value={5} sx={filterLabelSx}>
-              Disaster
-            </MenuItem>
-            <MenuItem value={4} sx={filterLabelSx}>
-              High
-            </MenuItem>
-            <MenuItem value={3} sx={filterLabelSx}>
-              Average
-            </MenuItem>
-            <MenuItem value={2} sx={filterLabelSx}>
-              Warning
-            </MenuItem>
-            <MenuItem value={1} sx={filterLabelSx}>
-              Information
-            </MenuItem>
-            <MenuItem value={0} sx={filterLabelSx}>
-              Not classified
-            </MenuItem>
-          </Select>
-        </FormControl>
-        <Tooltip title="Refresh">
-          <IconButton size="small" onClick={() => void load()} disabled={loading}>
-            <RefreshIcon sx={{ fontSize: 18 }} />
-          </IconButton>
+      <div className="mb-4 flex items-center gap-3">
+        <Input
+          placeholder="Search host or name…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1"
+        />
+        <Select
+          value={sourceFilter}
+          onValueChange={(v) => setSourceFilter(v as typeof sourceFilter)}
+        >
+          <SelectTrigger className="w-[150px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All sources</SelectItem>
+            <SelectItem value="zabbix">Zabbix</SelectItem>
+            <SelectItem value="rule">Alert rule</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={severityFilter} onValueChange={setSeverityFilter}>
+          <SelectTrigger className="w-[160px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All severities</SelectItem>
+            {SEVERITY_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Refresh"
+              onClick={() => void load()}
+              disabled={loading}
+              className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:opacity-50"
+            >
+              <RefreshCw className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Refresh</TooltipContent>
         </Tooltip>
-      </Box>
+      </div>
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 130 }}>Time</TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 100 }}>
-                Severity
-              </TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 160 }}>Host</TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem" }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 100 }}>
-                Source
-              </TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 100 }}>
-                Acknowledged
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[130px]">Time</TableHead>
+            <TableHead className="w-[110px]">Severity</TableHead>
+            <TableHead className="w-[160px]">Host</TableHead>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[100px]">Source</TableHead>
+            <TableHead className="w-[110px]">Acknowledged</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {filtered.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="py-3 text-sm text-text-faint">
+                {history.length === 0
+                  ? "No notification history stored yet."
+                  : "No notifications match the current filters."}
               </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton rows
-                <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((__, j) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: skeleton cells
-                    <TableCell key={j}>
-                      <Skeleton variant="text" height={20} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : filtered.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  {history.length === 0
-                    ? "No notification history stored yet"
-                    : "No notifications match the current filters"}
-                </TableCell>
-              </TableRow>
-            ) : (
-              filtered.map((n) => (
-                <TableRow key={n.id} hover>
+          ) : (
+            filtered.map((n) => {
+              const sev = severityOf(n.severity);
+              return (
+                <TableRow key={n.id}>
                   <TableCell>
-                    <Tooltip title={formatDateTime(n.clock)}>
-                      <Typography
-                        variant="body2"
-                        sx={{ fontSize: "0.75rem", color: "text.secondary", cursor: "default" }}
-                      >
-                        {formatAge(now - n.clock)} ago
-                      </Typography>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="cursor-default font-mono text-xs text-text-muted">
+                          {formatAge(now - n.clock)} ago
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>{formatDateTime(n.clock)}</TooltipContent>
                     </Tooltip>
                   </TableCell>
                   <TableCell>
-                    <SeverityChip severity={n.severity} />
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: sev.color }}
+                      />
+                      <span className="text-xs font-bold" style={{ color: sev.color }}>
+                        {sev.label}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="truncate text-sm font-medium text-text">
+                    {n.hostname || "—"}
+                  </TableCell>
+                  <TableCell className="text-sm text-text-muted">{n.name || "—"}</TableCell>
+                  <TableCell>
+                    <Badge variant="neutral">
+                      {n.source === "zabbix" ? "Zabbix" : "Alert rule"}
+                    </Badge>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" sx={{ fontSize: "0.8rem", fontWeight: 500 }} noWrap>
-                      {n.hostname || "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontSize: "0.8rem" }}>
-                      {n.name || "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={n.source === "zabbix" ? "Zabbix" : "Alert rule"}
-                      size="small"
-                      variant="outlined"
-                      sx={{ fontSize: "0.68rem", height: 18 }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={n.acknowledged ? "Yes" : "No"}
-                      size="small"
-                      color={n.acknowledged ? "success" : "default"}
-                      sx={{ fontSize: "0.68rem", height: 18 }}
-                    />
+                    <Badge variant={n.acknowledged ? "success" : "neutral"}>
+                      {n.acknowledged ? "Yes" : "No"}
+                    </Badge>
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Box>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+    </>
   );
 };

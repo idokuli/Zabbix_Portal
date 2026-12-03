@@ -1,15 +1,15 @@
 "use client";
 
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Typography,
-} from "@mui/material";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export const ConfirmDelete = ({
   open,
@@ -26,23 +26,27 @@ export const ConfirmDelete = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>{t("confirmDelete.title", { name })}</DialogTitle>
-      <DialogContent>
-        <Typography>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xs">
+        <DialogHeader>
+          <DialogTitle>{t("confirmDelete.title", { name })}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-text-muted">
           {description ?? (
             <>
-              {t("confirmDelete.description")} <strong>{name}</strong>
+              {t("confirmDelete.description")} <strong className="text-text">{name}</strong>
             </>
           )}
-        </Typography>
+        </p>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("confirmDelete.cancel")}
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            {t("confirmDelete.confirm")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t("confirmDelete.cancel")}</Button>
-        <Button color="error" variant="contained" onClick={onConfirm}>
-          {t("confirmDelete.confirm")}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

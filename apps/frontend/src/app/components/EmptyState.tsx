@@ -1,6 +1,5 @@
 "use client";
 
-import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 
 export const EmptyState = ({
@@ -12,26 +11,9 @@ export const EmptyState = ({
   title: string;
   description?: string;
 }) => (
-  <Box
-    sx={{
-      flex: 1,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 0.5,
-      py: 4,
-      color: "text.disabled",
-    }}
-  >
+  <div className="flex flex-1 flex-col items-center justify-center gap-1 py-8 text-text-faint">
     {icon}
-    <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 500 }}>
-      {title}
-    </Typography>
-    {description && (
-      <Typography variant="caption" sx={{ color: "text.disabled" }}>
-        {description}
-      </Typography>
-    )}
-  </Box>
+    <p className="text-sm font-medium text-text-muted">{title}</p>
+    {description && <p className="text-xs text-text-faint">{description}</p>}
+  </div>
 );

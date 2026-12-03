@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 import User_Management as um
 from Auth import get_current_user
@@ -75,6 +75,21 @@ def get_graph_data(
             detail=f"minutes must be between 1 and {_MAX_GRAPH_DATA_MINUTES}",
         )
     return dashboard_bot.get_graph_data(graphid, minutes)
+
+
+@router.get(
+    "/dashboard/hosts/cpu-trend",
+    tags=["Dashboard"],
+    summary="Recent CPU history per host, for sparklines",
+)
+def get_hosts_cpu_trend(
+    hours: int = Query(1, ge=1, le=24), current_user: dict = Depends(get_current_user)
+):
+    allowed = team_hostname_filter(current_user)
+    trend = dashboard_bot.get_cpu_sparklines(hours=hours)
+    if allowed is not None:
+        trend = {h: v for h, v in trend.items() if h in allowed}
+    return {"trend": trend}
 
 
 @router.get(

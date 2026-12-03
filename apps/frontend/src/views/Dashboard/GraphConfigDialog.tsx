@@ -1,25 +1,24 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { api, type DashboardGraph, type Host, type WidgetConfig } from "../../app/api";
-import { SearchableSelect } from "../../components/SearchableSelect";
 
 const PRESET_COLORS = [
   "#1BA7F5",
@@ -112,140 +111,114 @@ export const GraphConfigDialog = ({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography sx={{ fontWeight: 700 }}>Configure Graph</Typography>
-        <IconButton size="small" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <Divider />
-      <DialogContent>
-        <Stack spacing={2.5} sx={{ pt: 1 }}>
-          <Box>
-            <Typography variant="caption" color="text.disabled" sx={{ display: "block", mb: 0.5 }}>
-              Current graph
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 500 }}>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Configure graph</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-5">
+          <div>
+            <p className="text-xs text-text-muted">Current graph</p>
+            <p className="text-sm font-medium text-text">
               {widget.customTitle ?? widget.graphName}
-            </Typography>
-            {widget.hostName && (
-              <Typography variant="caption" color="text.secondary">
-                Host: {widget.hostName}
-              </Typography>
-            )}
-          </Box>
-          <TextField
-            size="small"
-            label="Custom title"
-            placeholder={widget.graphName}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            fullWidth
-            helperText="Leave blank to use the graph name"
-          />
-          <Box>
-            <Typography
-              variant="body2"
-              sx={{ mb: 1, color: "text.secondary", fontSize: "0.78rem" }}
-            >
-              Accent color (first series)
-            </Typography>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}>
+            </p>
+            {widget.hostName && <p className="text-xs text-text-muted">Host: {widget.hostName}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Custom title</Label>
+            <Input
+              placeholder={widget.graphName}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <p className="text-xs text-text-muted">Leave blank to use the graph name</p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Line colour (first series)</Label>
+            <div className="flex flex-wrap items-center gap-2">
               {PRESET_COLORS.map((c) => (
-                <Box
+                <button
                   key={c}
+                  type="button"
+                  aria-label={`Use colour ${c}`}
+                  aria-pressed={lineColor === c}
                   onClick={() => setLineColor(lineColor === c ? "" : c)}
-                  sx={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: "50%",
-                    bgcolor: c,
-                    cursor: "pointer",
-                    border: lineColor === c ? "2px solid white" : "2px solid transparent",
-                    outline: lineColor === c ? `2px solid ${c}` : "none",
-                    transition: "transform 0.12s",
-                    "&:hover": { transform: "scale(1.25)" },
-                  }}
+                  className={cn(
+                    "size-6 cursor-pointer rounded-full border-2 border-surface transition-transform hover:scale-110",
+                    lineColor === c && "outline-2 outline-offset-1",
+                  )}
+                  style={{ backgroundColor: c, outlineColor: c }}
                 />
               ))}
               {lineColor && (
-                <Typography
-                  variant="caption"
+                <button
+                  type="button"
                   onClick={() => setLineColor("")}
-                  sx={{
-                    color: "text.disabled",
-                    cursor: "pointer",
-                    "&:hover": { color: "text.primary" },
-                  }}
+                  className="cursor-pointer text-xs text-text-muted hover:text-text"
                 >
                   Reset
-                </Typography>
+                </button>
               )}
-            </Box>
-          </Box>
-          <Divider />
-          <Box>
-            <Typography variant="body2" sx={{ mb: 1.5, fontWeight: 600, fontSize: "0.8rem" }}>
-              Change host / graph
-            </Typography>
-            <Stack spacing={1.5}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>Host</InputLabel>
-                <SearchableSelect
-                  label="Host"
-                  value={newHostId}
-                  onChange={(e) => setNewHostId(e.target.value)}
-                >
-                  <MenuItem value="">
-                    <Typography sx={{ color: "text.disabled", fontSize: "0.82rem" }}>
-                      Select a host…
-                    </Typography>
-                  </MenuItem>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <p className="text-sm font-semibold text-text">Change host or graph</p>
+            <div className="flex flex-col gap-1.5">
+              <Label>Host</Label>
+              <Select value={newHostId || undefined} onValueChange={setNewHostId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a host…" />
+                </SelectTrigger>
+                <SelectContent>
                   {hosts.map((h) => (
-                    <MenuItem key={h.hostid} value={h.hostid}>
+                    <SelectItem key={h.hostid} value={h.hostid}>
                       {h.host}
-                    </MenuItem>
+                    </SelectItem>
                   ))}
-                </SearchableSelect>
-              </FormControl>
-              {newHostId && (
-                <FormControl size="small" fullWidth>
-                  <InputLabel>Graph</InputLabel>
-                  <Select
-                    label="Graph"
-                    value={newGraphId}
-                    onChange={(e) => setNewGraphId(e.target.value)}
-                    disabled={graphsLoading}
-                  >
-                    {graphsLoading ? (
-                      <MenuItem value="" disabled>
-                        Loading…
-                      </MenuItem>
-                    ) : newGraphs.length === 0 ? (
-                      <MenuItem value="" disabled>
-                        No graphs found for this host
-                      </MenuItem>
-                    ) : (
-                      newGraphs.map((g) => (
-                        <MenuItem key={g.graphid} value={g.graphid}>
-                          {g.name}
-                        </MenuItem>
-                      ))
-                    )}
-                  </Select>
-                </FormControl>
-              )}
-            </Stack>
-          </Box>
-        </Stack>
+                </SelectContent>
+              </Select>
+            </div>
+            {newHostId && (
+              <div className="flex flex-col gap-1.5">
+                <Label>Graph</Label>
+                <Select
+                  value={newGraphId || undefined}
+                  onValueChange={setNewGraphId}
+                  disabled={graphsLoading}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={
+                        graphsLoading
+                          ? "Loading…"
+                          : newGraphs.length === 0
+                            ? "No graphs found for this host"
+                            : "Select a graph…"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {newGraphs.map((g) => (
+                      <SelectItem key={g.graphid} value={g.graphid}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave}>Save</Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={handleSave}>
-          Save
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

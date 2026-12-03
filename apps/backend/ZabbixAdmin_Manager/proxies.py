@@ -1,6 +1,7 @@
 """Proxy CRUD, proxy groups (Zabbix 7.x), and the cached proxy list."""
 
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 from collections.abc import Callable
 
@@ -8,6 +9,9 @@ if TYPE_CHECKING:
     from zabbix_utils import ZabbixAPI
 
 logger = logging.getLogger(__name__)
+
+# Without a `state` field from Zabbix, a proxy not heard from for this long counts as offline.
+_PROXY_SILENT_AFTER_SECONDS = 300
 
 PROXY_TIMEOUT_FIELDS = [
     "timeout_zabbix_agent",
@@ -201,6 +205,28 @@ class ProxiesMixin:
         except Exception as e:
             raise RuntimeError(str(e)) from e
 
+    def update_proxy_group(
+        self,
+        proxygroupid: str,
+        name: str,
+        failover_delay: str = "1m",
+        min_online: int = 1,
+        description: str = "",
+    ) -> bool:
+        if not self.zapi:
+            raise RuntimeError(self._ZABBIX_NOT_CONNECTED)
+        try:
+            self.zapi.proxygroup.update(
+                proxygroupid=proxygroupid,
+                name=name,
+                failover_delay=failover_delay,
+                min_online=min_online,
+                description=description,
+            )
+            return True
+        except Exception as e:
+            raise RuntimeError(str(e)) from e
+
     def delete_proxy_group(self, proxygroupid: str) -> bool:
         if not self.zapi:
             raise RuntimeError(self._ZABBIX_NOT_CONNECTED)
@@ -211,7 +237,8 @@ class ProxiesMixin:
             raise RuntimeError(str(e)) from e
 
     def list_proxies(self) -> list[dict]:
-        return self._cached("proxies", 300.0, self._fetch_proxies)
+        # Short cache: "last seen" and online state are what this list is read for.
+        return self._cached("proxies", 30.0, self._fetch_proxies)
 
     def _fetch_proxies(self) -> list[dict]:
         if not self.zapi:
@@ -232,15 +259,28 @@ class ProxiesMixin:
         # Zabbix 7.x uses operating_mode (0=active, 1=passive); older versions
         # use status (5=active, 6=passive). Detect whichever this server sent.
         MODE_LABELS = {0: "Active", 1: "Passive"}
+        # Zabbix 7 reports `state` (0 unknown, 1 offline, 2 online). Older servers don't, so
+        # there it is estimated from the last contact — good enough to flag a silent proxy.
+        STATE_LABELS = {0: "Unknown", 1: "Offline", 2: "Online"}
+        now = int(time.time())
         result = []
         for p in proxies:
             if "operating_mode" in p:
                 mode = int(p.get("operating_mode", 0))
             else:
                 mode = 0 if int(p.get("status", 5)) == 5 else 1
+            lastaccess = int(p.get("lastaccess", 0))
+            if "state" in p:
+                state = int(p["state"])
+            elif not lastaccess:
+                state = 0
+            else:
+                state = 2 if now - lastaccess <= _PROXY_SILENT_AFTER_SECONDS else 1
             result.append(
                 {
                     "proxyid": p["proxyid"],
+                    "state": state,
+                    "state_label": STATE_LABELS.get(state, "Unknown"),
                     "name": p.get("name", p.get("host", "")),
                     "mode": mode,
                     "mode_label": MODE_LABELS.get(mode, "Active"),

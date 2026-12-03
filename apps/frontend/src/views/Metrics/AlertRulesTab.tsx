@@ -1,42 +1,34 @@
 "use client";
-import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
-import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
-import StopOutlinedIcon from "@mui/icons-material/StopOutlined";
-import VolumeOffOutlinedIcon from "@mui/icons-material/VolumeOffOutlined";
+import { BellRing, Pencil, Play, Plus, Square, Trash2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Divider,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
   Select,
-  Skeleton,
-  Snackbar,
-  Stack,
-  Switch,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+} from "@/components/ui/table";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { type AlertEvent, type AlertRule, api, type Host } from "../../app/api";
+import { AlertsIntro, AlertsIntroButton, useAlertsIntro } from "../../app/components/AlertsIntro";
 import { ConfirmDelete } from "../../app/components/ConfirmDelete";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
+import { formatDateTime } from "../../app/datetime";
 import { type CustomSound, listSounds } from "../../lib/soundLibrary";
 import {
   AddRuleDialog,
@@ -62,38 +54,30 @@ const eventAgoLabel = (firedAt: number) => {
   return `${Math.floor(ago / 3600)}h ago`;
 };
 
-const EventRow = ({ e }: { e: AlertEvent }) => {
-  const sev = SEV_LABELS[e.severity] ?? { label: "Unknown", color: "#888" };
+const SevDot = ({ severity }: { severity: number }) => {
+  const sev = SEV_LABELS[severity] ?? { label: "Unknown", color: "#888" };
   return (
-    <TableRow>
-      <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>
-        {eventAgoLabel(e.fired_at)}
-      </TableCell>
-      <TableCell sx={{ fontFamily: "monospace", fontSize: "0.78rem" }}>{e.hostname}</TableCell>
-      <TableCell sx={{ fontSize: "0.8rem" }}>{e.item_name}</TableCell>
-      <TableCell sx={{ fontFamily: "monospace", fontSize: "0.78rem" }}>
-        {e.operator} {e.threshold}
-      </TableCell>
-      <TableCell sx={{ fontFamily: "monospace", fontSize: "0.78rem", color: "error.main" }}>
-        {e.actual_value}
-      </TableCell>
-      <TableCell>
-        <Chip
-          label={sev.label}
-          size="small"
-          sx={{
-            height: 20,
-            fontSize: "0.68rem",
-            fontWeight: 700,
-            color: sev.color,
-            bgcolor: `${sev.color}18`,
-            border: `1px solid ${sev.color}40`,
-          }}
-        />
-      </TableCell>
-    </TableRow>
+    <span className="inline-flex items-center gap-1.5">
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sev.color }} />
+      <span className="whitespace-nowrap text-xs font-medium text-text">{sev.label}</span>
+    </span>
   );
 };
+
+const EventRow = ({ e }: { e: AlertEvent }) => (
+  <TableRow>
+    <TableCell className="whitespace-nowrap text-text-muted">{eventAgoLabel(e.fired_at)}</TableCell>
+    <TableCell className="font-mono text-xs">{e.hostname}</TableCell>
+    <TableCell>{e.item_name}</TableCell>
+    <TableCell className="font-mono text-xs">
+      {e.operator} {e.threshold}
+    </TableCell>
+    <TableCell className="font-mono text-xs text-danger">{e.actual_value}</TableCell>
+    <TableCell>
+      <SevDot severity={e.severity} />
+    </TableCell>
+  </TableRow>
+);
 
 const makeStorageHandler =
   (setRuleSoundsState: (v: Record<string, string>) => void, setGlobalPreset: (v: string) => void) =>
@@ -160,36 +144,40 @@ const RuleSoundCell = ({
       : (soundOptions.find((s) => s.key === sk)?.label ?? sk);
   const canPreview = sk !== "none";
   const isPreviewing = previewingKey === `row-${ruleId}`;
+  const tip = isPreviewing ? "Stop preview" : canPreview ? `Preview: ${label}` : label;
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
-      <Tooltip title={isPreviewing ? "Stop preview" : canPreview ? `Preview: ${label}` : label}>
-        <span>
-          <IconButton
-            size="small"
-            disabled={!canPreview}
-            onClick={() => onPreview(`row-${ruleId}`, sk)}
-            sx={{
-              color: isPreviewing
-                ? "primary.main"
-                : sk === "none"
-                  ? "text.disabled"
-                  : "text.secondary",
-            }}
-          >
-            {isPreviewing ? (
-              <StopOutlinedIcon sx={{ fontSize: 15 }} />
-            ) : sk === "none" ? (
-              <VolumeOffOutlinedIcon sx={{ fontSize: 15 }} />
-            ) : (
-              <PlayArrowOutlinedIcon sx={{ fontSize: 15 }} />
-            )}
-          </IconButton>
-        </span>
+    <div className="flex items-center gap-1">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span>
+            <button
+              type="button"
+              aria-label={tip}
+              disabled={!canPreview}
+              onClick={() => onPreview(`row-${ruleId}`, sk)}
+              className={cn(
+                "cursor-pointer rounded p-1 disabled:cursor-default",
+                isPreviewing
+                  ? "text-accent"
+                  : sk === "none"
+                    ? "text-text-faint"
+                    : "text-text-muted hover:text-text",
+              )}
+            >
+              {isPreviewing ? (
+                <Square className="size-[15px]" />
+              ) : sk === "none" ? (
+                <VolumeX className="size-[15px]" />
+              ) : (
+                <Play className="size-[15px]" />
+              )}
+            </button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{tip}</TooltipContent>
       </Tooltip>
-      <Typography variant="caption" sx={{ fontSize: "0.68rem", color: "text.secondary" }}>
-        {label}
-      </Typography>
-    </Box>
+      <span className="text-xs text-text-muted">{label}</span>
+    </div>
   );
 };
 
@@ -213,107 +201,87 @@ const RuleRow = ({
   onToggle: (id: number) => void;
   onEdit: (r: AlertRule) => void;
   onDeleteRequest: (r: AlertRule) => void;
-}) => {
-  const sev = SEV_LABELS[r.severity] ?? SEV_LABELS[0];
-  return (
-    <TableRow sx={{ opacity: r.enabled ? 1 : 0.5, "&:hover": { bgcolor: "action.hover" } }}>
-      <TableCell>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-          <Typography variant="body2" sx={{ fontSize: "0.8rem", fontWeight: 500 }}>
-            {r.item_name}
-          </Typography>
-          {r.rule_type === "service" && (
-            <Chip
-              label="Service"
-              size="small"
-              color="info"
-              sx={{ height: 16, fontSize: "0.62rem" }}
-            />
-          )}
-        </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
-          {r.hostname}
-        </Typography>
-      </TableCell>
-      <TableCell>
-        {r.rule_type === "service" || r.operator === "contains" || r.operator === "!contains" ? (
-          <Typography variant="body2" sx={{ fontSize: "0.78rem", color: "text.secondary" }}>
-            {r.operator === "!contains" ? "not " : ""}contains "{r.expected_contains}"
-          </Typography>
-        ) : (
-          <Typography variant="body2" sx={{ fontSize: "0.8rem", fontFamily: "monospace" }}>
-            {r.operator} {r.threshold}
-          </Typography>
-        )}
-      </TableCell>
-      <TableCell>
-        <Chip
-          label={sev.label}
-          size="small"
-          sx={{
-            height: 20,
-            fontSize: "0.68rem",
-            fontWeight: 700,
-            color: sev.color,
-            bgcolor: `${sev.color}18`,
-            border: `1px solid ${sev.color}40`,
-          }}
-        />
-      </TableCell>
-      <TableCell>
-        {r.is_firing ? (
-          <Chip
-            label="Firing"
-            size="small"
-            color="error"
-            sx={{ height: 20, fontSize: "0.68rem" }}
-          />
-        ) : (
-          <Chip
-            label="OK"
-            size="small"
-            color="success"
-            variant="outlined"
-            sx={{ height: 20, fontSize: "0.68rem" }}
-          />
-        )}
-      </TableCell>
-      <TableCell sx={{ whiteSpace: "nowrap" }}>
-        <RuleSoundCell
-          ruleId={r.id}
-          ruleSounds={ruleSounds}
-          globalPreset={globalPreset}
-          soundOptions={soundOptions}
-          previewingKey={previewingKey}
-          onPreview={onPreview}
-        />
-      </TableCell>
-      <TableCell>
-        <Switch size="small" checked={r.enabled} onChange={() => onToggle(r.id)} />
-      </TableCell>
-      <TableCell sx={{ px: 0.5, whiteSpace: "nowrap" }}>
-        <Tooltip title="Edit rule">
-          <IconButton
-            size="small"
-            onClick={() => onEdit(r)}
-            sx={{ color: "action.active", "&:hover": { color: "primary.main" } }}
-          >
-            <EditOutlinedIcon sx={{ fontSize: 16 }} />
-          </IconButton>
+}) => (
+  <TableRow className={r.enabled ? undefined : "opacity-60"}>
+    <TableCell>
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{r.item_name}</span>
+        {r.rule_type === "service" && <Badge variant="info">Service</Badge>}
+      </div>
+      <p className="text-xs text-text-muted">{r.hostname}</p>
+    </TableCell>
+    <TableCell>
+      {r.rule_type === "service" || r.operator === "contains" || r.operator === "!contains" ? (
+        <span className="text-text-muted">
+          {r.operator === "!contains" ? "not " : ""}contains "{r.expected_contains}"
+        </span>
+      ) : (
+        <span className="font-mono text-xs">
+          {r.operator} {r.threshold}
+        </span>
+      )}
+      {r.current_value != null && r.current_value !== "" && (
+        <p className="mt-0.5 text-xs text-text-muted">now {r.current_value}</p>
+      )}
+    </TableCell>
+    <TableCell>
+      <SevDot severity={r.severity} />
+    </TableCell>
+    <TableCell>
+      {r.is_firing ? <Badge variant="danger">Firing</Badge> : <Badge variant="success">OK</Badge>}
+      <p className="mt-0.5 text-xs text-text-muted">
+        {r.last_fired ? `Last fired ${formatDateTime(r.last_fired)}` : "Never fired"}
+      </p>
+    </TableCell>
+    <TableCell className="whitespace-nowrap">
+      <RuleSoundCell
+        ruleId={r.id}
+        ruleSounds={ruleSounds}
+        globalPreset={globalPreset}
+        soundOptions={soundOptions}
+        previewingKey={previewingKey}
+        onPreview={onPreview}
+      />
+    </TableCell>
+    <TableCell>
+      <Switch
+        aria-label={`${r.enabled ? "Disable" : "Enable"} rule for ${r.item_name} on ${r.hostname}`}
+        checked={r.enabled}
+        onCheckedChange={() => onToggle(r.id)}
+      />
+    </TableCell>
+    <TableCell className="whitespace-nowrap px-2">
+      <div className="flex gap-0.5">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Edit rule for ${r.item_name}`}
+              onClick={() => onEdit(r)}
+              className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+            >
+              <Pencil className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Edit rule</TooltipContent>
         </Tooltip>
-        <Tooltip title="Delete rule">
-          <IconButton
-            size="small"
-            onClick={() => onDeleteRequest(r)}
-            sx={{ color: "action.active", "&:hover": { color: "error.main" } }}
-          >
-            <DeleteOutlineIcon sx={{ fontSize: 16 }} />
-          </IconButton>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Delete rule for ${r.item_name}`}
+              onClick={() => onDeleteRequest(r)}
+              className="cursor-pointer rounded p-1 text-text-muted hover:text-danger"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Delete rule</TooltipContent>
         </Tooltip>
-      </TableCell>
-    </TableRow>
-  );
-};
+      </div>
+    </TableCell>
+  </TableRow>
+);
 
 const RulesTable = ({
   loading,
@@ -344,59 +312,46 @@ const RulesTable = ({
 }) => {
   if (loading) {
     return (
-      <Box>
+      <div className="flex flex-col gap-2">
         {Array.from({ length: 3 }).map((_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length anonymous skeleton placeholders, never reordered
-          <Skeleton key={i} variant="text" height={48} sx={{ mb: 0.5 }} />
+          <div key={i} className="h-12 animate-pulse rounded bg-surface-raised" />
         ))}
-      </Box>
+      </div>
     );
   }
   if (rules.length === 0) {
     return (
-      <Box
-        sx={{
-          py: 8,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 1.5,
-          border: "1px dashed",
-          borderColor: "divider",
-        }}
-      >
-        <NotificationsActiveOutlinedIcon sx={{ fontSize: 40, color: "text.disabled" }} />
-        <Typography color="text.secondary" variant="body2">
-          No alert rules yet
-        </Typography>
-        <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={onAddClick}>
+      <div className="flex flex-col items-center gap-3 rounded-[var(--radius-lg)] border border-dashed border-border-strong py-14">
+        <BellRing className="size-10 text-text-faint" />
+        <p className="text-sm text-text-muted">No alert rules yet</p>
+        <Button size="sm" onClick={onAddClick}>
+          <Plus className="size-4" />
           Add your first rule
         </Button>
-      </Box>
+      </div>
     );
   }
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small">
-        <TableHead>
+    <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+      <Table>
+        <TableHeader>
           <TableRow>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem" }}>Item</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 80 }}>
-              Condition
-            </TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 100 }}>
-              Severity
-            </TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 80 }}>Status</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 110 }}>Sound</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 70 }}>Active</TableCell>
-            <TableCell sx={{ width: 72 }} />
+            <TableHead>Item</TableHead>
+            <TableHead className="w-[130px]">Condition</TableHead>
+            <TableHead className="w-[110px]">Severity</TableHead>
+            <TableHead className="w-[150px]">Status</TableHead>
+            <TableHead className="w-[150px]">Sound</TableHead>
+            <TableHead className="w-[70px]">Active</TableHead>
+            <TableHead className="w-[80px]">
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
-        </TableHead>
+        </TableHeader>
         <TableBody>
           {filteredRules.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={7} align="center" sx={{ py: 4, color: "text.secondary" }}>
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={7} className="py-8 text-center text-text-muted">
                 No rules match the current filters
               </TableCell>
             </TableRow>
@@ -418,7 +373,7 @@ const RulesTable = ({
           )}
         </TableBody>
       </Table>
-    </TableContainer>
+    </div>
   );
 };
 
@@ -431,60 +386,46 @@ const RecentFiringsSection = ({
   events: AlertEvent[];
   filteredEvents: AlertEvent[];
 }) => (
-  <>
-    <Divider sx={{ my: 3 }} />
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-      <NotificationsActiveOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-      <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: "0.85rem" }}>
-        Recent Firings
-      </Typography>
+  <div className="mt-8 border-t border-border pt-6">
+    <div className="mb-3 flex items-center gap-2">
+      <h3 className="text-sm font-semibold text-text">Recent firings</h3>
       {!eventsLoading && events.length > 0 && (
-        <Chip
-          label={`${filteredEvents.length}${filteredEvents.length !== events.length ? ` / ${events.length}` : ""}`}
-          size="small"
-          sx={{ height: 18, fontSize: "0.68rem" }}
-        />
+        <Badge variant="neutral">
+          {filteredEvents.length}
+          {filteredEvents.length !== events.length ? ` / ${events.length}` : ""}
+        </Badge>
       )}
-    </Box>
+    </div>
     {eventsLoading ? (
-      <Box>
+      <div className="flex flex-col gap-2">
         {Array.from({ length: 3 }).map((_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders
-          <Skeleton key={i} variant="text" height={40} sx={{ mb: 0.5 }} />
+          <div key={i} className="h-10 animate-pulse rounded bg-surface-raised" />
         ))}
-      </Box>
+      </div>
     ) : events.length === 0 ? (
-      <Box
-        sx={{
-          py: 4,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          border: "1px dashed",
-          borderColor: "divider",
-        }}
-      >
-        <Typography color="text.secondary" variant="body2">
+      <div className="flex items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-border-strong py-8">
+        <p className="text-sm text-text-muted">
           No alert firings yet — events will appear here when rules trigger
-        </Typography>
-      </Box>
+        </p>
+      </div>
     ) : (
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
+      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell>Time</TableCell>
-              <TableCell>Host</TableCell>
-              <TableCell>Item</TableCell>
-              <TableCell>Condition</TableCell>
-              <TableCell>Actual</TableCell>
-              <TableCell>Severity</TableCell>
+              <TableHead>Time</TableHead>
+              <TableHead>Host</TableHead>
+              <TableHead>Item</TableHead>
+              <TableHead>Condition</TableHead>
+              <TableHead>Actual</TableHead>
+              <TableHead>Severity</TableHead>
             </TableRow>
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {filteredEvents.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 3, color: "text.secondary" }}>
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="py-8 text-center text-text-muted">
                   No firings match the current filters
                 </TableCell>
               </TableRow>
@@ -493,12 +434,13 @@ const RecentFiringsSection = ({
             )}
           </TableBody>
         </Table>
-      </TableContainer>
+      </div>
     )}
-  </>
+  </div>
 );
 
 export const AlertRulesTab = () => {
+  const intro = useAlertsIntro();
   const tick = useRefreshTick();
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -506,11 +448,7 @@ export const AlertRulesTab = () => {
   const [editRule, setEditRule] = useState<AlertRule | null>(null);
   const [ruleSounds, setRuleSoundsState] = useState<Record<string, string>>(getRuleSounds);
   const [confirmDeleteRule, setConfirmDeleteRule] = useState<AlertRule | null>(null);
-  const [toast, setToast] = useState<{
-    open: boolean;
-    message: string;
-    severity: "success" | "error";
-  }>({ open: false, message: "", severity: "error" });
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "error" });
   const showToast = (message: string, sev: "success" | "error") =>
     setToast({ open: true, message, severity: sev });
 
@@ -656,70 +594,65 @@ export const AlertRulesTab = () => {
   const filteredEvents = applyFilters(events);
 
   return (
-    <Box>
+    <div>
       <TabHeader
         title="Alert Rules"
         description="Define custom threshold rules that trigger notifications based on item values."
+        count={loading ? undefined : filteredRules.length}
+        actions={
+          <>
+            {intro.hidden && <AlertsIntroButton onClick={intro.show} />}
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" />
+              Add rule
+            </Button>
+          </>
+        }
       />
-      {/* Toolbar */}
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 2 }}>
-        <FilterSearchField placeholder="Search host or item…" value={search} onChange={setSearch} />
-        <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel sx={filterLabelSx}>Host group</InputLabel>
-          <Select
-            label="Host group"
-            value={groupFilter}
-            onChange={(e) => {
-              setGroupFilter(e.target.value);
-              setHostFilter("");
-            }}
-            sx={filterLabelSx}
-          >
-            <MenuItem value="" sx={filterLabelSx}>
-              All groups
-            </MenuItem>
-            {availableGroups.map((g) => (
-              <MenuItem key={g} value={g} sx={filterLabelSx}>
-                {g}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel sx={filterLabelSx}>Host</InputLabel>
-          <Select
-            label="Host"
-            value={hostFilter}
-            onChange={(e) => setHostFilter(e.target.value)}
-            sx={filterLabelSx}
-          >
-            <MenuItem value="" sx={filterLabelSx}>
-              All hosts
-            </MenuItem>
-            {visibleHosts.map((h) => (
-              <MenuItem key={h} value={h} sx={filterLabelSx}>
-                {h}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        {!loading && (
-          <Chip
-            label={`${filteredRules.length}${filteredRules.length !== rules.length ? ` / ${rules.length}` : ""}`}
-            size="small"
-            sx={{ flexShrink: 0 }}
-          />
-        )}
-        <Button
-          size="small"
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setAddOpen(true)}
-          sx={{ flexShrink: 0 }}
+      {!intro.hidden && <AlertsIntro current="rules" onDismiss={intro.hide} />}
+      <div className="mb-4 flex items-center gap-3">
+        <Input
+          placeholder="Search host or item…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1"
+        />
+        <Select
+          value={groupFilter || "__all__"}
+          onValueChange={(v) => {
+            setGroupFilter(v === "__all__" ? "" : v);
+            setHostFilter("");
+          }}
         >
-          Add rule
-        </Button>
-      </Stack>
+          <SelectTrigger aria-label="Host group" className="w-[170px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All groups</SelectItem>
+            {availableGroups.map((g) => (
+              <SelectItem key={g} value={g}>
+                {g}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={hostFilter || "__all__"}
+          onValueChange={(v) => setHostFilter(v === "__all__" ? "" : v)}
+        >
+          <SelectTrigger aria-label="Host" className="w-[170px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All hosts</SelectItem>
+            {visibleHosts.map((h) => (
+              <SelectItem key={h} value={h}>
+                {h}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <RulesTable
         loading={loading}
@@ -783,21 +716,7 @@ export const AlertRulesTab = () => {
         filteredEvents={filteredEvents}
       />
 
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={4000}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          onClose={() => setToast((t) => ({ ...t, open: false }))}
-          severity={toast.severity}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
-    </Box>
+      <Toast state={toast} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+    </div>
   );
 };

@@ -58,31 +58,39 @@ export const useSoundSettings = () => {
   const desktopNotifPersistentRef = useRef(desktopNotifPersistentEnabled);
   desktopNotifPersistentRef.current = desktopNotifPersistentEnabled;
 
-  const showDesktopNotification = useCallback((title: string, body: string) => {
-    if (!desktopNotifRef.current) {
-      return;
-    }
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return;
-    }
-    if (Notification.permission !== "granted") {
-      return;
-    }
-    try {
-      const n = new Notification(title, {
-        body,
-        icon: "/favicon.svg",
-        tag: title,
-        requireInteraction: desktopNotifPersistentRef.current,
-      });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-    } catch {
-      // ignore
-    }
-  }, []);
+  const showDesktopNotification = useCallback(
+    (title: string, body: string, persistentOverride?: boolean) => {
+      if (!desktopNotifRef.current) {
+        return;
+      }
+      if (typeof window === "undefined" || !("Notification" in window)) {
+        return;
+      }
+      if (Notification.permission !== "granted") {
+        return;
+      }
+      try {
+        const n = new Notification(title, {
+          body,
+          icon: "/favicon.svg",
+          tag: title,
+          // `persistentOverride` lets a per-host-group notification rule win
+          // over the global default (e.g. a "dev" group that never pins).
+          requireInteraction: persistentOverride ?? desktopNotifPersistentRef.current,
+          // Without this the OS plays its own notification sound, so "Alert sound: off"
+          // still beeped whenever desktop notifications were on.
+          silent: !soundRef.current,
+        });
+        n.onclick = () => {
+          window.focus();
+          n.close();
+        };
+      } catch {
+        // ignore
+      }
+    },
+    [],
+  );
 
   const toggleDesktopNotif = useCallback(() => {
     if (typeof window === "undefined" || !("Notification" in window)) {

@@ -13,7 +13,7 @@ _RULE_NOT_FOUND = "Rule not found."
 
 @router.get("/alerts/rules", tags=["Alerts"], summary="List alert rules for current user")
 def list_alert_rules(current_user: dict = Depends(get_current_user)):
-    return {"rules": alert_bot.get_rules(int(current_user["sub"]))}
+    return {"rules": alert_bot.attach_current_values(alert_bot.get_rules(int(current_user["sub"])))}
 
 
 @router.post("/alerts/rules", tags=["Alerts"], summary="Create alert rule", status_code=201)

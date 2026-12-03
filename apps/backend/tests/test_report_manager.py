@@ -23,21 +23,48 @@ def mgr():
         return m
 
 
-def test_get_top_triggers_returns_list(mgr):
-    mgr.zapi.trigger.get.return_value = [
-        {
-            "triggerid": "1",
-            "description": "CPU > 90%",
-            "priority": "4",
-            "lastchange": "1700000000",
-            "status": "0",
-            "value": "1",
-            "hosts": [{"hostid": "5", "host": "srv01", "name": "srv01"}],
-        }
+def _trigger(tid, priority="4", value="0"):
+    return {
+        "triggerid": tid,
+        "description": f"Trigger {tid}",
+        "priority": priority,
+        "lastchange": "1700000000",
+        "status": "0",
+        "value": value,
+        "hosts": [{"hostid": "5", "host": "srv01", "name": "srv01"}],
+    }
+
+
+def test_get_top_triggers_ranks_by_problem_count(mgr):
+    mgr.zapi.event.get.return_value = [
+        {"eventid": "1", "objectid": "10", "clock": "100"},
+        {"eventid": "2", "objectid": "20", "clock": "300"},
+        {"eventid": "3", "objectid": "20", "clock": "200"},
+        {"eventid": "4", "objectid": "20", "clock": "250"},
     ]
+    mgr.zapi.trigger.get.return_value = [_trigger("10"), _trigger("20")]
     result = mgr.get_top_triggers()
-    assert isinstance(result, list)
-    assert result[0]["triggerid"] == "1"
+    assert [r["triggerid"] for r in result] == ["20", "10"]
+    assert result[0]["problem_count"] == 3 and result[0]["last_fired"] == 300
+    assert result[1]["problem_count"] == 1
+    # only PROBLEM events of triggers are counted
+    kwargs = mgr.zapi.event.get.call_args.kwargs
+    assert kwargs["value"] == 1 and kwargs["source"] == 0 and kwargs["object"] == 0
+
+
+def test_get_top_triggers_includes_resolved_triggers_and_applies_limit(mgr):
+    mgr.zapi.event.get.return_value = [
+        {"eventid": "1", "objectid": "10", "clock": "100"},
+        {"eventid": "2", "objectid": "20", "clock": "200"},
+    ]
+    mgr.zapi.trigger.get.return_value = [_trigger("10", value="0"), _trigger("20", value="0")]
+    assert len(mgr.get_top_triggers(limit=1)) == 1
+
+
+def test_get_top_triggers_no_events_skips_trigger_lookup(mgr):
+    mgr.zapi.event.get.return_value = []
+    assert mgr.get_top_triggers() == []
+    mgr.zapi.trigger.get.assert_not_called()
 
 
 def test_get_top_triggers_zapi_none(mgr):

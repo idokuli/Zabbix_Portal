@@ -1,32 +1,21 @@
 "use client";
 
-import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
-import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  IconButton,
-  InputAdornment,
-  Paper,
-  Snackbar,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { api } from "../app/api";
 import { useAuth } from "../app/context/AuthContext";
-import { monoFontFamily, sidebarTokens } from "../app/theme";
 
 // Visible build marker — bump when the UI changes so "which build am I
 // looking at" is answerable at a glance from the login screen.
-const UI_BUILD = "UI NOC-2026.07.19";
+const UI_BUILD = "UI NOC-2026.09.27";
 
-type Snack = { open: boolean; message: string; severity: "success" | "error" };
+type Toast = { message: string; severity: "success" | "error" } | null;
 
 export const Login = () => {
   const { t } = useTranslation();
@@ -37,7 +26,7 @@ export const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState<"local" | "ldap" | false>(false);
   const [ldapEnabled, setLdapEnabled] = useState(false);
-  const [snack, setSnack] = useState<Snack>({ open: false, message: "", severity: "success" });
+  const [toast, setToast] = useState<Toast>(null);
 
   useEffect(() => {
     api
@@ -46,22 +35,26 @@ export const Login = () => {
       .catch(() => {});
   }, []);
 
-  const closeSnack = () => setSnack((s) => ({ ...s, open: false }));
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.severity === "success" ? 1200 : 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const doLogin = async (method: "local" | "ldap") => {
     if (!(username && password)) {
+      setToast({ message: "Enter your username and password.", severity: "error" });
       return;
     }
     setLoading(method);
     try {
       await login(username, password);
-      setSnack({ open: true, message: "Login successful! Redirecting…", severity: "success" });
+      setToast({ message: "Login successful! Redirecting…", severity: "success" });
       setTimeout(() => router.push("/"), 1200);
     } catch (err) {
       setPassword("");
       setShowPassword(false);
-      setSnack({
-        open: true,
+      setToast({
         message: (err as Error).message || "Invalid username or password.",
         severity: "error",
       });
@@ -74,165 +67,118 @@ export const Login = () => {
     await doLogin("local");
   };
 
-  return (
-    <Box sx={{ minHeight: "100vh", display: "flex", bgcolor: "background.default" }}>
-      {/* Brand panel — constant dark, matches the app shell's rail surface */}
-      <Box
-        sx={{
-          flex: "0 0 44%",
-          display: { xs: "none", md: "flex" },
-          flexDirection: "column",
-          justifyContent: "space-between",
-          p: 6,
-          bgcolor: sidebarTokens.bg,
-          borderRight: `1px solid ${sidebarTokens.border}`,
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Box
-            component="img"
-            src="/Overwatch_sign.png"
-            alt="Overwatch"
-            sx={{ width: 34, height: 34, objectFit: "contain" }}
-          />
-          <Typography
-            sx={{
-              fontWeight: 700,
-              fontSize: "0.9375rem",
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              color: sidebarTokens.textActive,
-            }}
-          >
-            Overwatch
-          </Typography>
-        </Box>
+  // Never disabled for empty fields: a disabled default button blocks Enter-to-submit
+  // (e.g. after browser autofill) and left the button nearly invisible.
+  const canSubmit = !loading;
 
-        <Box>
-          <Typography
-            sx={{
-              fontSize: "1.75rem",
-              fontWeight: 700,
-              lineHeight: 1.25,
-              letterSpacing: "-0.01em",
-              color: sidebarTokens.textActive,
-              maxWidth: "18ch",
-              textWrap: "balance",
-            }}
-          >
+  // Enter only submits natively while an input inside the form has focus. After autofill,
+  // or a click on the card background, focus is on <body> and Enter did nothing — so
+  // handle it page-wide. Inputs/buttons keep their native behavior.
+  const submitRef = useRef(() => {});
+  submitRef.current = () => {
+    if (canSubmit) {
+      void doLogin("local");
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key !== "Enter" || e.defaultPrevented || el?.closest("input, button, a, select")) {
+        return;
+      }
+      e.preventDefault();
+      submitRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="flex min-h-screen bg-app text-text">
+      {/* Brand panel — constant dark slate, matches the app shell's rail surface */}
+      <div className="hidden flex-none basis-[44%] flex-col justify-between border-r border-white/10 bg-[#0b1120] p-12 md:flex">
+        <div className="flex items-center gap-3">
+          {/* biome-ignore lint/performance/noImgElement: static local asset */}
+          <img src="/Overwatch_sign.png" alt="Overwatch" className="size-[34px] object-contain" />
+          <span className="text-[0.9375rem] font-bold uppercase tracking-[0.14em] text-white">
+            Overwatch
+          </span>
+        </div>
+
+        <div>
+          <h1 className="max-w-[18ch] text-balance text-[1.75rem] font-bold leading-[1.25] tracking-tight text-white">
             Zabbix operations, on one board.
-          </Typography>
-          <Typography
-            sx={{ mt: 1.5, fontSize: "0.8125rem", color: sidebarTokens.text, maxWidth: "44ch" }}
-          >
+          </h1>
+          <p className="mt-3 max-w-[44ch] text-[0.8125rem] text-slate-400">
             Hosts, problems, SLAs, and alerting for your monitoring estate — with team-scoped access
             control.
-          </Typography>
-        </Box>
+          </p>
+        </div>
 
-        <Typography
-          sx={{ fontFamily: monoFontFamily, fontSize: "0.6875rem", color: sidebarTokens.muted }}
-        >
-          {UI_BUILD} · internal use only
-        </Typography>
-      </Box>
+        <p className="font-mono text-[0.6875rem] text-slate-500">{UI_BUILD} · internal use only</p>
+      </div>
 
       {/* Form panel */}
-      <Box
-        sx={{
-          flex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          px: 2,
-        }}
-      >
-        <Box sx={{ width: "100%", maxWidth: 380 }}>
+      <div className="flex flex-1 items-center justify-center px-4">
+        <div className="w-full max-w-[380px]">
           {/* Compact brand for mobile (brand panel hidden) */}
-          <Box
-            sx={{
-              display: { xs: "flex", md: "none" },
-              flexDirection: "column",
-              alignItems: "center",
-              mb: 3,
-            }}
-          >
-            <Box
-              component="img"
+          <div className="mb-6 flex flex-col items-center md:hidden">
+            {/* biome-ignore lint/performance/noImgElement: static local asset */}
+            <img
               src="/Overwatch_sign.png"
               alt="Overwatch"
-              sx={{ width: 48, height: 48, objectFit: "contain", mb: 1.5 }}
+              className="mb-3 size-12 object-contain"
             />
-            <Typography variant="h5">Overwatch</Typography>
-          </Box>
+            <span className="text-xl font-bold">Overwatch</span>
+          </div>
 
-          <Typography
-            sx={{
-              display: { xs: "none", md: "block" },
-              fontSize: "0.8125rem",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.1em",
-              mb: 2,
-            }}
-          >
+          <p className="mb-4 hidden text-[0.8125rem] font-bold text-text-muted md:block">
             {t("auth.monitoringPortal")}
-          </Typography>
+          </p>
 
-          <Paper sx={{ p: { xs: 3, sm: 4 } }}>
-            <Box
-              component="form"
-              onSubmit={handleSubmit}
-              sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
-            >
-              <TextField
-                label={t("auth.username")}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                fullWidth
-                autoFocus
-                autoComplete="username"
-              />
+          <div className="rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-8">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="username">{t("auth.username")}</Label>
+                <Input
+                  id="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoFocus
+                  autoComplete="username"
+                />
+              </div>
 
-              <TextField
-                slotProps={{
-                  input: {
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <IconButton
-                          aria-label={showPassword ? "Hide password" : "Show password"}
-                          onClick={() => setShowPassword((v) => !v)}
-                          edge="end"
-                          size="small"
-                          tabIndex={-1}
-                        >
-                          {showPassword ? (
-                            <VisibilityOffOutlinedIcon sx={{ fontSize: 18 }} />
-                          ) : (
-                            <VisibilityOutlinedIcon sx={{ fontSize: 18 }} />
-                          )}
-                        </IconButton>
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-                label={t("auth.password")}
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                fullWidth
-                autoComplete="off"
-              />
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="password">{t("auth.password")}</Label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="off"
+                    className="pr-9"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-text-faint hover:text-text-muted"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-[18px]" />
+                    ) : (
+                      <Eye className="size-[18px]" />
+                    )}
+                  </button>
+                </div>
+              </div>
 
-              <Button
-                type="submit"
-                variant="contained"
-                fullWidth
-                disabled={!!loading || !username || !password}
-                sx={{ py: 1, mt: 0.5 }}
-              >
+              <Button type="submit" disabled={!canSubmit} className="mt-1 h-10 normal-case">
                 {loading === "local" ? (
-                  <CircularProgress size={20} color="inherit" />
+                  <Loader2 className="size-4 animate-spin" />
                 ) : (
                   t("auth.signIn")
                 )}
@@ -240,57 +186,46 @@ export const Login = () => {
 
               {ldapEnabled && (
                 <>
-                  <Divider>
-                    <Typography variant="caption" color="text.disabled" sx={{ px: 1 }}>
-                      or
-                    </Typography>
-                  </Divider>
+                  <div className="flex items-center gap-3">
+                    <div className="h-px flex-1 bg-border" />
+                    <span className="text-[0.7rem] text-text-faint">or</span>
+                    <div className="h-px flex-1 bg-border" />
+                  </div>
                   <Button
                     type="button"
-                    variant="outlined"
-                    fullWidth
-                    disabled={!!loading || !username || !password}
+                    variant="outline"
+                    disabled={!canSubmit}
                     onClick={() => doLogin("ldap")}
-                    sx={{ py: 1 }}
+                    className="h-10 normal-case"
                   >
                     {loading === "ldap" ? (
-                      <CircularProgress size={20} color="inherit" />
+                      <Loader2 className="size-4 animate-spin" />
                     ) : (
                       `${t("auth.signIn")} — LDAP`
                     )}
                   </Button>
                 </>
               )}
-            </Box>
-          </Paper>
+            </form>
+          </div>
 
-          <Typography
-            variant="caption"
-            sx={{
-              display: "block",
-              textAlign: "center",
-              mt: 3,
-              color: "text.disabled",
-              fontFamily: monoFontFamily,
-              fontSize: "0.6875rem",
-            }}
-          >
+          <p className="mt-6 text-center font-mono text-[0.6875rem] text-text-faint">
             {UI_BUILD} · internal use only
-          </Typography>
-        </Box>
-      </Box>
+          </p>
+        </div>
+      </div>
 
-      {/* Notifications */}
-      <Snackbar
-        open={snack.open}
-        autoHideDuration={snack.severity === "success" ? 1200 : 4000}
-        onClose={closeSnack}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert onClose={closeSnack} severity={snack.severity} variant="filled">
-          {snack.message}
-        </Alert>
-      </Snackbar>
-    </Box>
+      {/* Toast */}
+      {toast && (
+        <div
+          className={cn(
+            "fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius-sm)] px-4 py-2.5 text-sm font-medium text-white shadow-xl",
+            toast.severity === "success" ? "bg-success" : "bg-danger",
+          )}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
   );
 };

@@ -25,6 +25,8 @@ export const dashboardApi = {
   getDashboardGraphData: (graphid: string, minutes = 360) =>
     apiFetch<GraphData>(`/dashboard/graphs/${encodeURIComponent(graphid)}/data?minutes=${minutes}`),
   getHostsMetrics: () => apiFetch<{ hosts: HostMetrics[] }>("/dashboard/hosts/metrics"),
+  getHostsCpuTrend: (hours = 1) =>
+    apiFetch<{ trend: Record<string, number[]> }>(`/dashboard/hosts/cpu-trend?hours=${hours}`),
   getRecentItems: (limit = 30) =>
     apiFetch<{ items: RecentItem[] }>(`/dashboard/items/recent?limit=${limit}`),
   getDashboardLayout: (scope: DashboardScope = "user", page = "dashboard", teamId?: number) =>

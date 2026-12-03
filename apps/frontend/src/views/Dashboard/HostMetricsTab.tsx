@@ -1,101 +1,132 @@
 "use client";
 
-import "react-grid-layout/css/styles.css";
-import "react-resizable/css/styles.css";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Input } from "@/components/ui/input";
 import {
-  Box,
-  Chip,
-  IconButton,
-  LinearProgress,
-  Paper,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import {
-  CategoryScale,
-  Chart as ChartJS,
-  Tooltip as ChartTooltip,
-  Filler,
-  Legend,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Title,
-} from "chart.js";
-import ZoomPlugin from "chartjs-plugin-zoom";
-import { useCallback, useEffect, useState } from "react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type HostMetrics } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { formatTime } from "../../app/datetime";
-import { FILTER_BAR_SX, FilterSearchField } from "../../components/FilterBar";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  ChartTooltip,
-  Legend,
-  Filler,
-  ZoomPlugin,
-);
 const utilColor = (val: number): string => {
   if (val >= 90) {
-    return "#E45959";
+    return "var(--ov-danger)";
   }
   if (val >= 75) {
-    return "#F58E45";
+    return "var(--ov-warning)";
   }
-  if (val >= 50) {
-    return "#DBA243";
-  }
-  return "#2EA043";
+  return "var(--ov-success)";
 };
 
-const MetricBar = ({ value, label }: { value?: number; label: string }) => {
-  if (value === undefined) {
-    return (
-      <Typography variant="caption" color="text.disabled">
-        —
-      </Typography>
-    );
-  }
-  return (
-    <Tooltip title={`${label}: ${value}%`}>
-      <Box sx={{ minWidth: 80 }}>
-        <Typography variant="caption" sx={{ color: utilColor(value), fontWeight: 700 }}>
-          {value}%
-        </Typography>
-        <LinearProgress
-          variant="determinate"
-          value={Math.min(value, 100)}
-          sx={{
-            height: 4,
-            mt: 0.25,
-            backgroundColor: "action.hover",
-            "& .MuiLinearProgress-bar": { backgroundColor: utilColor(value) },
-          }}
+const worst = (h: HostMetrics) => Math.max(h.cpu_util ?? 0, h.mem_util ?? 0, h.disk_util ?? 0);
+
+const Metric = ({ label, value }: { label: string; value?: number }) => (
+  <div>
+    <div className="flex items-baseline justify-between">
+      <span className="text-xs text-text-muted">{label}</span>
+      {value === undefined ? (
+        <span className="text-sm text-text-faint">—</span>
+      ) : (
+        <span className="text-lg font-medium leading-none tabular-nums text-text">
+          {value}
+          <span className="ml-0.5 text-xs font-normal text-text-muted">%</span>
+        </span>
+      )}
+    </div>
+    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-raised">
+      {value !== undefined && (
+        <div
+          className="h-full rounded-full transition-[width] duration-300"
+          style={{ width: `${Math.min(value, 100)}%`, backgroundColor: utilColor(value) }}
         />
-      </Box>
-    </Tooltip>
+      )}
+    </div>
+  </div>
+);
+
+// Tiny CPU line over the last hour; hidden until there are enough points to say something.
+const Sparkline = ({ values, color }: { values: number[]; color: string }) => {
+  if (values.length < 3) {
+    return null;
+  }
+  const w = 100;
+  const h = 22;
+  const max = Math.max(...values, 1);
+  const points = values
+    .map(
+      (v, i) =>
+        `${((i / (values.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 2) - 1).toFixed(1)}`,
+    )
+    .join(" ");
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="mt-1.5 h-[22px] w-full"
+      role="img"
+      aria-label="CPU over the last hour"
+    >
+      <polyline
+        points={points}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 };
+
+const HostTile = ({ host, trend }: { host: HostMetrics; trend?: number[] }) => {
+  const peak = worst(host);
+  return (
+    <Link
+      href={`/hosts?host=${encodeURIComponent(host.hostname)}`}
+      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-colors hover:border-border-strong hover:bg-surface-raised"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-semibold text-text">{host.hostname}</span>
+        <span
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: utilColor(peak) }}
+          title={peak >= 90 ? "Critical load" : peak >= 75 ? "High load" : "Healthy"}
+        />
+      </div>
+      <div>
+        <Metric label="CPU" value={host.cpu_util} />
+        {trend && <Sparkline values={trend} color={utilColor(host.cpu_util ?? 0)} />}
+      </div>
+      <Metric label="Memory" value={host.mem_util} />
+      <Metric label="Disk /" value={host.disk_util} />
+    </Link>
+  );
+};
+
+type StatusFilter = "all" | "attention" | "critical";
+type SortMode = "busiest" | "name";
+
+const matchesStatus = (h: HostMetrics, status: StatusFilter) =>
+  status === "all" || worst(h) >= (status === "critical" ? 90 : 75);
 
 export const HostMetricsTab = () => {
   const tick = useRefreshTick();
   const [hosts, setHosts] = useState<HostMetrics[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
+  const [group, setGroup] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [sort, setSort] = useState<SortMode>("busiest");
+  const [groupsByHost, setGroupsByHost] = useState<Record<string, string[]>>({});
+  const [cpuTrend, setCpuTrend] = useState<Record<string, number[]>>({});
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const load = useCallback((silent = false) => {
@@ -110,11 +141,30 @@ export const HostMetricsTab = () => {
       })
       .catch(() => setHosts([]))
       .finally(() => setLoading(false));
+    // Sparklines are decoration: a failure here must not hide the tiles.
+    api
+      .getHostsCpuTrend()
+      .then((res) => setCpuTrend(res.trend))
+      .catch(() => setCpuTrend({}));
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Host metrics only carry hostnames, so groups come from the host list (also team-scoped).
+  useEffect(() => {
+    api
+      .listHosts()
+      .then((res) => {
+        const map: Record<string, string[]> = {};
+        for (const h of res.hosts) {
+          map[h.host] = (h.groups ?? []).map((g) => g.name);
+        }
+        setGroupsByHost(map);
+      })
+      .catch(() => setGroupsByHost({}));
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick triggers silent auto-refresh
   useEffect(() => {
@@ -123,87 +173,127 @@ export const HostMetricsTab = () => {
     }
   }, [tick]);
 
-  const filtered = hosts.filter((h) => h.hostname.toLowerCase().includes(filter.toLowerCase()));
+  const groupOptions = useMemo(
+    () => [...new Set(Object.values(groupsByHost).flat())].sort((a, b) => a.localeCompare(b)),
+    [groupsByHost],
+  );
+
+  const filtered = hosts
+    .filter(
+      (h) =>
+        h.hostname.toLowerCase().includes(filter.toLowerCase()) &&
+        matchesStatus(h, status) &&
+        (!group || (groupsByHost[h.hostname] ?? []).includes(group)),
+    )
+    .sort((a, b) => (sort === "name" ? a.hostname.localeCompare(b.hostname) : worst(b) - worst(a)));
+
+  const filtersActive = !!filter || !!group || status !== "all";
+  const clearFilters = () => {
+    setFilter("");
+    setGroup("");
+    setStatus("all");
+  };
 
   return (
-    <Box>
+    <div>
       <TabHeader
         title="Host Metrics"
-        description="Live CPU, memory, disk, and network metrics for all monitored hosts."
+        description="Live CPU, memory, and disk for all monitored hosts. Click a host to open it."
+        count={loading ? undefined : filtered.length}
       />
-      <Box sx={FILTER_BAR_SX}>
-        {!loading && (
-          <Chip label={`${filtered.length} host${filtered.length !== 1 ? "s" : ""}`} size="small" />
-        )}
-        <FilterSearchField placeholder="Filter hosts…" value={filter} onChange={setFilter} />
-        <Tooltip title="Refresh now">
-          <IconButton size="small" onClick={() => load(false)} disabled={loading}>
-            <RefreshIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        </Tooltip>
+      <div className="mb-4 flex items-center gap-3">
+        <Input
+          placeholder="Filter hosts…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="flex-1"
+        />
+        <Select
+          value={group || "__all__"}
+          onValueChange={(v) => setGroup(v === "__all__" ? "" : v)}
+        >
+          <SelectTrigger aria-label="Host group" className="w-[170px]">
+            <SelectValue placeholder="Host group" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All groups</SelectItem>
+            {groupOptions.map((g) => (
+              <SelectItem key={g} value={g}>
+                {g}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
+          <SelectTrigger aria-label="Status" className="w-[160px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All hosts</SelectItem>
+            <SelectItem value="attention">Needs attention</SelectItem>
+            <SelectItem value="critical">Critical only</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={(v) => setSort(v as SortMode)}>
+          <SelectTrigger aria-label="Sort" className="w-[130px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="busiest">Busiest first</SelectItem>
+            <SelectItem value="name">Name</SelectItem>
+          </SelectContent>
+        </Select>
         {lastUpdated && (
-          <Typography variant="caption" color="text.disabled" sx={{ fontSize: "0.7rem" }}>
+          <span className="whitespace-nowrap text-xs text-text-faint">
             Updated {formatTime(lastUpdated)}
-          </Typography>
+          </span>
         )}
-      </Box>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Refresh now"
+              onClick={() => load(false)}
+              disabled={loading}
+              className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+            >
+              <RefreshCw className="size-[18px]" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Refresh now</TooltipContent>
+        </Tooltip>
+      </div>
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem" }}>Host</TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 110 }}>CPU</TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 110 }}>
-                Memory
-              </TableCell>
-              <TableCell sx={{ fontWeight: 700, fontSize: "0.75rem", width: 110 }}>
-                Disk /
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-                <TableRow key={i}>
-                  {Array.from({ length: 4 }).map((__, j) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-                    <TableCell key={j}>
-                      <Skeleton variant="text" height={20} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : filtered.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  {filter ? "No hosts match filter" : "No hosts found"}
-                </TableCell>
-              </TableRow>
-            ) : (
-              filtered.map((h) => (
-                <TableRow key={h.hostid} sx={{ "&:hover": { backgroundColor: "action.hover" } }}>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontSize: "0.8rem", fontWeight: 500 }}>
-                      {h.hostname}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <MetricBar value={h.cpu_util} label="CPU" />
-                  </TableCell>
-                  <TableCell>
-                    <MetricBar value={h.mem_util} label="Memory" />
-                  </TableCell>
-                  <TableCell>
-                    <MetricBar value={h.disk_util} label="Disk /" />
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Box>
+      {loading ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
+              key={i}
+              className="h-[170px] animate-pulse rounded-[var(--radius-lg)] bg-surface-raised"
+            />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="py-10 text-center text-sm text-text-muted">
+          <p>{filtersActive ? "No hosts match the filters" : "No hosts found"}</p>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-2 cursor-pointer text-accent hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+          {filtered.map((h) => (
+            <HostTile key={h.hostid} host={h} trend={cpuTrend[h.hostname]} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 };

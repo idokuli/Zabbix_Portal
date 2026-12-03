@@ -1,7 +1,9 @@
 "use client";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
-import { Box, Divider, Stack, Typography } from "@mui/material";
+import { CircleAlert, CircleCheck } from "lucide-react";
+
+// Host-filter value meaning "every host", chosen on purpose. An empty filter means no host has been
+// picked yet, and nothing is loaded — fetching every host's items on entry made the page slow.
+export const ALL_HOSTS = "__all__";
 
 export const valueTypes = [
   { value: 0, label: "Float" },
@@ -856,6 +858,8 @@ export type AllItem = {
   lastvalue: string;
   lastclock: number | null;
   templateid: string;
+  error?: string;
+  related_triggers?: string[];
 };
 
 export const timeAgo = (ts: number | null): string => {
@@ -922,43 +926,30 @@ export const isItemStale = (item: AllItem): boolean => {
 export const BulkResults = ({ results, label }: { results: BulkResult[]; label: string }) => {
   const ok = results.filter((r) => !r.error).length;
   return (
-    <Box sx={{ border: "1px solid", borderColor: "divider", overflow: "hidden" }}>
-      <Box
-        sx={{
-          px: 1.5,
-          py: 1,
-          bgcolor: "action.hover",
-          borderBottom: "1px solid",
-          borderColor: "divider",
-        }}
-      >
-        <Typography variant="caption" sx={{ fontWeight: 700 }}>
+    <div className="overflow-hidden rounded-[var(--radius-md)] border border-border">
+      <div className="border-b border-border bg-surface-raised px-3 py-2">
+        <span className="text-xs font-semibold text-text">
           {label}: {ok}/{results.length} succeeded
-        </Typography>
-      </Box>
-      <Stack divider={<Divider />}>
+        </span>
+      </div>
+      <ul className="divide-y divide-border">
         {results.map((r) => (
-          <Box
-            key={r.hostname}
-            sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 0.75 }}
-          >
+          <li key={r.hostname} className="flex items-center gap-2 px-3 py-1.5">
             {r.error ? (
-              <ErrorOutlineIcon sx={{ fontSize: 16, color: "error.main", flexShrink: 0 }} />
+              <CircleAlert className="size-4 shrink-0 text-danger" />
             ) : (
-              <CheckCircleOutlineIcon sx={{ fontSize: 16, color: "success.main", flexShrink: 0 }} />
+              <CircleCheck className="size-4 shrink-0 text-success" />
             )}
-            <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }} noWrap>
-              {r.hostname}
-            </Typography>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.hostname}</span>
             {r.error && (
-              <Typography variant="caption" color="error.main" noWrap sx={{ maxWidth: 260 }}>
+              <span className="max-w-[260px] truncate text-xs text-danger" title={r.error}>
                 {r.error}
-              </Typography>
+              </span>
             )}
-          </Box>
+          </li>
         ))}
-      </Stack>
-    </Box>
+      </ul>
+    </div>
   );
 };
 

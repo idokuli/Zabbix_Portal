@@ -1,15 +1,28 @@
 "use client";
-import { Box, Button, CircularProgress, Divider, MenuItem, Stack, TextField } from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "../../../app/api";
 import { DB_AGENT2_METRICS, valueTypes } from "../shared";
 import {
   CommonFields,
   CustomIntervalsEditor,
   EnabledSwitch,
+  Field,
   HostSelect,
   InlineItemsList,
   type PanelProps,
+  TextField,
   TimeoutSelector,
   TriggerToggleFields,
   useCommonItemState,
@@ -43,56 +56,57 @@ const Agent2Fields = ({
   onAgent2ItemNameChange: (v: string) => void;
 }) => (
   <>
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-      <TextField
-        select
-        size="small"
-        label="Database engine"
-        value={engine}
-        onChange={(e) => onEngineChange(e.target.value)}
-        fullWidth
-      >
-        {Object.keys(DB_AGENT2_METRICS).map((k) => (
-          <MenuItem key={k} value={k}>
-            {k}
-          </MenuItem>
-        ))}
-      </TextField>
-      <TextField
-        select
-        size="small"
-        label="Metric"
-        value={metric}
-        onChange={(e) => onMetricChange(e.target.value)}
-        fullWidth
-      >
-        {(DB_AGENT2_METRICS[engine] ?? []).map((m) => (
-          <MenuItem key={m.value} value={m.value}>
-            {m.label}
-          </MenuItem>
-        ))}
-      </TextField>
-    </Stack>
+    <div className="flex flex-col gap-4 sm:flex-row">
+      <Field label="Database engine" className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {(id) => (
+          <Select value={engine} onValueChange={onEngineChange}>
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.keys(DB_AGENT2_METRICS).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {k}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      <Field label="Metric" className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {(id) => (
+          <Select value={metric} onValueChange={onMetricChange}>
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(DB_AGENT2_METRICS[engine] ?? []).map((m) => (
+                <SelectItem key={m.value} value={m.value}>
+                  {m.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+    </div>
     <TextField
-      size="small"
       label="Connection string *"
       value={connString}
-      onChange={(e) => onConnStringChange(e.target.value)}
+      onChange={onConnStringChange}
       placeholder="e.g. postgresql://user:pass@localhost:5432/mydb"
     />
     {metaDef?.hasExtra && (
       <TextField
-        size="small"
         label={metaDef.extraLabel ?? "Extra parameter"}
         value={extraParam}
-        onChange={(e) => onExtraParamChange(e.target.value)}
+        onChange={onExtraParamChange}
       />
     )}
     <TextField
-      size="small"
       label="Item name (optional)"
       value={agent2ItemName}
-      onChange={(e) => onAgent2ItemNameChange(e.target.value)}
+      onChange={onAgent2ItemNameChange}
     />
   </>
 );
@@ -132,67 +146,64 @@ const OdbcFields = ({
 }) => (
   <>
     <TextField
-      size="small"
       label="DSN *"
       value={dsn}
-      onChange={(e) => onDsnChange(e.target.value)}
+      onChange={onDsnChange}
       placeholder="e.g. my_db_dsn"
-      helperText="Configured in /etc/odbc.ini on the Zabbix server"
+      hint="Configured in /etc/odbc.ini on the Zabbix server"
     />
-    <TextField
-      size="small"
-      label="Description *"
-      value={dbDesc}
-      onChange={(e) => onDbDescChange(e.target.value)}
-    />
-    <TextField
-      size="small"
-      label="SQL query *"
-      value={sqlQuery}
-      onChange={(e) => onSqlQueryChange(e.target.value)}
-      multiline
-      minRows={3}
-      placeholder="SELECT COUNT(*) FROM orders WHERE status='open'"
-    />
-    <TextField
-      select
-      size="small"
-      label="Value type"
-      value={odbcValueType}
-      onChange={(e) => onOdbcValueTypeChange(Number(e.target.value))}
-    >
-      {valueTypes.map((t) => (
-        <MenuItem key={t.value} value={t.value}>
-          {t.label}
-        </MenuItem>
-      ))}
-    </TextField>
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+    <TextField label="Description *" value={dbDesc} onChange={onDbDescChange} />
+    <Field label="SQL query *">
+      {(id) => (
+        <Textarea
+          id={id}
+          rows={3}
+          value={sqlQuery}
+          onChange={(e) => onSqlQueryChange(e.target.value)}
+          placeholder="SELECT COUNT(*) FROM orders WHERE status='open'"
+        />
+      )}
+    </Field>
+    <Field label="Value type">
+      {(id) => (
+        <Select
+          value={String(odbcValueType)}
+          onValueChange={(v) => onOdbcValueTypeChange(Number(v))}
+        >
+          <SelectTrigger id={id}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {valueTypes.map((t) => (
+              <SelectItem key={t.value} value={String(t.value)}>
+                {t.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
+    <div className="flex flex-col gap-4 sm:flex-row">
       <TextField
-        size="small"
         label="Username (optional)"
         value={odbcUsername}
-        onChange={(e) => onOdbcUsernameChange(e.target.value)}
-        fullWidth
-        autoComplete="off"
+        onChange={onOdbcUsernameChange}
+        className="flex min-w-0 flex-1 flex-col gap-1.5"
       />
-      <TextField
-        size="small"
-        label="Password (optional)"
-        type="password"
-        value={odbcPassword}
-        onChange={(e) => onOdbcPasswordChange(e.target.value)}
-        fullWidth
-        autoComplete="new-password"
-      />
-    </Stack>
-    <TextField
-      size="small"
-      label="Item name (optional)"
-      value={odbcItemName}
-      onChange={(e) => onOdbcItemNameChange(e.target.value)}
-    />
-    <Divider />
+      <Field label="Password (optional)" className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {(id) => (
+          <Input
+            id={id}
+            type="password"
+            autoComplete="new-password"
+            value={odbcPassword}
+            onChange={(e) => onOdbcPasswordChange(e.target.value)}
+          />
+        )}
+      </Field>
+    </div>
+    <TextField label="Item name (optional)" value={odbcItemName} onChange={onOdbcItemNameChange} />
+    <Separator />
     <CommonFields
       delay={common.delay}
       setDelay={common.setDelay}
@@ -303,7 +314,7 @@ export const DatabasePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -312,22 +323,24 @@ export const DatabasePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         hostsLoading={hostsLoading}
       />
 
-      <Stack direction="row" spacing={1}>
+      <div className="flex gap-2">
         <Button
-          size="small"
-          variant={mode === "agent2" ? "contained" : "outlined"}
+          type="button"
+          size="sm"
+          variant={mode === "agent2" ? "default" : "outline"}
           onClick={() => setMode("agent2")}
         >
           Agent2 Plugin
         </Button>
         <Button
-          size="small"
-          variant={mode === "odbc" ? "contained" : "outlined"}
+          type="button"
+          size="sm"
+          variant={mode === "odbc" ? "default" : "outline"}
           onClick={() => setMode("odbc")}
         >
           ODBC
         </Button>
-      </Stack>
+      </div>
 
       {mode === "agent2" ? (
         <Agent2Fields
@@ -386,19 +399,19 @@ export const DatabasePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         setTriggerPriority={common.setTriggerPriority}
       />
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };

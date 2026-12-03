@@ -194,6 +194,22 @@ def get_user_by_id(user_id: int) -> dict | None:
         conn.close()
 
 
+def count_users_with_role(role: str) -> int:
+    """How many accounts hold `role` — used to stop the last root being removed."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM team_users WHERE %s = ANY(roles)", (role,))
+            row = cur.fetchone()
+            return int(row["n"]) if row else 0
+    except Exception:
+        logger.exception("count_users_with_role failed")
+        # Fail closed: pretend a root is the last one so the caller refuses the removal.
+        return 1
+    finally:
+        conn.close()
+
+
 def delete_user(user_id: int) -> bool:
     conn = get_conn()
     try:

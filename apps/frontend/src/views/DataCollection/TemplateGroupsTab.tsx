@@ -1,29 +1,27 @@
 "use client";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import { Eye, Loader2, Pencil, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Autocomplete,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  IconButton,
-  Stack,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useRef, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { ConfirmDelete, MembersDialog, SectionHeader, type TemplateGroup } from "./shared";
@@ -55,8 +53,7 @@ export const TemplateGroupsTab = ({
   const [selectedTemplates, setSelectedTemplates] = useState<TemplateOption[]>([]);
   const tick = useRefreshTick();
   // Bumped whenever the dialog is closed so an in-flight openDialog() load can tell it's
-  // stale and skip its setState — updating Autocomplete's options/value after the dialog
-  // closes can hit a null-ref race in MUI's useAutocomplete (see CLAUDE.md for detail).
+  // stale and skip its setState after the dialog has closed.
   const openRequestRef = useRef(0);
 
   const load = useCallback(
@@ -197,76 +194,81 @@ export const TemplateGroupsTab = ({
         onRefresh={load}
         onAdd={() => openDialog(null)}
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Templates</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Templates</TableHead>
+            <TableHead className="w-[110px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {groups.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell
+                colSpan={3}
+                className={loadError ? "py-4 text-danger" : "py-4 text-text-muted"}
+              >
+                {loadError
+                  ? "Failed to load template groups — click refresh to retry."
+                  : "No template groups found."}
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {groups.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={3} sx={{ py: 1 }}>
-                  {loadError ? (
-                    <Typography variant="body2" color="error">
-                      Failed to load template groups — click refresh to retry.
-                    </Typography>
-                  ) : (
-                    <Typography variant="body2" color="text.disabled">
-                      No template groups found.
-                    </Typography>
-                  )}
+          ) : (
+            groups.map((g) => (
+              <TableRow key={g.groupid} className="cursor-pointer" onClick={() => openView(g)}>
+                <TableCell className="font-medium">{g.name}</TableCell>
+                <TableCell>
+                  <Badge variant="neutral">{g.template_count}</Badge>
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex gap-0.5">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`View templates in ${g.name}`}
+                          onClick={() => openView(g)}
+                          className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+                        >
+                          <Eye className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>View templates</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${g.name}`}
+                          onClick={() => openDialog(g)}
+                          className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+                        >
+                          <Pencil className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Edit</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${g.name}`}
+                          onClick={() => setDeleteTarget(g)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
+                    </Tooltip>
+                  </div>
                 </TableCell>
               </TableRow>
-            ) : (
-              groups.map((g) => (
-                <TableRow
-                  key={g.groupid}
-                  hover
-                  sx={{ cursor: "pointer" }}
-                  onClick={() => openView(g)}
-                >
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {g.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={g.template_count}
-                      size="small"
-                      variant="outlined"
-                      sx={{ height: 18, fontSize: "0.62rem", cursor: "pointer" }}
-                    />
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <Stack direction="row" spacing={0.5}>
-                      <Tooltip title="View templates">
-                        <IconButton size="small" onClick={() => openView(g)}>
-                          <VisibilityOutlinedIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => openDialog(g)}>
-                          <EditOutlinedIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => setDeleteTarget(g)}>
-                          <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+            ))
+          )}
+        </TableBody>
+      </Table>
 
       <MembersDialog
         open={!!viewGroup}
@@ -277,80 +279,66 @@ export const TemplateGroupsTab = ({
         renderSecondary={(t) => (t as { description: string }).description || ""}
       />
 
-      <Dialog open={addOpen} onClose={closeDialog} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          {editTarget ? "Edit template group" : "Add template group"}
-        </DialogTitle>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && closeDialog()}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              autoFocus
-              fullWidth
-              size="small"
-              label="Name"
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && !templatesLoading && onSave()}
-            />
-            <Autocomplete
-              multiple
-              disableCloseOnSelect
-              size="small"
-              loading={templatesLoading}
-              options={allTemplates}
-              value={selectedTemplates}
-              onChange={(_, v) => setSelectedTemplates(v)}
-              getOptionLabel={(o) => o.name}
-              isOptionEqualToValue={(a, b) => a.templateid === b.templateid}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  slotProps={{
-                    input: {
-                      ...params.slotProps.input,
-                      endAdornment: (
-                        <>
-                          {templatesLoading && <CircularProgress size={14} />}
-                          {params.slotProps.input.endAdornment}
-                        </>
-                      ),
-                    },
-                  }}
-                  label="Assign templates"
-                  placeholder={
-                    templatesLoading ? "Loading templates…" : "Select templates for this group"
-                  }
-                />
+          <DialogHeader>
+            <DialogTitle>{editTarget ? "Edit template group" : "Add template group"}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name</Label>
+              <Input
+                autoFocus
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !templatesLoading && onSave()}
+              />
+              <p className="text-xs text-text-muted">
+                Use / to create sub-groups, e.g. Templates/Applications
+              </p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Assign templates</Label>
+              <MultiSelect
+                options={allTemplates.map((h) => ({ value: h.templateid, label: h.name }))}
+                value={selectedTemplates.map((h) => h.templateid)}
+                onChange={(ids) =>
+                  setSelectedTemplates(allTemplates.filter((h) => ids.includes(h.templateid)))
+                }
+                placeholder={
+                  templatesLoading ? "Loading templates…" : "Select templates to add to this group"
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onSave()}
+              disabled={saving || templatesLoading || !nameInput.trim()}
+            >
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : editTarget ? (
+                "Save"
+              ) : (
+                "Create"
               )}
-              renderValue={(value, getItemProps) =>
-                value.map((option, index) => (
-                  <Chip
-                    {...getItemProps({ index })}
-                    key={option.templateid}
-                    label={option.name}
-                    size="small"
-                    sx={{ fontSize: "0.72rem" }}
-                  />
-                ))
-              }
-            />
-          </Stack>
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onSave}
-            disabled={saving || templatesLoading || !nameInput.trim()}
-          >
-            {saving ? <CircularProgress size={14} /> : editTarget ? "Save" : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
+        description={
+          deleteTarget && deleteTarget.template_count > 0
+            ? `This action cannot be undone. ${deleteTarget.template_count} template${deleteTarget.template_count === 1 ? " is" : "s are"} in this group and will be removed from it. Zabbix refuses if that would leave a template without any group.`
+            : undefined
+        }
         onConfirm={onDelete}
         onClose={() => setDeleteTarget(null)}
       />

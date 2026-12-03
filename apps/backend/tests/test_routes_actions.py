@@ -214,3 +214,49 @@ def test_delete_script_zabbix_error():
     with patch("api.routes.actions.actions_bot", mock), TestClient(app) as c:
         r = c.delete("/scripts/7")
     assert r.status_code == 422
+
+
+def test_create_action_with_builder_fields_passes_a_spec():
+    mock, app = _bot()
+    mock.create_action.return_value = "9"
+    body = {
+        "name": "Notify ops",
+        "esc_period": "15m",
+        "conditions": [{"type": "severity", "operator": 5, "value": "4"}],
+        "steps": [{"user_ids": ["5"], "mediatypeid": "1"}],
+    }
+    with patch("api.routes.actions.actions_bot", mock), TestClient(app) as c:
+        r = c.post("/actions", json=body)
+    assert r.status_code == 200 and r.json() == {"actionid": "9"}
+    name, source, esc, spec = mock.create_action.call_args.args
+    assert (name, source, esc) == ("Notify ops", 0, "15m")
+    assert spec["steps"] == [{"user_ids": ["5"], "group_ids": [], "mediatypeid": "1"}]
+    assert spec["recovery_message"] is True
+
+
+def test_create_action_without_steps_keeps_the_old_behaviour():
+    mock, app = _bot()
+    mock.create_action.return_value = "3"
+    with patch("api.routes.actions.actions_bot", mock), TestClient(app) as c:
+        c.post("/actions", json={"name": "Bare", "eventsource": 2})
+    assert mock.create_action.call_args.args[3] is None
+
+
+def test_create_action_rejects_unknown_condition_types():
+    mock, app = _bot()
+    body = {"name": "X", "steps": [], "conditions": [{"type": "tag", "value": "x"}]}
+    with patch("api.routes.actions.actions_bot", mock), TestClient(app) as c:
+        r = c.post("/actions", json=body)
+    assert r.status_code == 422
+
+
+def test_update_action_passes_the_form_and_surfaces_refusals():
+    mock, app = _bot()
+    body = {"name": "Renamed", "esc_period": "30m", "steps": [{"user_ids": ["5"]}]}
+    with patch("api.routes.actions.actions_bot", mock), TestClient(app) as c:
+        ok = c.put("/actions/9", json=body)
+        mock.update_action.side_effect = RuntimeError("can't be edited here")
+        refused = c.put("/actions/9", json=body)
+    assert ok.status_code == 200
+    assert mock.update_action.call_args_list[0].args[:3] == ("9", "Renamed", "30m")
+    assert refused.status_code == 422

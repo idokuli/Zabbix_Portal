@@ -75,10 +75,15 @@ def test_create_user_group_zabbix_error():
 
 def test_delete_user_group_success():
     mock, app = _bot()
-    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+    mock.get_user_group.return_value = _detail("10", "Contractors")
+    with (
+        patch("api.routes.admin.zadmin_bot", mock),
+        patch("api.routes.admin.um") as um,
+        TestClient(app) as c,
+    ):
+        um.list_teams.return_value = []
         r = c.delete("/user-groups/10")
     assert r.status_code == 200
-    assert r.json()["ok"] is True
 
 
 # ── roles ─────────────────────────────────────────────────────────────────────
@@ -554,3 +559,302 @@ def test_test_portal_ldap_auth_returns_none():
             },
         )
     assert r.status_code == 422
+
+
+# ── user media ────────────────────────────────────────────────────────────────
+
+
+def test_list_zabbix_user_media():
+    mock, app = _bot()
+    mock.list_user_media.return_value = [{"userid": "5", "medias": []}]
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        r = c.get("/zabbix-users/media")
+    assert r.status_code == 200
+    assert r.json() == {"users": [{"userid": "5", "medias": []}]}
+
+
+def test_set_zabbix_user_media_passes_items():
+    mock, app = _bot()
+    body = {"medias": [{"mediatypeid": "1", "sendto": ["a@x.com"], "severity": 48}]}
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        r = c.put("/zabbix-users/5/media", json=body)
+    assert r.status_code == 200
+    userid, medias = mock.set_user_media.call_args.args
+    assert userid == "5"
+    assert medias == [
+        {
+            "mediatypeid": "1",
+            "sendto": ["a@x.com"],
+            "active": 0,
+            "severity": 48,
+            "period": "1-7,00:00-24:00",
+        }
+    ]
+
+
+def test_set_zabbix_user_media_zabbix_error_is_422():
+    mock, app = _bot()
+    mock.set_user_media.side_effect = RuntimeError("no permission")
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        r = c.put("/zabbix-users/5/media", json={"medias": []})
+    assert r.status_code == 422
+
+
+# ── user groups: managed groups, and host-group scope for non-root ────────────
+
+LEAD = {"id": 2, "sub": "2", "username": "lead", "roles": ["team_lead"], "team_id": 1}
+
+
+def _as(app, user):
+    app.dependency_overrides[get_current_user] = lambda: user
+    return TestClient(app)
+
+
+def _detail(gid, name, host_rights=(), tag_filters=(), userids=()):
+    return {
+        "usrgrpid": gid,
+        "name": name,
+        "gui_access": 0,
+        "users_status": 0,
+        "debug_mode": 0,
+        "users": [{"userid": u, "username": f"u{u}"} for u in userids],
+        "userids": list(userids),
+        "hostgroup_rights": [{"id": i, "permission": 3} for i in host_rights],
+        "templategroup_rights": [],
+        "tag_filters": [{"groupid": i, "tag": "", "value": ""} for i in tag_filters],
+    }
+
+
+def _group(gid, name):
+    return {"usrgrpid": gid, "name": name, "user_count": 0, "users": []}
+
+
+def test_list_user_groups_marks_team_and_sync_managed_groups():
+    mock, app = _bot()
+    mock.list_user_groups.return_value = [
+        _group("1", "Platform"),
+        _group("2", "Zabbix administrators"),
+        _group("3", "Zabbix Portal Users"),
+        _group("4", "Contractors"),
+    ]
+    with (
+        patch("api.routes.admin.zadmin_bot", mock),
+        patch("api.routes.admin.um") as um,
+        TestClient(app) as c,
+    ):
+        um.list_teams.return_value = [{"id": 1, "name": "Platform"}]
+        by = {g["name"]: g["managed_by"] for g in c.get("/user-groups").json()["groups"]}
+    assert by["Platform"] == {"kind": "team", "name": "Platform"}
+    assert by["Zabbix administrators"]["kind"] == "sync"
+    assert by["Zabbix Portal Users"]["kind"] == "sync"
+    assert by["Contractors"] is None
+
+
+def test_deleting_a_team_or_sync_group_is_refused_but_others_are_deleted():
+    mock, app = _bot()
+    groups = {"1": "Platform", "2": "Guests", "4": "Contractors"}
+    mock.get_user_group.side_effect = lambda gid: _detail(gid, groups[gid])
+    with (
+        patch("api.routes.admin.zadmin_bot", mock),
+        patch("api.routes.admin.um") as um,
+        TestClient(app) as c,
+    ):
+        um.list_teams.return_value = [{"id": 1, "name": "Platform"}]
+        team = c.delete("/user-groups/1")
+        sync = c.delete("/user-groups/2")
+        free = c.delete("/user-groups/4")
+    assert team.status_code == 409 and "Teams page" in team.json()["detail"]
+    assert sync.status_code == 409 and "user sync" in sync.json()["detail"]
+    assert free.status_code == 200
+    mock.delete_user_group.assert_called_once_with("4")
+
+
+def test_team_lead_can_only_grant_rights_on_their_teams_host_groups():
+    mock, app = _bot()
+    mock.create_user_group.return_value = "9"
+    host_groups = [{"groupid": "10", "name": "Platform"}, {"groupid": "11", "name": "Finance"}]
+    with (
+        patch("api.routes.admin.zadmin_bot", mock),
+        patch("api.routes.admin.dc_bot") as dc,
+        patch("api.routes.admin.team_group_names", return_value=["Platform"]),
+    ):
+        dc.list_host_groups.return_value = host_groups
+        c = _as(app, LEAD)
+        ok = c.post(
+            "/user-groups", json={"name": "A", "hostgroup_rights": [{"id": "10", "permission": 3}]}
+        )
+        bad = c.post(
+            "/user-groups", json={"name": "B", "hostgroup_rights": [{"id": "11", "permission": 3}]}
+        )
+        bad_tag = c.post(
+            "/user-groups", json={"name": "C", "tag_filters": [{"groupid": "11", "tag": "x"}]}
+        )
+        no_rights = c.post("/user-groups", json={"name": "D"})
+    assert ok.status_code == 200 and no_rights.status_code == 200
+    assert bad.status_code == 403 and "Finance" in bad.json()["detail"]
+    assert bad_tag.status_code == 403
+    assert mock.create_user_group.call_count == 2
+
+
+def test_root_is_not_limited_to_a_teams_host_groups():
+    mock, app = _bot()
+    mock.create_user_group.return_value = "9"
+    with (
+        patch("api.routes.admin.zadmin_bot", mock),
+        patch("api.routes.admin.dc_bot") as dc,
+        patch("api.routes.admin.team_group_names", return_value=None),
+        TestClient(app) as c,
+    ):
+        r = c.post(
+            "/user-groups",
+            json={"name": "All", "hostgroup_rights": [{"id": "11", "permission": 3}]},
+        )
+    assert r.status_code == 200
+    dc.list_host_groups.assert_not_called()
+
+
+# ── editing a user group ──────────────────────────────────────────────────────
+
+
+def _edit_env(mock, user, detail, allowed, teams=()):
+    """Everything an edit/delete request touches, patched; returns the client."""
+    from contextlib import ExitStack
+
+    stack = ExitStack()
+    stack.enter_context(patch("api.routes.admin.zadmin_bot", mock))
+    um = stack.enter_context(patch("api.routes.admin.um"))
+    um.list_teams.return_value = [{"id": 1, "name": t} for t in teams]
+    dc = stack.enter_context(patch("api.routes.admin.dc_bot"))
+    dc.list_host_groups.return_value = [
+        {"groupid": "10", "name": "Platform"},
+        {"groupid": "11", "name": "Finance"},
+    ]
+    stack.enter_context(patch("api.routes.admin.team_group_names", return_value=allowed))
+    mock.get_user_group.return_value = detail
+    _, app = _bot()
+    return stack, _as(app, user) if user else TestClient(app)
+
+
+def test_get_user_group_returns_everything_the_edit_form_needs():
+    mock = MagicMock()
+    detail = _detail("7", "Ops", host_rights=["10"], userids=["5"])
+    stack, c = _edit_env(mock, None, detail, None)
+    with stack:
+        body = c.get("/user-groups/7").json()
+    assert body["hostgroup_rights"] == [{"id": "10", "permission": 3}]
+    assert body["userids"] == ["5"] and body["managed_by"] is None
+
+
+def test_unknown_user_group_is_404():
+    mock = MagicMock()
+    stack, c = _edit_env(mock, None, None, None)
+    with stack:
+        assert c.get("/user-groups/99").status_code == 404
+        assert c.put("/user-groups/99", json={"name": "X"}).status_code == 404
+
+
+def test_update_replaces_name_members_and_rights():
+    mock = MagicMock()
+    stack, c = _edit_env(mock, None, _detail("7", "Ops", host_rights=["10"]), None)
+    with stack:
+        r = c.put(
+            "/user-groups/7",
+            json={
+                "name": "Ops 2",
+                "gui_access": 2,
+                "userids": ["5", "6"],
+                "hostgroup_rights": [{"id": "11", "permission": 2}],
+            },
+        )
+    assert r.status_code == 200
+    args, kwargs = mock.update_user_group.call_args
+    assert args[:2] == ("7", "Ops 2") and args[2] == 2
+    assert kwargs["userids"] == ["5", "6"]
+    assert kwargs["hostgroup_rights"] == [{"id": "11", "permission": 2}]
+
+
+def test_team_and_sync_groups_cannot_be_edited():
+    for name in ("Platform", "Zabbix administrators"):
+        mock = MagicMock()
+        stack, c = _edit_env(mock, None, _detail("1", name), None, teams=("Platform",))
+        with stack:
+            r = c.put("/user-groups/1", json={"name": name})
+        assert r.status_code == 409, name
+        mock.update_user_group.assert_not_called()
+
+
+def test_team_lead_can_edit_a_group_inside_their_teams_scope_but_not_grant_outside_it():
+    mock = MagicMock()
+    stack, c = _edit_env(mock, LEAD, _detail("7", "Ops", host_rights=["10"]), ["Platform"])
+    with stack:
+        ok = c.put(
+            "/user-groups/7",
+            json={"name": "Ops", "hostgroup_rights": [{"id": "10", "permission": 2}]},
+        )
+        bad = c.put(
+            "/user-groups/7",
+            json={"name": "Ops", "hostgroup_rights": [{"id": "11", "permission": 3}]},
+        )
+    assert ok.status_code == 200 and bad.status_code == 403
+    assert mock.update_user_group.call_count == 1
+
+
+def test_team_lead_cannot_change_or_delete_a_group_that_reaches_other_teams():
+    mock = MagicMock()
+    detail = _detail("7", "Everyone", host_rights=["10", "11"])
+    stack, c = _edit_env(mock, LEAD, detail, ["Platform"])
+    with stack:
+        put = c.put("/user-groups/7", json={"name": "Everyone"})
+        delete = c.delete("/user-groups/7")
+    assert put.status_code == 403 and delete.status_code == 403
+    assert "Finance" in put.json()["detail"] and "only root" in put.json()["detail"]
+    mock.update_user_group.assert_not_called()
+    mock.delete_user_group.assert_not_called()
+
+
+def test_root_can_change_a_group_that_reaches_every_team():
+    mock = MagicMock()
+    stack, c = _edit_env(mock, None, _detail("7", "Everyone", host_rights=["10", "11"]), None)
+    with stack:
+        assert c.put("/user-groups/7", json={"name": "Everyone"}).status_code == 200
+        assert c.delete("/user-groups/7").status_code == 200
+
+
+# ── macros, proxy groups, housekeeping, and who may read the lists ────────────
+
+MEMBER = {"id": 9, "sub": "9", "username": "m", "roles": ["member"], "team_id": 1}
+
+
+def test_updating_a_macro_with_the_masked_placeholder_keeps_the_secret():
+    mock, app = _bot()
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        assert c.put("/macros/5", json={"value": "••••••", "description": "d"}).status_code == 200
+        assert c.put("/macros/5", json={"description": "d2"}).status_code == 200
+        assert c.put("/macros/5", json={"value": "new", "description": "d3"}).status_code == 200
+    values = [call.args[1] for call in mock.update_global_macro.call_args_list]
+    assert values == [None, None, "new"]
+
+
+def test_update_proxy_group_route():
+    mock, app = _bot()
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        r = c.put("/proxy_groups/3", json={"name": "g", "failover_delay": "5m", "min_online": 2})
+    assert r.status_code == 200
+    mock.update_proxy_group.assert_called_once_with("3", "g", "5m", 2, "")
+
+
+def test_members_cannot_read_macros_proxies_or_proxy_groups():
+    for path in ("/macros", "/proxies", "/proxy_groups"):
+        mock, app = _bot()
+        app.dependency_overrides[get_current_user] = lambda: MEMBER
+        with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+            assert c.get(path).status_code == 403, path
+
+
+def test_housekeeping_rejects_malformed_periods_but_accepts_zabbix_units():
+    mock, app = _bot()
+    with patch("api.routes.admin.zadmin_bot", mock), TestClient(app) as c:
+        for good in ("365d", "24h", "2y", "90"):
+            assert c.put("/admin/housekeeping", json={"hk_history": good}).status_code == 200, good
+        for bad in ("a year", "-5d", "1.5d", "", "d"):
+            assert c.put("/admin/housekeeping", json={"hk_history": bad}).status_code == 422, bad

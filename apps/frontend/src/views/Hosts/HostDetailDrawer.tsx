@@ -1,21 +1,33 @@
 "use client";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
-import CloseIcon from "@mui/icons-material/Close";
-import RouterOutlinedIcon from "@mui/icons-material/RouterOutlined";
-import StarIcon from "@mui/icons-material/Star";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import {
-  Box,
-  Chip,
-  CircularProgress,
-  Divider,
-  Drawer,
-  IconButton,
-  List,
-  ListItem,
-  Stack,
-  Typography,
-} from "@mui/material";
+  CheckCircle2,
+  Pencil,
+  Power,
+  Router,
+  Star,
+  Tag,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerDivider,
+  DetailDrawerFooter,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+} from "@/components/ui/detail-drawer";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import type { Host } from "../../app/api";
 import { SEVERITIES } from "../../app/severity";
 import { AvailabilityCell } from "./shared";
@@ -35,344 +47,291 @@ type DrawerTrigger = {
   lastchange: number;
   status: number;
 };
+type DrawerTemplate = { templateid: string; name: string };
 
-const TRIGGER_PRIORITY_LABEL: Record<number, { label: string; color: string }> = {
-  0: { label: SEVERITIES[0].label, color: SEVERITIES[0].color },
-  1: { label: SEVERITIES[1].label, color: SEVERITIES[1].color },
-  2: { label: SEVERITIES[2].label, color: SEVERITIES[2].color },
-  3: { label: SEVERITIES[3].label, color: SEVERITIES[3].color },
-  4: { label: SEVERITIES[4].label, color: SEVERITIES[4].color },
-  5: { label: SEVERITIES[5].label, color: SEVERITIES[5].color },
-};
-
-const DrawerItemRow = ({
-  item,
-  isDark,
-  isFav,
+const ItemsTable = ({
+  items,
+  isFavItem,
 }: {
-  item: DrawerItem;
-  isDark: boolean;
-  isFav: boolean;
+  items: DrawerItem[];
+  isFavItem: (id: string) => boolean;
 }) => (
-  <ListItem
-    disablePadding
-    sx={{
-      py: 0.75,
-      px: 1,
-      mb: 0.25,
-      border: "1px solid",
-      borderColor: "divider",
-      bgcolor: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.01)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-    }}
-  >
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0, flex: 1 }}>
-      {isFav && <StarIcon sx={{ fontSize: 13, color: "warning.main", flexShrink: 0 }} />}
-      <Box sx={{ minWidth: 0 }}>
-        <Typography noWrap sx={{ fontSize: "0.8rem", fontWeight: 500 }}>
-          {item.name}
-        </Typography>
-        <Typography
-          noWrap
-          sx={{ fontSize: "0.68rem", color: "text.disabled", fontFamily: "monospace" }}
-        >
-          {item.key_}
-        </Typography>
-      </Box>
-    </Box>
-    {item.lastvalue !== "" && (
-      <Typography
-        sx={{
-          fontSize: "0.78rem",
-          fontFamily: "monospace",
-          color: "primary.main",
-          fontWeight: 600,
-          flexShrink: 0,
-          ml: 1,
-        }}
-      >
-        {item.lastvalue.length > 20 ? `${item.lastvalue.slice(0, 20)}…` : item.lastvalue}
-      </Typography>
-    )}
-  </ListItem>
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Item</TableHead>
+        <TableHead className="text-right">Value</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {[...items]
+        .sort((a, b) => (isFavItem(b.itemid) ? 1 : 0) - (isFavItem(a.itemid) ? 1 : 0))
+        .slice(0, 30)
+        .map((item) => (
+          <TableRow key={item.itemid}>
+            <TableCell>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {isFavItem(item.itemid) && (
+                  <Star className="size-[13px] shrink-0 fill-warning text-warning" />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-text">{item.name}</p>
+                  <p className="truncate font-mono text-[0.68rem] text-text-faint">{item.key_}</p>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell className="text-right">
+              {item.lastvalue !== "" && (
+                <span className="font-mono text-sm font-semibold text-accent">
+                  {item.lastvalue.length > 20 ? `${item.lastvalue.slice(0, 20)}…` : item.lastvalue}
+                </span>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+    </TableBody>
+  </Table>
 );
 
-const DrawerTriggerRow = ({
-  trigger,
-  isDark,
-  isFav,
+const TriggersTable = ({
+  triggers,
+  isFavTrigger,
 }: {
-  trigger: DrawerTrigger;
-  isDark: boolean;
-  isFav: boolean;
-}) => {
-  const prio = TRIGGER_PRIORITY_LABEL[trigger.priority] ?? TRIGGER_PRIORITY_LABEL[0];
-  const isProblem = trigger.value === 1;
-  return (
-    <ListItem
-      disablePadding
-      sx={{
-        py: 0.75,
-        px: 1,
-        mb: 0.25,
-        border: "1px solid",
-        borderColor: isProblem ? "rgba(220,38,38,0.3)" : "divider",
-        bgcolor: isProblem
-          ? isDark
-            ? "rgba(220,38,38,0.07)"
-            : "rgba(220,38,38,0.04)"
-          : isDark
-            ? "rgba(255,255,255,0.02)"
-            : "rgba(0,0,0,0.01)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 1,
-      }}
-    >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0, flex: 1 }}>
-        {isFav && <StarIcon sx={{ fontSize: 13, color: "warning.main", flexShrink: 0 }} />}
-        {isProblem ? (
-          <WarningAmberOutlinedIcon sx={{ fontSize: 15, color: "error.main", flexShrink: 0 }} />
-        ) : (
-          <CheckCircleOutlineIcon sx={{ fontSize: 15, color: "success.main", flexShrink: 0 }} />
-        )}
-        <Typography noWrap sx={{ fontSize: "0.8rem", fontWeight: 500 }}>
-          {trigger.description}
-        </Typography>
-      </Box>
-      <Chip
-        size="small"
-        label={prio.label}
-        sx={{
-          height: 16,
-          fontSize: "0.6rem",
-          fontWeight: 700,
-          bgcolor: `${prio.color}22`,
-          color: prio.color,
-          border: "none",
-          flexShrink: 0,
-        }}
-      />
-    </ListItem>
-  );
-};
+  triggers: DrawerTrigger[];
+  isFavTrigger: (id: string) => boolean;
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Trigger</TableHead>
+        <TableHead className="text-right">Severity</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {[...triggers]
+        .sort((a, b) => (isFavTrigger(b.triggerid) ? 1 : 0) - (isFavTrigger(a.triggerid) ? 1 : 0))
+        .map((trigger) => {
+          const prio = SEVERITIES[trigger.priority] ?? SEVERITIES[0];
+          const isProblem = trigger.value === 1;
+          return (
+            <TableRow key={trigger.triggerid}>
+              <TableCell>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {isFavTrigger(trigger.triggerid) && (
+                    <Star className="size-[13px] shrink-0 fill-warning text-warning" />
+                  )}
+                  {isProblem ? (
+                    <TriangleAlert className="size-[15px] shrink-0 text-danger" />
+                  ) : (
+                    <CheckCircle2 className="size-[15px] shrink-0 text-success" />
+                  )}
+                  <p
+                    className={cn(
+                      "truncate text-sm font-medium",
+                      isProblem ? "text-danger" : "text-text",
+                    )}
+                  >
+                    {trigger.description}
+                  </p>
+                </div>
+              </TableCell>
+              <TableCell className="text-right">
+                <span className="text-xs font-semibold" style={{ color: prio.color }}>
+                  {prio.label}
+                </span>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+    </TableBody>
+  </Table>
+);
 
 const primaryHostInterface = (host: Host) =>
   host.interfaces?.find((i) => i.type === "1") ?? host.interfaces?.[0];
 
-const HostDrawerHeader = ({
-  host,
-  isDark,
-  onClose,
-}: {
-  host: Host;
-  isDark: boolean;
-  onClose: () => void;
-}) => (
-  <Box
-    sx={{
-      px: 2.5,
-      pt: 2.5,
-      pb: 2,
-      borderBottom: "1px solid",
-      borderColor: "divider",
-      flexShrink: 0,
-    }}
-  >
-    <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-      <Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
-          <RouterOutlinedIcon sx={{ fontSize: 18, color: "primary.main" }} />
-          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "1rem" }}>
-            {host.host}
-          </Typography>
-          <Chip
-            size="small"
-            label={host.status === "0" ? "Enabled" : "Disabled"}
-            sx={{
-              height: 18,
-              fontSize: "0.62rem",
-              fontWeight: 700,
-              bgcolor:
-                host.status === "0"
-                  ? isDark
-                    ? "rgba(22,163,74,0.18)"
-                    : "rgba(22,163,74,0.12)"
-                  : "action.hover",
-              color: host.status === "0" ? "success.main" : "text.disabled",
-              border: "none",
-            }}
-          />
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <AvailabilityCell interfaces={host.interfaces} />
-          {(() => {
-            const iface = primaryHostInterface(host);
-            return iface ? (
-              <Typography
-                sx={{ fontSize: "0.78rem", fontFamily: "monospace", color: "text.secondary" }}
-              >
-                {iface.ip}:{iface.port}
-              </Typography>
-            ) : null;
-          })()}
-          {(host.problem_count ?? 0) > 0 && (
-            <Chip
-              size="small"
-              icon={<WarningAmberOutlinedIcon sx={{ fontSize: "0.75rem !important" }} />}
-              label={`${host.problem_count} problem${host.problem_count !== 1 ? "s" : ""}`}
-              sx={{
-                height: 18,
-                fontSize: "0.62rem",
-                fontWeight: 700,
-                bgcolor: "rgba(220,38,38,0.15)",
-                color: "error.main",
-                border: "none",
-              }}
-            />
-          )}
-        </Box>
-      </Box>
-      <IconButton size="small" onClick={onClose} sx={{ color: "text.disabled", mt: -0.5 }}>
-        <CloseIcon sx={{ fontSize: 18 }} />
-      </IconButton>
-    </Box>
-  </Box>
-);
-
 export const HostDetailDrawer = ({
   selectedHost,
   onClose,
-  isDark,
   drawerLoading,
   drawerItems,
   drawerTriggers,
+  drawerTemplates,
   isFavItem,
   isFavTrigger,
+  onEdit,
+  onToggleStatus,
+  onDelete,
 }: {
   selectedHost: Host | null;
   onClose: () => void;
-  isDark: boolean;
   drawerLoading: boolean;
   drawerItems: DrawerItem[];
   drawerTriggers: DrawerTrigger[];
+  drawerTemplates: DrawerTemplate[];
   isFavItem: (id: string) => boolean;
   isFavTrigger: (id: string) => boolean;
+  onEdit: (host: Host) => void;
+  onToggleStatus: (host: Host) => void;
+  onDelete: (host: Host) => void;
 }) => (
-  <Drawer
-    slotProps={{
-      paper: {
-        sx: {
-          width: 520,
-          bgcolor: "background.paper",
-          backgroundImage: "none",
-          borderLeft: "1px solid",
-          borderColor: "divider",
-        },
-      },
-    }}
-    anchor="right"
-    open={!!selectedHost}
-    onClose={onClose}
-  >
+  <DetailDrawer open={!!selectedHost} onOpenChange={(v) => !v && onClose()}>
     {selectedHost && (
-      <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        {/* Drawer header */}
-        <HostDrawerHeader host={selectedHost} isDark={isDark} onClose={onClose} />
+      <>
+        <DetailDrawerHeader
+          icon={<Router className="size-[18px] text-accent" />}
+          title={selectedHost.host}
+          badges={
+            <Badge
+              variant={selectedHost.status === "0" ? "success" : "neutral"}
+              className="border-0"
+            >
+              {selectedHost.status === "0" ? "Enabled" : "Disabled"}
+            </Badge>
+          }
+          meta={
+            <>
+              <AvailabilityCell interfaces={selectedHost.interfaces} />
+              {(() => {
+                const iface = primaryHostInterface(selectedHost);
+                return iface ? (
+                  <span className="font-mono text-xs text-text-muted">
+                    {iface.ip}:{iface.port}
+                  </span>
+                ) : null;
+              })()}
+              {(selectedHost.problem_count ?? 0) > 0 && (
+                <Badge variant="danger" className="gap-1 border-0">
+                  <TriangleAlert className="size-3" />
+                  {selectedHost.problem_count} problem{selectedHost.problem_count !== 1 ? "s" : ""}
+                </Badge>
+              )}
+            </>
+          }
+          onClose={onClose}
+        />
 
-        {/* Drawer body */}
-        <Box sx={{ flex: 1, overflowY: "auto", px: 2.5, py: 2 }}>
-          {drawerLoading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", pt: 4 }}>
-              <CircularProgress size={28} />
-            </Box>
-          ) : (
-            <Stack spacing={2.5}>
-              {/* Items section */}
-              <Box>
-                <Typography
-                  sx={{
-                    fontSize: "0.68rem",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    color: "text.disabled",
-                    mb: 1,
-                  }}
-                >
-                  Items ({drawerItems.length})
-                </Typography>
-                {drawerItems.length === 0 ? (
-                  <Typography variant="caption" color="text.disabled">
-                    No items found
-                  </Typography>
-                ) : (
-                  <List disablePadding>
-                    {[...drawerItems]
-                      .sort((a, b) => (isFavItem(b.itemid) ? 1 : 0) - (isFavItem(a.itemid) ? 1 : 0))
-                      .slice(0, 30)
-                      .map((item) => (
-                        <DrawerItemRow
-                          key={item.itemid}
-                          item={item}
-                          isDark={isDark}
-                          isFav={isFavItem(item.itemid)}
-                        />
-                      ))}
-                    {drawerItems.length > 30 && (
-                      <Typography variant="caption" color="text.disabled" sx={{ pl: 1 }}>
-                        +{drawerItems.length - 30} more items — use the Items page to view all
-                      </Typography>
-                    )}
-                  </List>
-                )}
-              </Box>
+        <DetailDrawerBody loading={drawerLoading}>
+          <DetailDrawerSection label="Groups">
+            {selectedHost.groups && selectedHost.groups.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedHost.groups.map((g) => (
+                  <Badge key={g.groupid} variant="neutral">
+                    {g.name}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-text-faint">No groups assigned</p>
+            )}
+          </DetailDrawerSection>
 
-              <Divider />
+          <DetailDrawerSection label="Templates">
+            {drawerTemplates.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {drawerTemplates.map((t) => (
+                  <Badge key={t.templateid} variant="accent">
+                    {t.name}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-text-faint">No templates linked</p>
+            )}
+          </DetailDrawerSection>
 
-              {/* Triggers section */}
-              <Box>
-                <Typography
-                  sx={{
-                    fontSize: "0.68rem",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    color: "text.disabled",
-                    mb: 1,
-                  }}
-                >
-                  Triggers ({drawerTriggers.length})
-                </Typography>
-                {drawerTriggers.length === 0 ? (
-                  <Typography variant="caption" color="text.disabled">
-                    No triggers found
-                  </Typography>
-                ) : (
-                  <List disablePadding>
-                    {[...drawerTriggers]
-                      .sort(
-                        (a, b) =>
-                          (isFavTrigger(b.triggerid) ? 1 : 0) - (isFavTrigger(a.triggerid) ? 1 : 0),
-                      )
-                      .map((trigger) => (
-                        <DrawerTriggerRow
-                          key={trigger.triggerid}
-                          trigger={trigger}
-                          isDark={isDark}
-                          isFav={isFavTrigger(trigger.triggerid)}
-                        />
-                      ))}
-                  </List>
-                )}
-              </Box>
-            </Stack>
+          {selectedHost.tags && selectedHost.tags.length > 0 && (
+            <DetailDrawerSection label="Tags">
+              <div className="flex flex-wrap gap-1.5">
+                {selectedHost.tags.map((t) => (
+                  <Badge key={`${t.tag}:${t.value}`} variant="neutral" className="gap-1">
+                    <Tag className="size-3" />
+                    {t.tag}
+                    {t.value ? `: ${t.value}` : ""}
+                  </Badge>
+                ))}
+              </div>
+            </DetailDrawerSection>
           )}
-        </Box>
-      </Box>
+
+          {selectedHost.interfaces && selectedHost.interfaces.length > 0 && (
+            <DetailDrawerSection label={`Interfaces (${selectedHost.interfaces.length})`}>
+              <div className="flex flex-col gap-1.5">
+                {selectedHost.interfaces.map((iface) => (
+                  <div
+                    key={`${iface.type}:${iface.ip}:${iface.port}`}
+                    className="flex items-center justify-between gap-2 border-b border-border/50 py-1.5 last:border-0"
+                  >
+                    <span className="font-mono text-sm text-text">
+                      {iface.ip}:{iface.port}
+                    </span>
+                    <span className="text-xs text-text-muted">
+                      {iface.type === "1" ? "Agent" : iface.type === "2" ? "SNMP" : "Other"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </DetailDrawerSection>
+          )}
+
+          <DetailDrawerDivider />
+
+          <DetailDrawerSection label={`Items (${drawerItems.length})`}>
+            {drawerItems.length === 0 ? (
+              <p className="text-xs text-text-faint">No items found</p>
+            ) : (
+              <>
+                <ItemsTable items={drawerItems} isFavItem={isFavItem} />
+                {drawerItems.length > 30 && (
+                  <p className="mt-1 pl-1 text-xs text-text-faint">
+                    +{drawerItems.length - 30} more items — use the Items page to view all
+                  </p>
+                )}
+              </>
+            )}
+          </DetailDrawerSection>
+
+          <DetailDrawerDivider />
+
+          <DetailDrawerSection label={`Triggers (${drawerTriggers.length})`}>
+            {drawerTriggers.length === 0 ? (
+              <p className="text-xs text-text-faint">No triggers found</p>
+            ) : (
+              <TriggersTable triggers={drawerTriggers} isFavTrigger={isFavTrigger} />
+            )}
+          </DetailDrawerSection>
+        </DetailDrawerBody>
+
+        <DetailDrawerFooter>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => onEdit(selectedHost)}
+          >
+            <Pencil className="size-3.5" />
+            Edit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => onToggleStatus(selectedHost)}
+          >
+            <Power className="size-3.5" />
+            {selectedHost.status === "0" ? "Disable" : "Enable"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto gap-1.5 text-danger hover:bg-danger-soft"
+            onClick={() => onDelete(selectedHost)}
+          >
+            <Trash2 className="size-3.5" />
+            Delete
+          </Button>
+        </DetailDrawerFooter>
+      </>
     )}
-  </Drawer>
+  </DetailDrawer>
 );

@@ -1,31 +1,26 @@
 "use client";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import { Loader2, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { ConfirmDelete, type DiscoveryRule, fmtTs, SectionHeader, StatusChip } from "./shared";
@@ -134,152 +129,136 @@ export const DiscoveryTab = ({
         }}
         addLabel="Add rule"
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>IP range</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Interval</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Checks</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Next run</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>IP range</TableHead>
+            <TableHead>Interval</TableHead>
+            <TableHead>Checks</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Next run</TableHead>
+            <TableHead className="w-[60px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rules.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={7} className="py-4 text-text-muted">
+                No discovery rules found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {rules.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No discovery rules found.
-                  </Typography>
+          ) : (
+            rules.map((r) => (
+              <TableRow key={r.druleid}>
+                <TableCell className="font-medium">{r.name}</TableCell>
+                <TableCell className="font-mono text-xs">{r.iprange}</TableCell>
+                <TableCell>{r.delay}</TableCell>
+                <TableCell className="text-text-muted">{r.check_count}</TableCell>
+                <TableCell>
+                  <StatusChip status={r.status} labels={["Active", "Disabled"]} />
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {r.nextcheck ? fmtTs(r.nextcheck) : "—"}
+                </TableCell>
+                <TableCell>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${r.name}`}
+                        onClick={() => setDeleteTarget(r)}
+                        className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                      >
+                        <Trash2 className="size-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete</TooltipContent>
+                  </Tooltip>
                 </TableCell>
               </TableRow>
-            ) : (
-              rules.map((r) => (
-                <TableRow key={r.druleid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {r.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="body2"
-                      sx={{ fontFamily: "monospace", fontSize: "0.75rem" }}
-                    >
-                      {r.iprange}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{r.delay}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {r.check_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <StatusChip status={r.status} labels={["Active", "Disabled"]} />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                      {r.nextcheck ? fmtTs(r.nextcheck) : "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(r)}>
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+            ))
+          )}
+        </TableBody>
+      </Table>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create discovery rule</DialogTitle>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Rule name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="IP range *"
-              value={form.iprange}
-              onChange={(e) => setForm((f) => ({ ...f, iprange: e.target.value }))}
-              placeholder="e.g. 192.168.1.1-254"
-              helperText="Supports ranges (1-254), CIDR (192.168.1.0/24), or single IPs"
-            />
-            <TextField
-              size="small"
-              label="Interval"
-              value={form.delay}
-              onChange={(e) => setForm((f) => ({ ...f, delay: e.target.value }))}
-              placeholder="e.g. 1h, 30m"
-              helperText="How often to run the discovery scan"
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Check types *</InputLabel>
-              <Select
-                multiple
-                label="Check types *"
-                value={form.check_types}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, check_types: e.target.value as string[] }))
-                }
-                renderValue={(selected) => (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                    {(selected as string[]).map((ct) => (
-                      <Chip key={ct} label={ct.toUpperCase()} size="small" sx={{ height: 20 }} />
-                    ))}
-                  </Box>
-                )}
-              >
-                {CHECK_TYPE_OPTIONS.map((ct) => (
-                  <MenuItem key={ct} value={ct}>
-                    {ct.toUpperCase()}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            {form.check_types.some((ct) => ct !== "icmp") && (
-              <TextField
-                size="small"
-                label="Ports"
-                value={form.ports}
-                onChange={(e) => setForm((f) => ({ ...f, ports: e.target.value }))}
-                placeholder="e.g. 22,80,443"
-                helperText="Comma-separated ports for non-ICMP checks"
+          <DialogHeader>
+            <DialogTitle>Create discovery rule</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Rule name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>IP range *</Label>
+              <Input
+                value={form.iprange}
+                onChange={(e) => setForm((f) => ({ ...f, iprange: e.target.value }))}
+                placeholder="e.g. 192.168.1.1-254"
+              />
+              <p className="text-xs text-text-muted">
+                Supports ranges (1-254), CIDR (192.168.1.0/24), or single IPs
+              </p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Interval</Label>
+              <Input
+                value={form.delay}
+                onChange={(e) => setForm((f) => ({ ...f, delay: e.target.value }))}
+                placeholder="e.g. 1h, 30m"
+              />
+              <p className="text-xs text-text-muted">How often to run the discovery scan</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Check types *</Label>
+              <MultiSelect
+                options={CHECK_TYPE_OPTIONS.map((ct) => ({ value: ct, label: ct.toUpperCase() }))}
+                value={form.check_types}
+                onChange={(next) => setForm((f) => ({ ...f, check_types: next }))}
+                placeholder="Select check types…"
+              />
+            </div>
+            {form.check_types.some((ct) => ct !== "icmp") && (
+              <div className="flex flex-col gap-1.5">
+                <Label>Ports</Label>
+                <Input
+                  value={form.ports}
+                  onChange={(e) => setForm((f) => ({ ...f, ports: e.target.value }))}
+                  placeholder="e.g. 22,80,443"
+                />
+                <p className="text-xs text-text-muted">Comma-separated ports for non-ICMP checks</p>
+              </div>
             )}
-          </Stack>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onSave()}
+              disabled={
+                saving || !form.name.trim() || !form.iprange.trim() || form.check_types.length === 0
+              }
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onSave}
-            disabled={
-              saving || !form.name.trim() || !form.iprange.trim() || form.check_types.length === 0
-            }
-          >
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
+        description={
+          deleteTarget
+            ? `This action cannot be undone. It stops scanning ${deleteTarget.iprange}; hosts it already added stay in Zabbix.`
+            : undefined
+        }
         onConfirm={onDelete}
         onClose={() => setDeleteTarget(null)}
       />

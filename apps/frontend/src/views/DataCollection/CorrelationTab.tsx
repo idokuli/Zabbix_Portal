@@ -1,36 +1,38 @@
 "use client";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import { Loader2, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
-  Box,
-  Button,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  Divider,
-  FormControl,
-  FormControlLabel,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
-  Switch,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { generateId } from "../../app/utils";
+import { explainCorrelation } from "../../app/zabbixKeyGlossary";
 import { ConfirmDelete, type Correlation, SectionHeader, StatusChip } from "./shared";
 
 type CorrCondition = { _key: string; type: number; operator: number; tag: string; value: string };
@@ -155,216 +157,216 @@ export const CorrelationTab = ({
           setAddOpen(true);
         }}
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Conditions</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Operations</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Description</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Conditions</TableHead>
+            <TableHead>Operations</TableHead>
+            <TableHead>Description</TableHead>
+            <TableHead className="w-[60px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="py-4 text-text-muted">
+                No correlations found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No correlations found.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((c) => (
-                <TableRow key={c.correlationid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {c.name}
-                    </Typography>
-                  </TableCell>
+          ) : (
+            items.map((c) => {
+              const explanation = explainCorrelation(c.conditions, c.evaltype);
+              return (
+                <TableRow key={c.correlationid}>
+                  <TableCell className="font-medium">{c.name}</TableCell>
                   <TableCell>
                     <StatusChip status={c.status} />
                   </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {c.condition_count}
-                    </Typography>
+                  <TableCell className="max-w-[260px] text-text-muted">
+                    {explanation ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="block truncate text-xs">{explanation}</span>
+                        </TooltipTrigger>
+                        <TooltipContent>{explanation}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      c.condition_count
+                    )}
+                  </TableCell>
+                  <TableCell className="text-text-muted">{c.operation_count}</TableCell>
+                  <TableCell className="max-w-[200px] truncate text-text-muted">
+                    {c.description || "—"}
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {c.operation_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      noWrap
-                      sx={{ maxWidth: 200, display: "block" }}
-                    >
-                      {c.description || "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(c)}>
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${c.name}`}
+                          onClick={() => setDeleteTarget(c)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
                     </Tooltip>
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create correlation</DialogTitle>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <Stack direction="row" spacing={2}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={form.status === 0}
-                    onChange={(_, v) => setForm((f) => ({ ...f, status: v ? 0 : 1 }))}
-                    size="small"
-                  />
-                }
-                label={<Typography variant="body2">Enabled</Typography>}
+          <DialogHeader>
+            <DialogTitle>Create correlation</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               />
-              <FormControl size="small" sx={{ minWidth: 180 }}>
-                <InputLabel>Operation</InputLabel>
+            </div>
+            <div className="flex items-end gap-6">
+              <div className="flex items-center gap-2.5 pb-2">
+                <Switch
+                  checked={form.status === 0}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, status: v ? 0 : 1 }))}
+                />
+                <Label>Enabled</Label>
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>Operation</Label>
                 <Select
-                  label="Operation"
-                  value={form.operation_type}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, operation_type: Number(e.target.value) }))
-                  }
+                  value={String(form.operation_type)}
+                  onValueChange={(v) => setForm((f) => ({ ...f, operation_type: Number(v) }))}
                 >
-                  <MenuItem value={0}>Close new event</MenuItem>
-                  <MenuItem value={1}>Close old events</MenuItem>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">Close new event</SelectItem>
+                    <SelectItem value="1">Close old events</SelectItem>
+                  </SelectContent>
                 </Select>
-              </FormControl>
-            </Stack>
-            <Divider />
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                Conditions
-              </Typography>
-              <Stack sx={{ alignItems: "center" }} direction="row" spacing={1}>
+              </div>
+            </div>
+            <div className="flex items-center justify-between border-t border-border pt-4">
+              <p className="text-sm font-semibold text-text">Conditions</p>
+              <div className="flex items-center gap-2">
                 {conditions.length > 1 && (
-                  <FormControl size="small" sx={{ minWidth: 80 }}>
-                    <InputLabel sx={{ fontSize: "0.75rem" }}>Match</InputLabel>
-                    <Select
-                      label="Match"
-                      value={form.evaltype}
-                      onChange={(e) => setForm((f) => ({ ...f, evaltype: Number(e.target.value) }))}
-                      sx={{ fontSize: "0.78rem" }}
-                    >
-                      <MenuItem value={0}>AND / OR</MenuItem>
-                      <MenuItem value={1}>AND</MenuItem>
-                      <MenuItem value={2}>OR</MenuItem>
-                    </Select>
-                  </FormControl>
+                  <Select
+                    value={String(form.evaltype)}
+                    onValueChange={(v) => setForm((f) => ({ ...f, evaltype: Number(v) }))}
+                  >
+                    <SelectTrigger aria-label="Match" className="h-8 w-[110px] text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">AND / OR</SelectItem>
+                      <SelectItem value="1">AND</SelectItem>
+                      <SelectItem value="2">OR</SelectItem>
+                    </SelectContent>
+                  </Select>
                 )}
                 <Button
-                  size="small"
-                  variant="outlined"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setConditions((cs) => [...cs, newCondition()])}
                 >
                   + Add
                 </Button>
-              </Stack>
-            </Box>
+              </div>
+            </div>
             {conditions.map((cond, i) => (
-              <Box key={cond._key} sx={{ border: "1px solid", borderColor: "divider", p: 1.5 }}>
-                <Stack spacing={1.5}>
-                  <Stack sx={{ alignItems: "center" }} direction="row" spacing={1}>
-                    <FormControl size="small" sx={{ minWidth: 170 }}>
-                      <InputLabel>Type</InputLabel>
-                      <Select
-                        label="Type"
-                        value={cond.type}
-                        onChange={(e) => updateCond(i, { type: Number(e.target.value) })}
-                      >
-                        {Object.entries(COND_TYPE_LABELS).map(([k, v]) => (
-                          <MenuItem key={k} value={Number(k)}>
-                            {v}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    <FormControl size="small" sx={{ minWidth: 160 }}>
-                      <InputLabel>Operator</InputLabel>
-                      <Select
-                        label="Operator"
-                        value={cond.operator}
-                        onChange={(e) => updateCond(i, { operator: Number(e.target.value) })}
-                      >
-                        {Object.entries(COND_OP_LABELS).map(([k, v]) => (
-                          <MenuItem key={k} value={Number(k)}>
-                            {v}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    {conditions.length > 1 && (
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => setConditions((cs) => cs.filter((_, idx) => idx !== i))}
-                      >
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                    )}
-                  </Stack>
-                  <Stack direction="row" spacing={1}>
-                    <TextField
-                      size="small"
-                      label="Tag name"
-                      value={cond.tag}
-                      onChange={(e) => updateCond(i, { tag: e.target.value })}
-                      fullWidth
-                      placeholder="e.g. service"
-                    />
-                    <TextField
-                      size="small"
-                      label="Tag value"
-                      value={cond.value}
-                      onChange={(e) => updateCond(i, { value: e.target.value })}
-                      fullWidth
-                      placeholder="e.g. nginx"
-                    />
-                  </Stack>
-                </Stack>
-              </Box>
+              <div
+                key={cond._key}
+                className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-border p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={String(cond.type)}
+                    onValueChange={(v) => updateCond(i, { type: Number(v) })}
+                  >
+                    <SelectTrigger aria-label="Type" className="flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(COND_TYPE_LABELS).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={String(cond.operator)}
+                    onValueChange={(v) => updateCond(i, { operator: Number(v) })}
+                  >
+                    <SelectTrigger aria-label="Operator" className="flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(COND_OP_LABELS).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {conditions.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label="Remove condition"
+                      onClick={() => setConditions((cs) => cs.filter((_, idx) => idx !== i))}
+                      className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                    >
+                      <Trash2 className="size-[15px]" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Tag name"
+                    placeholder="Tag name, e.g. service"
+                    value={cond.tag}
+                    onChange={(e) => updateCond(i, { tag: e.target.value })}
+                  />
+                  <Input
+                    aria-label="Tag value"
+                    placeholder="Tag value, e.g. nginx"
+                    value={cond.value}
+                    onChange={(e) => updateCond(i, { value: e.target.value })}
+                  />
+                </div>
+              </div>
             ))}
-            <TextField
-              size="small"
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              multiline
-              rows={2}
-            />
-          </Stack>
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Textarea
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                rows={2}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void onSave()} disabled={saving || !form.name.trim()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={onSave} disabled={saving || !form.name.trim()}>
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
       <ConfirmDelete
         open={!!deleteTarget}

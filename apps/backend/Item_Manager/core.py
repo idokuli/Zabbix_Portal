@@ -210,12 +210,14 @@ class CoreItemsMixin:
                 "delay",
                 "status",
                 "state",
+                "error",
                 "lastvalue",
                 "lastclock",
                 "templateid",
             ],
             selectHosts=["host"],
             selectTags=["tag", "value"],
+            selectTriggers=["triggerid", "description"],
             limit=fetch_limit,
             sortfield="name",
             sortorder="ASC",
@@ -247,6 +249,8 @@ class CoreItemsMixin:
                     "lastvalue": item.get("lastvalue", ""),
                     "lastclock": int(lc) if lc else None,
                     "templateid": item.get("templateid", "0"),
+                    "error": item.get("error", ""),
+                    "related_triggers": [t["description"] for t in item.get("triggers", [])],
                 }
             )
         # Custom items (templateid=0 = created directly, not from template) come first

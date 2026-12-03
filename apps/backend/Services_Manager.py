@@ -7,10 +7,11 @@ from Zabbix_Base import ZabbixBase
 
 logger = logging.getLogger(__name__)
 
+# Zabbix's own meaning of service.algorithm (6.0+): 1 and 2 are easy to swap.
 SERVICE_ALGORITHM = {
-    0: "Set manually",
-    1: "Most critical of children",
-    2: "Most critical of child problems",
+    0: "Set status to OK",
+    1: "Most critical if all children have problems",
+    2: "Most critical of child services",
 }
 SLA_PERIOD = {
     "PERIOD_DAILY": "Daily",
@@ -21,6 +22,19 @@ SLA_PERIOD = {
 }
 
 _ZABBIX_NOT_CONNECTED = "Zabbix not connected"
+
+
+def _problem_tags(tags: list[dict] | None) -> list[dict]:
+    """Normalise problem tags to Zabbix's shape; operator 0 = equals, 2 = contains."""
+    return [
+        {
+            "tag": t["tag"],
+            "operator": int(t.get("operator", 0)),
+            "value": t.get("value", ""),
+        }
+        for t in (tags or [])
+        if t.get("tag")
+    ]
 
 
 class ServicesManager(ZabbixBase):
@@ -47,6 +61,7 @@ class ServicesManager(ZabbixBase):
                 selectChildren=["serviceid", "name"],
                 selectParents=["serviceid", "name"],
                 selectTags=["tag", "value"],
+                selectProblemTags=["tag", "operator", "value"],
                 sortfield="name",
             )
             if parentid:
@@ -58,13 +73,14 @@ class ServicesManager(ZabbixBase):
                     "name": s["name"],
                     "algorithm": int(s.get("algorithm", 0)),
                     "algorithm_label": SERVICE_ALGORITHM.get(
-                        int(s.get("algorithm", 0)), "Set manually"
+                        int(s.get("algorithm", 0)), SERVICE_ALGORITHM[0]
                     ),
                     "sortorder": int(s.get("sortorder", 0)),
                     "weight": int(s.get("weight", 0)),
                     "status": int(s.get("status", -1)),
                     "description": s.get("description", ""),
                     "tags": s.get("tags", []),
+                    "problem_tags": s.get("problem_tags", []),
                     "children": s.get("children", []),
                     "parents": s.get("parents", []),
                 }
@@ -81,17 +97,24 @@ class ServicesManager(ZabbixBase):
         sortorder: int = 0,
         weight: int = 0,
         description: str = "",
+        parent_ids: list[str] | None = None,
+        problem_tags: list[dict] | None = None,
     ) -> str:
         if not self.zapi:
             raise RuntimeError(_ZABBIX_NOT_CONNECTED)
         try:
-            result = self.zapi.service.create(
-                name=name,
-                algorithm=algorithm,
-                sortorder=sortorder,
-                weight=weight,
-                description=description,
-            )
+            params: dict = {
+                "name": name,
+                "algorithm": algorithm,
+                "sortorder": sortorder,
+                "weight": weight,
+                "description": description,
+            }
+            if parent_ids:
+                params["parents"] = [{"serviceid": pid} for pid in parent_ids]
+            if problem_tags:
+                params["problem_tags"] = _problem_tags(problem_tags)
+            result = self.zapi.service.create(**params)
             return result["serviceids"][0]
         except Exception as e:
             raise RuntimeError(str(e)) from e
@@ -111,6 +134,8 @@ class ServicesManager(ZabbixBase):
         name: str | None = None,
         algorithm: int | None = None,
         description: str | None = None,
+        parent_ids: list[str] | None = None,
+        problem_tags: list[dict] | None = None,
     ) -> bool:
         if not self.zapi:
             raise RuntimeError(_ZABBIX_NOT_CONNECTED)
@@ -122,6 +147,11 @@ class ServicesManager(ZabbixBase):
                 params["algorithm"] = algorithm
             if description is not None:
                 params["description"] = description
+            # None leaves the field alone; an empty list clears it (Zabbix replaces the whole set).
+            if parent_ids is not None:
+                params["parents"] = [{"serviceid": pid} for pid in parent_ids]
+            if problem_tags is not None:
+                params["problem_tags"] = _problem_tags(problem_tags)
             self.zapi.service.update(**params)
             return True
         except Exception as e:
@@ -213,6 +243,44 @@ class ServicesManager(ZabbixBase):
         except Exception as e:
             logger.warning("sla.getsli failed: %s", e)
             return []
+
+    def get_service_sla_status(self, serviceid: str) -> list[dict]:
+        """Current-period availability of one service, for every enabled SLA that covers it.
+
+        Asks Zabbix itself (sla.getsli with serviceids) instead of matching service tags here —
+        a service the SLA doesn't cover is simply not returned, so no coverage rules are guessed.
+        """
+        out: list[dict] = []
+        for sla in self.list_slas():
+            if sla.get("status") != 1:
+                continue
+            try:
+                res = self.zapi.sla.getsli(slaid=sla["slaid"], serviceids=[serviceid], periods=1)
+            except Exception as exc:
+                logger.debug(
+                    "sla.getsli skipped SLA %s for service %s: %s", sla["slaid"], serviceid, exc
+                )
+                continue
+            first_period = (res.get("sli") or [[]])[0] if isinstance(res, dict) else []
+            entry = first_period[0] if first_period else None
+            if not entry:
+                continue
+            period = (res.get("periods") or [{}])[0]
+            out.append(
+                {
+                    "slaid": sla["slaid"],
+                    "name": sla["name"],
+                    "slo": sla["slo"],
+                    "period_label": sla["period_label"],
+                    "sli": float(entry.get("sli", 0)),
+                    "uptime": int(entry.get("uptime", 0)),
+                    "downtime": int(entry.get("downtime", 0)),
+                    "error_budget": int(entry.get("error_budget", 0)),
+                    "period_from": int(period.get("period_from", 0)),
+                    "period_to": int(period.get("period_to", 0)),
+                }
+            )
+        return out
 
     # ── Health Monitors ────────────────────────────────────────────────
 

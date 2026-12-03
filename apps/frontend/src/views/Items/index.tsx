@@ -1,365 +1,49 @@
 "use client";
-import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditIcon from "@mui/icons-material/Edit";
-import FolderOpenIcon from "@mui/icons-material/FolderOpen";
-import HttpIcon from "@mui/icons-material/Http";
-import MonitorHeartOutlinedIcon from "@mui/icons-material/MonitorHeartOutlined";
-import NetworkCheckIcon from "@mui/icons-material/NetworkCheck";
-import PlaylistAddOutlinedIcon from "@mui/icons-material/PlaylistAddOutlined";
-import RouterIcon from "@mui/icons-material/Router";
-import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
-import TerminalIcon from "@mui/icons-material/Terminal";
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Select,
-  Snackbar,
-  Stack,
-  Tab,
-  Tabs,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type Host } from "../../app/api";
 import { hostsApi } from "../../app/api/hosts";
 import type { TemplateItem } from "../../app/api/types";
 import { ConfirmDelete } from "../../app/components/ConfirmDelete";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
+import { explainItemKey } from "../../app/zabbixKeyGlossary";
 import { useFavorites } from "../../lib/favorites";
-import { ItemsBrowseTable } from "./ItemsBrowseTable";
-import { AgentItemPanel } from "./panels/AgentItemPanel";
-import { DatabasePanel } from "./panels/DatabasePanel";
-import {
-  BrowserItemPanel,
-  CalculatedItemPanel,
-  DependentItemPanel,
-  ExternalItemPanel,
-  InternalItemPanel,
-  IpmiItemPanel,
-  JmxItemPanel,
-  SshItemPanel,
-  TelnetItemPanel,
-  TrapperItemPanel,
-  ZabbixScriptItemPanel,
-} from "./panels/GenericItemPanels";
-import { HttpItemPanel } from "./panels/HttpItemPanel";
-import { ScriptPanel } from "./panels/ScriptPanel";
-import {
-  FileWatchPanel,
-  ProcessPanel,
-  ServicePanel,
-  WindowsServicePanel,
-} from "./panels/ServiceFilePanel";
-import { SnmpPanel, SnmpTrapPanel } from "./panels/SnmpPanel";
+import { AddItemWizard } from "./AddItemWizard";
+import { type BrowseSort, ItemsBrowseTable } from "./ItemsBrowseTable";
+import type { ItemType } from "./itemTypes";
 import type { PanelProps } from "./panels/shared";
-import type { AllItem } from "./shared";
-
-type ItemType =
-  | "agent"
-  | "http"
-  | "service"
-  | "winsvc"
-  | "process"
-  | "script"
-  | "filewatch"
-  | "database"
-  | "snmp"
-  | "snmptrap"
-  | "internal"
-  | "trapper"
-  | "external"
-  | "ipmi"
-  | "ssh"
-  | "telnet"
-  | "jmx"
-  | "calculated"
-  | "dependent"
-  | "scriptitem"
-  | "browser";
-
-const ITEM_TYPE_META: {
-  value: ItemType;
-  label: string;
-  icon: React.ReactNode;
-  alert?: React.ReactNode;
-}[] = [
-  { value: "agent", label: "Zabbix Agent", icon: <RouterIcon sx={{ fontSize: 18 }} /> },
-  {
-    value: "http",
-    label: "HTTP Agent",
-    icon: <HttpIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<HttpIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        The <strong>Zabbix server</strong> makes the HTTP request. The host does not need a Zabbix
-        agent.
-      </Alert>
-    ),
-  },
-  {
-    value: "service",
-    label: "Service Check",
-    icon: <NetworkCheckIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<NetworkCheckIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        The Zabbix server tests reachability (ICMP / TCP). The host needs an{" "}
-        <strong>agent interface</strong> but not necessarily a running agent.
-      </Alert>
-    ),
-  },
-  {
-    value: "winsvc",
-    label: "Windows Service",
-    icon: <MonitorHeartOutlinedIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<MonitorHeartOutlinedIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Uses <strong>service.info[name,state]</strong> — Windows-only. The Zabbix agent must be
-        installed on the host. Use the internal service name, not the display name.
-      </Alert>
-    ),
-  },
-  {
-    value: "process",
-    label: "Process Monitor",
-    icon: <MonitorHeartOutlinedIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<MonitorHeartOutlinedIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Uses <strong>proc.num[]</strong> to count matching processes. Filter by name, OS user, or
-        command line. A trigger fires when the count drops to 0.
-      </Alert>
-    ),
-  },
-  {
-    value: "script",
-    label: "Script Check",
-    icon: <TerminalIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="warning" icon={<TerminalIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Runs a command via the Zabbix agent (<code>system.run</code>). Requires{" "}
-        <strong>EnableRemoteCommands=1</strong> in the agent config.
-      </Alert>
-    ),
-  },
-  {
-    value: "filewatch",
-    label: "File Watch",
-    icon: <FolderOpenIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<FolderOpenIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Monitors a file using standard agent keys — no remote commands needed. Optionally
-        auto-creates a trigger.
-      </Alert>
-    ),
-  },
-  {
-    value: "database",
-    label: "Database Monitor",
-    icon: <StorageOutlinedIcon sx={{ fontSize: 18 }} />,
-  },
-  {
-    value: "snmp",
-    label: "SNMP Agent",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Polls the host via <strong>SNMP</strong>. The host must have an SNMP interface configured in
-        Zabbix.
-      </Alert>
-    ),
-  },
-  {
-    value: "snmptrap",
-    label: "SNMP Trap",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Receives <strong>SNMP traps</strong> sent to the Zabbix server. The server must have its
-        SNMP trap receiver configured.
-      </Alert>
-    ),
-  },
-  {
-    value: "internal",
-    label: "Zabbix Internal",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Monitors the <strong>Zabbix server/proxy itself</strong>. No agent or host interface needed.
-      </Alert>
-    ),
-  },
-  {
-    value: "trapper",
-    label: "Zabbix Trapper",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Accepts values <strong>pushed by zabbix_sender</strong>. The host sends data on its own
-        schedule.
-      </Alert>
-    ),
-  },
-  {
-    value: "external",
-    label: "External Check",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="warning" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Runs an <strong>external script</strong> on the Zabbix server (in{" "}
-        <code>ExternalScripts</code> dir).
-      </Alert>
-    ),
-  },
-  {
-    value: "ipmi",
-    label: "IPMI Agent",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Polls hardware sensors via <strong>IPMI/BMC</strong>. The host must have an IPMI interface
-        configured.
-      </Alert>
-    ),
-  },
-  {
-    value: "ssh",
-    label: "SSH Agent",
-    icon: <TerminalIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="warning" icon={<TerminalIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Connects via <strong>SSH</strong> and runs a shell command. Credentials are stored in the
-        item config.
-      </Alert>
-    ),
-  },
-  {
-    value: "telnet",
-    label: "Telnet Agent",
-    icon: <TerminalIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="warning" icon={<TerminalIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Connects via <strong>Telnet</strong> and runs a command. Not recommended — no encryption.
-        Use SSH when possible.
-      </Alert>
-    ),
-  },
-  {
-    value: "jmx",
-    label: "JMX Agent",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Polls a Java application via <strong>JMX</strong>. Requires the Zabbix Java Gateway and a
-        JMX interface on the host.
-      </Alert>
-    ),
-  },
-  {
-    value: "calculated",
-    label: "Calculated",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Computes a value from other Zabbix items using a <strong>mathematical formula</strong>.
-      </Alert>
-    ),
-  },
-  {
-    value: "dependent",
-    label: "Dependent Item",
-    icon: <RouterIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<RouterIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Derives its value from a <strong>master item</strong> via preprocessing.
-      </Alert>
-    ),
-  },
-  {
-    value: "scriptitem",
-    label: "Zabbix Script (JS)",
-    icon: <TerminalIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<TerminalIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Executes a <strong>JavaScript snippet</strong> inside Zabbix (Duktape engine).
-      </Alert>
-    ),
-  },
-  {
-    value: "browser",
-    label: "Browser (JS)",
-    icon: <HttpIcon sx={{ fontSize: 18 }} />,
-    alert: (
-      <Alert severity="info" icon={<HttpIcon fontSize="small" />} sx={{ py: 0.5 }}>
-        Runs a <strong>browser automation script</strong> (JS / WebDriver BiDi). Requires Zabbix
-        7.0+ with a browser monitoring proxy.
-      </Alert>
-    ),
-  },
-];
-
-const ItemPanel = ({ itemType, panelProps }: { itemType: ItemType; panelProps: PanelProps }) => {
-  switch (itemType) {
-    case "agent":
-      return <AgentItemPanel {...panelProps} />;
-    case "http":
-      return <HttpItemPanel {...panelProps} />;
-    case "service":
-      return <ServicePanel {...panelProps} />;
-    case "winsvc":
-      return <WindowsServicePanel {...panelProps} />;
-    case "process":
-      return <ProcessPanel {...panelProps} />;
-    case "filewatch":
-      return <FileWatchPanel {...panelProps} />;
-    case "script":
-      return <ScriptPanel {...panelProps} />;
-    case "database":
-      return <DatabasePanel {...panelProps} />;
-    case "snmp":
-      return <SnmpPanel {...panelProps} />;
-    case "snmptrap":
-      return <SnmpTrapPanel {...panelProps} />;
-    case "internal":
-      return <InternalItemPanel {...panelProps} />;
-    case "trapper":
-      return <TrapperItemPanel {...panelProps} />;
-    case "external":
-      return <ExternalItemPanel {...panelProps} />;
-    case "ipmi":
-      return <IpmiItemPanel {...panelProps} />;
-    case "ssh":
-      return <SshItemPanel {...panelProps} />;
-    case "telnet":
-      return <TelnetItemPanel {...panelProps} />;
-    case "jmx":
-      return <JmxItemPanel {...panelProps} />;
-    case "calculated":
-      return <CalculatedItemPanel {...panelProps} />;
-    case "dependent":
-      return <DependentItemPanel {...panelProps} />;
-    case "scriptitem":
-      return <ZabbixScriptItemPanel {...panelProps} />;
-    case "browser":
-      return <BrowserItemPanel {...panelProps} />;
-    default:
-      return null;
-  }
-};
+import { Banner, Field, TextField } from "./panels/shared";
+import { ALL_HOSTS, type AllItem } from "./shared";
 
 const WHITESPACE_RE = /\s+/;
 
@@ -371,9 +55,15 @@ const matchesItemBrowseFilters = (
   const words = browseSearch.toLowerCase().split(WHITESPACE_RE).filter(Boolean);
   const name = item.name.toLowerCase();
   const key = item.key_.toLowerCase();
+  // Also match the plain-English explanation of the key (e.g. "network"
+  // finds net.if.in[eth0] via "Incoming network traffic...") so search
+  // isn't limited to literal Zabbix key syntax.
+  const explanation = explainItemKey(item.key_)?.toLowerCase() ?? "";
   const matchesSearch =
-    words.length === 0 || words.every((w) => name.includes(w) || key.includes(w));
-  const matchesHost = !browseHostFilter || item.hostname === browseHostFilter;
+    words.length === 0 ||
+    words.every((w) => name.includes(w) || key.includes(w) || explanation.includes(w));
+  const matchesHost =
+    !browseHostFilter || browseHostFilter === ALL_HOSTS || item.hostname === browseHostFilter;
   return matchesSearch && matchesHost;
 };
 
@@ -407,128 +97,115 @@ const TemplateItemsTab = ({
   onDeleteRequest: (item: TemplateItem) => void;
 }) => (
   <Card>
-    <CardContent>
-      <Stack spacing={2}>
-        <Stack sx={{ alignItems: "center" }} direction="row" spacing={1.5}>
-          <FilterSearchField
+    <CardContent className="pt-4">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+          <Input
             placeholder="Search items…"
             value={templateItemSearch}
-            onChange={onTemplateItemSearchChange}
+            onChange={(e) => onTemplateItemSearchChange(e.target.value)}
+            className="flex-1"
           />
-          <FormControl size="small" sx={{ minWidth: 300 }}>
-            <InputLabel id="tpl-select-label" sx={filterLabelSx}>
-              {templatesLoading ? "Loading templates…" : "Template"}
-            </InputLabel>
-            <Select
-              labelId="tpl-select-label"
-              label={templatesLoading ? "Loading templates…" : "Template"}
+          <div className="w-full sm:w-[300px]">
+            <Combobox
+              aria-label={templatesLoading ? "Loading templates…" : "Template"}
+              placeholder={templatesLoading ? "Loading templates…" : "Select a template…"}
+              loading={templatesLoading}
               value={selectedTemplateId}
-              onChange={(e) => onSelectedTemplateIdChange(e.target.value)}
-              sx={filterLabelSx}
-            >
-              {allTemplates.map((t) => (
-                <MenuItem key={t.templateid} value={t.templateid} sx={filterLabelSx}>
-                  {t.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Tooltip title="Reload">
-            <IconButton size="small" onClick={onReload} disabled={!selectedTemplateId}>
-              <RouterIcon sx={{ fontSize: 18 }} />
-            </IconButton>
+              onChange={onSelectedTemplateIdChange}
+              options={allTemplates.map((t) => ({ value: t.templateid, label: t.name }))}
+            />
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Reload"
+                onClick={onReload}
+                disabled={!selectedTemplateId}
+                className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+              >
+                <RefreshCw className="size-[18px]" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Reload</TooltipContent>
           </Tooltip>
-        </Stack>
+        </div>
 
         {!selectedTemplateId && (
-          <Typography color="text.secondary" variant="body2">
-            Select a template to view its items.
-          </Typography>
+          <p className="text-sm text-text-muted">Select a template to view its items.</p>
         )}
 
-        {templateItemsLoading && <CircularProgress size={24} />}
+        {templateItemsLoading && <Loader2 className="size-5 animate-spin text-text-faint" />}
 
         {!templateItemsLoading && selectedTemplateId && tplFiltered.length === 0 && (
-          <Typography color="text.secondary" variant="body2">
-            No items found on this template.
-          </Typography>
+          <p className="text-sm text-text-muted">No items found on this template.</p>
         )}
 
         {!templateItemsLoading && tplFiltered.length > 0 && (
-          <Box sx={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Name", "Key", "Type", "Value type", "Interval", "Status", "Actions"].map(
-                    (h) => (
-                      <th
-                        key={h}
-                        style={{
-                          textAlign: "left",
-                          padding: "6px 10px",
-                          borderBottom: "1px solid rgba(128,128,128,0.2)",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {h}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Key</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Value type</TableHead>
+                  <TableHead>Interval</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[90px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {tplFiltered.map((item) => (
-                  <tr key={item.itemid}>
-                    <td style={{ padding: "6px 10px", fontSize: 13 }}>{item.name}</td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        fontSize: 12,
-                        fontFamily: "monospace",
-                        color: "rgba(128,128,128,0.9)",
-                      }}
-                    >
-                      {item.key_}
-                    </td>
-                    <td style={{ padding: "6px 10px", fontSize: 12 }}>
-                      {itemTypeNames[item.type] ?? item.type}
-                    </td>
-                    <td style={{ padding: "6px 10px", fontSize: 12 }}>
-                      {valueTypeNames[item.value_type] ?? item.value_type}
-                    </td>
-                    <td style={{ padding: "6px 10px", fontSize: 12 }}>{item.delay}</td>
-                    <td style={{ padding: "6px 10px" }}>
-                      <Chip
-                        label={item.status === "0" ? "Enabled" : "Disabled"}
-                        size="small"
-                        color={item.status === "0" ? "success" : "default"}
-                      />
-                    </td>
-                    <td style={{ padding: "6px 4px", whiteSpace: "nowrap" }}>
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => onEditItem(item)}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => onDeleteRequest(item)}
-                        >
-                          <DeleteOutlineIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </td>
-                  </tr>
+                  <TableRow key={item.itemid} className="hover:bg-transparent">
+                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="font-mono text-xs text-text-muted">{item.key_}</TableCell>
+                    <TableCell>{itemTypeNames[item.type] ?? item.type}</TableCell>
+                    <TableCell>{valueTypeNames[item.value_type] ?? item.value_type}</TableCell>
+                    <TableCell>{item.delay}</TableCell>
+                    <TableCell>
+                      <Badge variant={item.status === "0" ? "success" : "neutral"}>
+                        {item.status === "0" ? "Enabled" : "Disabled"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-0.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Edit"
+                              onClick={() => onEditItem(item)}
+                              className="cursor-pointer rounded p-1.5 text-text-faint hover:text-text"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Edit</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Delete"
+                              onClick={() => onDeleteRequest(item)}
+                              className="cursor-pointer rounded p-1.5 text-text-faint hover:text-danger"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Delete</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </Box>
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </Stack>
+      </div>
     </CardContent>
   </Card>
 );
@@ -550,7 +227,8 @@ export const Items = () => {
   const [browseLoading, setBrowseLoading] = useState(false);
   const [browseSearch, setBrowseSearch] = useState("");
   const [browseHostFilter, setBrowseHostFilter] = useState("");
-  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [browseSort, setBrowseSort] = useState<BrowseSort>("default");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [addItemOpen, setAddItemOpen] = useState(false);
 
   // ── Edit / delete state ───────────────────────────────────────────────
@@ -563,26 +241,27 @@ export const Items = () => {
   const [itemType, setItemType] = useState<ItemType>("agent");
 
   // ── Toast ─────────────────────────────────────────────────────────────
-  const [toast, setToast] = useState<{
-    open: boolean;
-    message: string;
-    severity: "success" | "error";
-  }>({ open: false, message: "", severity: "success" });
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "success" });
   const showToast = useCallback(
     (message: string, sev: "success" | "error") => setToast({ open: true, message, severity: sev }),
     [],
   );
 
+  // browseHostFilter: "" = no host picked yet (load nothing), ALL_HOSTS = every host (an explicit
+  // choice), otherwise one hostname. listAllItems omits the hostname param to mean every host.
   const onLoadAllItems = useCallback(
     async (hostFilter?: string) => {
-      const host = hostFilter ?? browseHostFilter;
-      if (!host) {
+      const filter = hostFilter ?? browseHostFilter;
+      if (!filter) {
         setBrowseItems([]);
         return;
       }
       setBrowseLoading(true);
       try {
-        const res = await api.listAllItems({ limit: 2000, hostname: host });
+        const res = await api.listAllItems({
+          limit: 2000,
+          hostname: filter === ALL_HOSTS ? "" : filter,
+        });
         setBrowseItems(res.items);
       } catch (e) {
         showToast(e instanceof Error ? e.message : String(e), "error");
@@ -600,7 +279,7 @@ export const Items = () => {
   const { toggle: toggleFavItem, isFav: isFavItem } = useFavorites("favorite_items");
 
   // ── Main tab (Host Items / Template Items) ────────────────────────────
-  const [mainTab, setMainTab] = useState<0 | 1>(0);
+  const [mainTab, setMainTab] = useState<"host" | "template">("host");
 
   // ── Template Items tab state ──────────────────────────────────────────
   const [allTemplates, setAllTemplates] = useState<Array<{ templateid: string; name: string }>>([]);
@@ -654,7 +333,7 @@ export const Items = () => {
   }, []);
 
   useEffect(() => {
-    if (mainTab === 1) {
+    if (mainTab === "template") {
       loadAllTemplates();
     }
   }, [mainTab, loadAllTemplates]);
@@ -698,7 +377,11 @@ export const Items = () => {
 
   const browseFiltered = browseItems
     .filter((item) => matchesItemBrowseFilters(item, browseSearch, browseHostFilter))
-    .sort((a, b) => (isFavItem(a.itemid) ? 0 : 1) - (isFavItem(b.itemid) ? 0 : 1));
+    .sort(
+      (a, b) =>
+        (isFavItem(a.itemid) ? 0 : 1) - (isFavItem(b.itemid) ? 0 : 1) ||
+        (browseSort === "newest" ? Number(b.itemid) - Number(a.itemid) : 0),
+    );
 
   const onDeleteItem = async (itemid: string) => {
     try {
@@ -719,301 +402,292 @@ export const Items = () => {
     },
   };
 
-  const activeTypeMeta = ITEM_TYPE_META.find((t) => t.value === itemType);
-
   const tplFiltered = templateItems.filter((i) => {
     const q = templateItemSearch.toLowerCase();
     return !q || i.name.toLowerCase().includes(q) || i.key_.toLowerCase().includes(q);
   });
 
   return (
-    <Stack spacing={3}>
-      <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="subtitle1">Items</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-text">Items</h1>
+          <p className="mt-0.5 text-sm text-text-muted">
             Manage monitoring items and service health monitors.
-          </Typography>
-        </Box>
-        {mainTab === 0 ? (
-          <Button
-            variant="contained"
-            startIcon={<PlaylistAddOutlinedIcon />}
-            onClick={() => setAddItemOpen(true)}
-          >
+          </p>
+        </div>
+        {mainTab === "host" ? (
+          <Button onClick={() => setAddItemOpen(true)}>
+            <Plus className="size-4" />
             Add Item
           </Button>
         ) : (
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            disabled={!selectedTemplateId}
-            onClick={() => setAddTplItemOpen(true)}
-          >
+          <Button disabled={!selectedTemplateId} onClick={() => setAddTplItemOpen(true)}>
+            <Plus className="size-4" />
             Add Item to Template
           </Button>
         )}
-      </Box>
+      </div>
 
-      <Tabs
-        value={mainTab}
-        onChange={(_, v) => setMainTab(v as 0 | 1)}
-        sx={{ borderBottom: 1, borderColor: "divider", mb: -1 }}
-      >
-        <Tab label="Host Items" />
-        <Tab label="Template Items" />
+      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "host" | "template")}>
+        <TabsList>
+          <TabsTrigger value="host">Host Items</TabsTrigger>
+          <TabsTrigger value="template">Template Items</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="host">
+          <Card>
+            <CardContent className="pt-4">
+              <ItemsBrowseTable
+                items={browseFiltered}
+                allCount={browseItems.length}
+                loading={browseLoading}
+                browseSearch={browseSearch}
+                onSearchChange={setBrowseSearch}
+                browseHostFilter={browseHostFilter}
+                onHostFilterChange={setBrowseHostFilter}
+                sort={browseSort}
+                onSortChange={setBrowseSort}
+                hosts={hosts}
+                selectedItemId={selectedItemId}
+                onSelectItem={setSelectedItemId}
+                onEdit={(item) => {
+                  setEditItem(item);
+                  setEditForm({
+                    name: item.name,
+                    delay: item.delay,
+                    status: item.status,
+                    key_: item.key_,
+                  });
+                }}
+                onDelete={setConfirmDeleteItem}
+                isFav={isFavItem}
+                toggleFav={toggleFavItem}
+                onRefresh={() => void onLoadAllItems()}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="template">
+          <TemplateItemsTab
+            templateItemSearch={templateItemSearch}
+            onTemplateItemSearchChange={setTemplateItemSearch}
+            templatesLoading={templatesLoading}
+            selectedTemplateId={selectedTemplateId}
+            onSelectedTemplateIdChange={setSelectedTemplateId}
+            allTemplates={allTemplates}
+            onReload={() => selectedTemplateId && loadTemplateItems(selectedTemplateId)}
+            templateItemsLoading={templateItemsLoading}
+            tplFiltered={tplFiltered}
+            itemTypeNames={ITEM_TYPE_NAMES}
+            valueTypeNames={VALUE_TYPE_NAMES}
+            onEditItem={(item) => {
+              setEditTplItem(item);
+              setEditTplForm({ name: item.name, delay: item.delay, key_: item.key_ });
+            }}
+            onDeleteRequest={setConfirmDeleteTplItem}
+          />
+        </TabsContent>
       </Tabs>
 
-      {mainTab === 0 && (
-        <Card>
-          <CardContent>
-            <ItemsBrowseTable
-              items={browseFiltered}
-              allCount={browseItems.length}
-              loading={browseLoading}
-              browseSearch={browseSearch}
-              onSearchChange={setBrowseSearch}
-              browseHostFilter={browseHostFilter}
-              onHostFilterChange={setBrowseHostFilter}
-              hosts={hosts}
-              expandedItemId={expandedItemId}
-              onExpand={setExpandedItemId}
-              onEdit={(item) => {
-                setEditItem(item);
-                setEditForm({
-                  name: item.name,
-                  delay: item.delay,
-                  status: item.status,
-                  key_: item.key_,
-                });
-              }}
-              onDelete={setConfirmDeleteItem}
-              isFav={isFavItem}
-              toggleFav={toggleFavItem}
-              onRefresh={() => void onLoadAllItems()}
-            />
-          </CardContent>
-        </Card>
-      )}
-
-      {mainTab === 1 && (
-        <TemplateItemsTab
-          templateItemSearch={templateItemSearch}
-          onTemplateItemSearchChange={setTemplateItemSearch}
-          templatesLoading={templatesLoading}
-          selectedTemplateId={selectedTemplateId}
-          onSelectedTemplateIdChange={setSelectedTemplateId}
-          allTemplates={allTemplates}
-          onReload={() => selectedTemplateId && loadTemplateItems(selectedTemplateId)}
-          templateItemsLoading={templateItemsLoading}
-          tplFiltered={tplFiltered}
-          itemTypeNames={ITEM_TYPE_NAMES}
-          valueTypeNames={VALUE_TYPE_NAMES}
-          onEditItem={(item) => {
-            setEditTplItem(item);
-            setEditTplForm({ name: item.name, delay: item.delay, key_: item.key_ });
-          }}
-          onDeleteRequest={setConfirmDeleteTplItem}
-        />
-      )}
-
       {/* ── Add item to template dialog ── */}
-      <Dialog
-        open={addTplItemOpen}
-        onClose={() => setAddTplItemOpen(false)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>Add Item to Template</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+      <Dialog open={addTplItemOpen} onOpenChange={setAddTplItemOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Item to Template</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
             <TextField
               label="Item name"
-              size="small"
-              fullWidth
               value={addTplItemForm.name}
-              onChange={(e) => setAddTplItemForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(v) => setAddTplItemForm((f) => ({ ...f, name: v }))}
             />
             <TextField
               label="Item key"
-              size="small"
-              fullWidth
               placeholder="e.g. agent.version"
               value={addTplItemForm.key_}
-              onChange={(e) => setAddTplItemForm((f) => ({ ...f, key_: e.target.value }))}
+              onChange={(v) => setAddTplItemForm((f) => ({ ...f, key_: v }))}
             />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Item type</InputLabel>
-              <Select
-                label="Item type"
-                value={addTplItemForm.type_}
-                onChange={(e) => setAddTplItemForm((f) => ({ ...f, type_: e.target.value }))}
-              >
-                {Object.entries(ITEM_TYPE_NAMES).map(([k, v]) => (
-                  <MenuItem key={k} value={k}>
-                    {v}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" fullWidth>
-              <InputLabel>Value type</InputLabel>
-              <Select
-                label="Value type"
-                value={addTplItemForm.value_type}
-                onChange={(e) => setAddTplItemForm((f) => ({ ...f, value_type: e.target.value }))}
-              >
-                {Object.entries(VALUE_TYPE_NAMES).map(([k, v]) => (
-                  <MenuItem key={k} value={k}>
-                    {v}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <Stack direction="row" spacing={1}>
+            <Field label="Item type">
+              {(id) => (
+                <Select
+                  value={addTplItemForm.type_}
+                  onValueChange={(v) => setAddTplItemForm((f) => ({ ...f, type_: v }))}
+                >
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(ITEM_TYPE_NAMES).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <Field label="Value type">
+              {(id) => (
+                <Select
+                  value={addTplItemForm.value_type}
+                  onValueChange={(v) => setAddTplItemForm((f) => ({ ...f, value_type: v }))}
+                >
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(VALUE_TYPE_NAMES).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <div className="flex gap-3">
               <TextField
                 label="Interval"
-                size="small"
                 value={addTplItemForm.delay}
-                onChange={(e) => setAddTplItemForm((f) => ({ ...f, delay: e.target.value }))}
-                sx={{ width: 120 }}
+                onChange={(v) => setAddTplItemForm((f) => ({ ...f, delay: v }))}
+                className="flex w-28 shrink-0 flex-col gap-1.5"
               />
               <TextField
                 label="History"
-                size="small"
                 value={addTplItemForm.history}
-                onChange={(e) => setAddTplItemForm((f) => ({ ...f, history: e.target.value }))}
-                sx={{ width: 120 }}
+                onChange={(v) => setAddTplItemForm((f) => ({ ...f, history: v }))}
+                className="flex w-28 shrink-0 flex-col gap-1.5"
               />
               <TextField
                 label="Trends"
-                size="small"
                 value={addTplItemForm.trends}
-                onChange={(e) => setAddTplItemForm((f) => ({ ...f, trends: e.target.value }))}
-                sx={{ width: 120 }}
+                onChange={(v) => setAddTplItemForm((f) => ({ ...f, trends: v }))}
+                className="flex w-28 shrink-0 flex-col gap-1.5"
               />
-            </Stack>
+            </div>
             <TextField
               label="Units (optional)"
-              size="small"
-              fullWidth
               value={addTplItemForm.units}
-              onChange={(e) => setAddTplItemForm((f) => ({ ...f, units: e.target.value }))}
+              onChange={(v) => setAddTplItemForm((f) => ({ ...f, units: v }))}
             />
-            <TextField
-              label="Description (optional)"
-              size="small"
-              fullWidth
-              multiline
-              rows={2}
-              value={addTplItemForm.description}
-              onChange={(e) => setAddTplItemForm((f) => ({ ...f, description: e.target.value }))}
-            />
-          </Stack>
+            <Field label="Description (optional)">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  rows={2}
+                  value={addTplItemForm.description}
+                  onChange={(e) =>
+                    setAddTplItemForm((f) => ({ ...f, description: e.target.value }))
+                  }
+                />
+              )}
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddTplItemOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={addTplItemSaving || !addTplItemForm.name || !addTplItemForm.key_}
+              onClick={async () => {
+                setAddTplItemSaving(true);
+                try {
+                  await hostsApi.addTemplateItem(selectedTemplateId, {
+                    name: addTplItemForm.name,
+                    key_: addTplItemForm.key_,
+                    type_: Number.parseInt(addTplItemForm.type_, 10),
+                    value_type: Number.parseInt(addTplItemForm.value_type, 10),
+                    delay: addTplItemForm.delay,
+                    history: addTplItemForm.history,
+                    trends: addTplItemForm.trends,
+                    units: addTplItemForm.units || undefined,
+                    description: addTplItemForm.description || undefined,
+                  });
+                  showToast("Item added to template.", "success");
+                  setAddTplItemOpen(false);
+                  setAddTplItemForm({
+                    name: "",
+                    key_: "",
+                    type_: "0",
+                    value_type: "3",
+                    delay: "1m",
+                    history: "31d",
+                    trends: "365d",
+                    units: "",
+                    description: "",
+                  });
+                  loadTemplateItems(selectedTemplateId);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), "error");
+                } finally {
+                  setAddTplItemSaving(false);
+                }
+              }}
+            >
+              {addTplItemSaving ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddTplItemOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={addTplItemSaving || !addTplItemForm.name || !addTplItemForm.key_}
-            onClick={async () => {
-              setAddTplItemSaving(true);
-              try {
-                await hostsApi.addTemplateItem(selectedTemplateId, {
-                  name: addTplItemForm.name,
-                  key_: addTplItemForm.key_,
-                  type_: Number.parseInt(addTplItemForm.type_, 10),
-                  value_type: Number.parseInt(addTplItemForm.value_type, 10),
-                  delay: addTplItemForm.delay,
-                  history: addTplItemForm.history,
-                  trends: addTplItemForm.trends,
-                  units: addTplItemForm.units || undefined,
-                  description: addTplItemForm.description || undefined,
-                });
-                showToast("Item added to template.", "success");
-                setAddTplItemOpen(false);
-                setAddTplItemForm({
-                  name: "",
-                  key_: "",
-                  type_: "0",
-                  value_type: "3",
-                  delay: "1m",
-                  history: "31d",
-                  trends: "365d",
-                  units: "",
-                  description: "",
-                });
-                loadTemplateItems(selectedTemplateId);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : String(e), "error");
-              } finally {
-                setAddTplItemSaving(false);
-              }
-            }}
-          >
-            {addTplItemSaving ? <CircularProgress size={14} /> : "Add"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       {/* ── Edit template item dialog ── */}
-      <Dialog open={!!editTplItem} onClose={() => setEditTplItem(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Edit Template Item</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+      <Dialog open={!!editTplItem} onOpenChange={(v) => !v && setEditTplItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Template Item</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
             <TextField
               label="Item name"
-              size="small"
-              fullWidth
               value={editTplForm.name}
-              onChange={(e) => setEditTplForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(v) => setEditTplForm((f) => ({ ...f, name: v }))}
             />
             <TextField
               label="Item key"
-              size="small"
-              fullWidth
               value={editTplForm.key_}
-              onChange={(e) => setEditTplForm((f) => ({ ...f, key_: e.target.value }))}
+              onChange={(v) => setEditTplForm((f) => ({ ...f, key_: v }))}
             />
             <TextField
               label="Interval"
-              size="small"
               value={editTplForm.delay}
-              onChange={(e) => setEditTplForm((f) => ({ ...f, delay: e.target.value }))}
-              sx={{ width: 140 }}
+              onChange={(v) => setEditTplForm((f) => ({ ...f, delay: v }))}
+              className="flex w-36 shrink-0 flex-col gap-1.5"
             />
-          </Stack>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditTplItem(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={editTplSaving || !editTplForm.name}
+              onClick={async () => {
+                if (!editTplItem) {
+                  return;
+                }
+                setEditTplSaving(true);
+                try {
+                  const keyChanged = editTplForm.key_ !== editTplItem.key_;
+                  await hostsApi.updateTemplateItem(selectedTemplateId, editTplItem.itemid, {
+                    name: editTplForm.name,
+                    delay: editTplForm.delay || undefined,
+                    key_: keyChanged ? editTplForm.key_ : undefined,
+                  });
+                  showToast("Template item updated.", "success");
+                  setEditTplItem(null);
+                  loadTemplateItems(selectedTemplateId);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), "error");
+                } finally {
+                  setEditTplSaving(false);
+                }
+              }}
+            >
+              {editTplSaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditTplItem(null)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={editTplSaving || !editTplForm.name}
-            onClick={async () => {
-              if (!editTplItem) {
-                return;
-              }
-              setEditTplSaving(true);
-              try {
-                const keyChanged = editTplForm.key_ !== editTplItem.key_;
-                await hostsApi.updateTemplateItem(selectedTemplateId, editTplItem.itemid, {
-                  name: editTplForm.name,
-                  delay: editTplForm.delay || undefined,
-                  key_: keyChanged ? editTplForm.key_ : undefined,
-                });
-                showToast("Template item updated.", "success");
-                setEditTplItem(null);
-                loadTemplateItems(selectedTemplateId);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : String(e), "error");
-              } finally {
-                setEditTplSaving(false);
-              }
-            }}
-          >
-            {editTplSaving ? <CircularProgress size={14} /> : "Save"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete
@@ -1038,115 +712,102 @@ export const Items = () => {
         onClose={() => setConfirmDeleteTplItem(null)}
       />
 
-      {/* ── Add item dialog ── */}
-      <Dialog open={addItemOpen} onClose={() => setAddItemOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Add Item</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            <FormControl size="small" sx={{ minWidth: 220 }}>
-              <InputLabel>Item type</InputLabel>
-              <Select
-                label="Item type"
-                value={itemType}
-                onChange={(e) => setItemType(e.target.value as ItemType)}
-              >
-                {ITEM_TYPE_META.map((t) => (
-                  <MenuItem key={t.value} value={t.value}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      {t.icon}
-                      <Typography variant="body2">{t.label}</Typography>
-                    </Box>
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {activeTypeMeta?.alert}
-
-            <ItemPanel itemType={itemType} panelProps={panelProps} />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddItemOpen(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
+      {/* ── Add item wizard ── */}
+      <AddItemWizard
+        open={addItemOpen}
+        onOpenChange={setAddItemOpen}
+        itemType={itemType}
+        setItemType={setItemType}
+        panelProps={panelProps}
+      />
 
       {/* ── Edit item dialog ── */}
-      <Dialog open={!!editItem} onClose={() => setEditItem(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Edit item</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
+      <Dialog open={!!editItem} onOpenChange={(v) => !v && setEditItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit item</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
             <TextField
-              size="small"
               label="Name *"
               value={editForm.name}
-              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(v) => setEditForm((f) => ({ ...f, name: v }))}
             />
-            <TextField
-              slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: "0.8rem" } } }}
-              size="small"
+            <Field
               label="Item key (condition)"
-              value={editForm.key_}
-              onChange={(e) => setEditForm((f) => ({ ...f, key_: e.target.value }))}
-              helperText="The Zabbix item key that defines what data is collected. Changing this may clear existing history."
-            />
+              hint="The Zabbix item key that defines what data is collected. Changing this may clear existing history."
+            >
+              {(id) => (
+                <Input
+                  id={id}
+                  className="font-mono text-[0.8rem]"
+                  value={editForm.key_}
+                  onChange={(e) => setEditForm((f) => ({ ...f, key_: e.target.value }))}
+                />
+              )}
+            </Field>
             <TextField
-              size="small"
               label="Update interval"
+              hint="e.g. 1m, 30s, 5m"
               value={editForm.delay}
-              onChange={(e) => setEditForm((f) => ({ ...f, delay: e.target.value }))}
-              helperText="e.g. 1m, 30s, 5m"
+              onChange={(v) => setEditForm((f) => ({ ...f, delay: v }))}
             />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Status</InputLabel>
-              <Select
-                label="Status"
-                value={editForm.status}
-                onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value as string }))}
-              >
-                <MenuItem value="0">Enabled</MenuItem>
-                <MenuItem value="1">Disabled</MenuItem>
-              </Select>
-            </FormControl>
+            <Field label="Status">
+              {(id) => (
+                <Select
+                  value={editForm.status}
+                  onValueChange={(v) => setEditForm((f) => ({ ...f, status: v }))}
+                >
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">Enabled</SelectItem>
+                    <SelectItem value="1">Disabled</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
             {editItem?.state === "1" && (
-              <Alert severity="error" sx={{ py: 0.5 }}>
+              <Banner tone="warning">
                 This item is <strong>Not Supported</strong> — the agent returned an error for the
                 current key. Fix the key above to resolve it.
-              </Alert>
+              </Banner>
             )}
-          </Stack>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditItem(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={editSaving || !editForm.name.trim() || !editForm.key_.trim()}
+              onClick={async () => {
+                if (!editItem) {
+                  return;
+                }
+                setEditSaving(true);
+                try {
+                  const keyChanged = editForm.key_ !== editItem.key_;
+                  await api.updateItem(editItem.itemid, {
+                    name: editForm.name,
+                    delay: editForm.delay || undefined,
+                    status: editForm.status,
+                    key_: keyChanged ? editForm.key_ : undefined,
+                  });
+                  showToast("Item updated.", "success");
+                  setEditItem(null);
+                  void onLoadAllItems(browseHostFilter || undefined);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), "error");
+                } finally {
+                  setEditSaving(false);
+                }
+              }}
+            >
+              {editSaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditItem(null)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={editSaving || !editForm.name.trim() || !editForm.key_.trim()}
-            onClick={async () => {
-              if (!editItem) {
-                return;
-              }
-              setEditSaving(true);
-              try {
-                const keyChanged = editForm.key_ !== editItem.key_;
-                await api.updateItem(editItem.itemid, {
-                  name: editForm.name,
-                  delay: editForm.delay || undefined,
-                  status: editForm.status,
-                  key_: keyChanged ? editForm.key_ : undefined,
-                });
-                showToast("Item updated.", "success");
-                setEditItem(null);
-                void onLoadAllItems(browseHostFilter || undefined);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : String(e), "error");
-              } finally {
-                setEditSaving(false);
-              }
-            }}
-          >
-            {editSaving ? <CircularProgress size={14} /> : "Save"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete
@@ -1162,21 +823,7 @@ export const Items = () => {
         onClose={() => setConfirmDeleteItem(null)}
       />
 
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3000}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          onClose={() => setToast((t) => ({ ...t, open: false }))}
-          severity={toast.severity}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
-    </Stack>
+      <Toast state={toast} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+    </div>
   );
 };

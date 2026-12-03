@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from collections.abc import Generator
 
 import User_Management as um
+from Auth import can_grant_roles
+from permissions import has_permission, known_role
 from Database import get_conn
 from fastapi import HTTPException
 from Zabbix_Base import zabbix_err  # re-exported for route imports
@@ -20,13 +22,16 @@ __all__ = [
     "team_tag",
     "zabbix_call",
     "is_global_viewer",
+    "forbid_higher_privileged",
+    "reject_unknown_roles",
+    "require_own_team",
 ]
 
 
 def is_global_viewer(current_user: dict) -> bool:
-    """True for roles that see data across every team (root, auditor)."""
-    roles = current_user.get("roles", [])
-    return any(r in roles for r in ("root", "auditor"))
+    """True for roles that see data across every team (root, auditor, or a custom role with
+    the scope.all_teams permission)."""
+    return has_permission(current_user, "scope.all_teams")
 
 
 def live_team_id(current_user: dict) -> int | None:
@@ -108,3 +113,29 @@ def zabbix_call(status: int = 422) -> Generator[None, None, None]:
         yield
     except RuntimeError as e:
         raise HTTPException(status_code=status, detail=zabbix_err(e)) from e
+
+
+def forbid_higher_privileged(current_user: dict, target: dict) -> None:
+    """Only root may act on a user who outranks the caller (root, auditor, or a role above
+    the caller's highest). A team check alone let a team lead edit, reset the password of,
+    delete or pull into a team a root whose home team happened to match theirs."""
+    if "root" in current_user.get("roles", []):
+        return
+    if not can_grant_roles(current_user.get("roles", []), target.get("roles") or []):
+        raise HTTPException(
+            status_code=403, detail="You cannot manage a user with higher privileges than your own."
+        )
+
+
+def reject_unknown_roles(roles: list[str]) -> None:
+    """400 if any name is neither a built-in role nor an existing custom role, so a typo can't
+    silently end up stored on a user."""
+    unknown = [r for r in roles if not known_role(r)]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown role(s): {', '.join(unknown)}.")
+
+
+def require_own_team(current_user: dict, team_id: int, detail: str) -> None:
+    """Root may act on any team; everyone else only on their own (home) team."""
+    if "root" not in current_user.get("roles", []) and live_team_id(current_user) != team_id:
+        raise HTTPException(status_code=403, detail=detail)

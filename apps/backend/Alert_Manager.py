@@ -20,7 +20,10 @@ class AlertManager(ZabbixBase):
                 cur.execute(
                     """SELECT id, rule_type, item_id, item_name, hostname, operator,
                               threshold, severity, enabled, is_firing, created_at,
-                              expected_contains
+                              expected_contains,
+                              (SELECT EXTRACT(EPOCH FROM MAX(ae.fired_at))::BIGINT
+                               FROM alert_events ae WHERE ae.rule_id = alert_rules.id)
+                                  AS last_fired
                        FROM alert_rules WHERE user_id = %s ORDER BY created_at DESC""",
                     (user_id,),
                 )
@@ -30,6 +33,27 @@ class AlertManager(ZabbixBase):
             return []
         finally:
             conn.close()
+
+    def attach_current_values(self, rules: list[dict]) -> list[dict]:
+        """Add `current_value` (the item's latest reading, or None) to item rules.
+
+        One batched item.get for all rules; failures leave the value as None so the
+        rules list still loads when Zabbix is unreachable."""
+        for r in rules:
+            r["current_value"] = None
+        item_ids = list({r["item_id"] for r in rules if r.get("rule_type") != "service"})
+        if not item_ids or self.zapi is None:
+            return rules
+        try:
+            items = self.zapi.item.get(itemids=item_ids, output="extend")
+        except Exception as exc:
+            logger.debug("attach_current_values: item.get failed: %s", exc)
+            return rules
+        values = {i["itemid"]: i.get("lastvalue") for i in items}
+        for r in rules:
+            if r.get("rule_type") != "service":
+                r["current_value"] = values.get(str(r["item_id"]))
+        return rules
 
     def create_rule(
         self,

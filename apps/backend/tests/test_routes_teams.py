@@ -135,12 +135,27 @@ def test_create_team_duplicate_returns_400():
 def test_delete_team_success():
     with (
         patch("api.routes.teams.um") as um,
-        patch("api.routes.teams.sync_bot"),
+        patch("api.routes.teams.sync_bot") as sync,
     ):
         um.get_team_name.return_value = "ops"
         um.delete_team.return_value = True
+        sync.delete_team.return_value = []
         r = _client().delete("/teams/1")
     assert r.status_code == 200
+    assert r.json()["warnings"] == []
+
+
+def test_delete_team_reports_zabbix_parts_that_failed():
+    with (
+        patch("api.routes.teams.um") as um,
+        patch("api.routes.teams.sync_bot") as sync,
+    ):
+        um.get_team_name.return_value = "ops"
+        um.delete_team.return_value = True
+        sync.delete_team.return_value = ["The Zabbix host group 'ops' could not be deleted: x"]
+        r = _client().delete("/teams/1")
+    assert r.status_code == 200
+    assert "host group" in r.json()["warnings"][0]
 
 
 def test_delete_team_not_found_404():
@@ -351,3 +366,129 @@ def test_unlink_team_group_not_found_404():
         um.unlink_team_group.return_value = False
         r = _client().delete("/teams/1/groups/Applications")
     assert r.status_code == 404
+
+
+# ── own-team scoping and privilege rules for non-root callers ─────────────────
+
+LEAD = {"id": 2, "sub": "2", "username": "lead", "roles": ["team_lead"], "team_id": 1}
+OWN, OTHER = 1, 2
+
+
+def _as_non_root(user: dict):
+    """Like _client_as, but also swaps require_admin (make_app pins it to root)."""
+    from api.routes.teams import router
+
+    app = make_app(router)
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[require_admin] = lambda: user
+    return TestClient(app, raise_server_exceptions=True)
+
+
+def _lead():
+    return _as_non_root(LEAD)
+
+
+def _own_team():
+    return patch("api.deps.live_team_id", return_value=OWN)
+
+
+def test_team_lead_cannot_read_or_change_another_teams_roles():
+    with patch("api.routes.teams.um") as um, _own_team():
+        assert _lead().get(f"/teams/{OTHER}/roles").status_code == 403
+        r = _lead().put(f"/teams/{OTHER}/roles", json={"roles": ["team_lead"]})
+    assert r.status_code == 403
+    um.set_team_roles.assert_not_called()
+
+
+def test_team_lead_can_change_their_own_teams_roles():
+    with patch("api.routes.teams.um") as um, _own_team():
+        um.get_team_roles.return_value = []
+        um.set_team_roles.return_value = True
+        r = _lead().put(f"/teams/{OWN}/roles", json={"roles": ["operator"]})
+    assert r.status_code == 200
+    um.set_team_roles.assert_called_once()
+
+
+def test_team_lead_cannot_grant_auditor_through_team_roles():
+    with patch("api.routes.teams.um") as um, _own_team():
+        um.get_team_roles.return_value = []
+        r = _lead().put(f"/teams/{OWN}/roles", json={"roles": ["auditor"]})
+    assert r.status_code == 403
+    um.set_team_roles.assert_not_called()
+
+
+def test_team_lead_cannot_touch_another_teams_host_groups():
+    with patch("api.routes.teams.um") as um, _own_team():
+        assert _lead().get(f"/teams/{OTHER}/groups").status_code == 403
+        assert (
+            _lead().post(f"/teams/{OTHER}/groups", json={"group_name": "Linux"}).status_code == 403
+        )
+        assert _lead().delete(f"/teams/{OTHER}/groups/Linux").status_code == 403
+    um.link_team_group.assert_not_called()
+    um.unlink_team_group.assert_not_called()
+
+
+def test_team_lead_can_link_a_group_to_their_own_team():
+    with patch("api.routes.teams.um") as um, _own_team():
+        um.link_team_group.return_value = True
+        r = _lead().post(f"/teams/{OWN}/groups", json={"group_name": "Linux"})
+    assert r.status_code == 201
+
+
+def test_display_order_needs_membership_but_not_home_team():
+    with patch("api.routes.teams.um") as um:
+        um.get_user_teams_ordered.return_value = [{"id": 1}, {"id": 5}]
+        um.set_team_display_order.return_value = True
+        ok = _lead().put("/teams/5/display-order", json={"display_order": 0})
+        denied = _lead().put("/teams/9/display-order", json={"display_order": 0})
+    assert ok.status_code == 200
+    assert denied.status_code == 403
+
+
+def test_team_lead_cannot_add_or_remove_root_or_auditor_members():
+    for roles in (["root"], ["auditor"]):
+        with patch("api.routes.teams.um") as um, patch("api.routes.teams.sync_bot"), _own_team():
+            um.get_user_by_id.return_value = {"id": 9, "username": "x", "roles": roles}
+            add = _lead().post(f"/teams/{OWN}/members", json={"user_id": 9})
+            remove = _lead().delete(f"/teams/{OWN}/members/9")
+        assert add.status_code == 403 and remove.status_code == 403, roles
+        um.add_team_membership.assert_not_called()
+        um.remove_team_membership.assert_not_called()
+
+
+def test_team_lead_can_add_and_remove_ordinary_members():
+    with patch("api.routes.teams.um") as um, patch("api.routes.teams.sync_bot"), _own_team():
+        um.get_user_by_id.return_value = {"id": 7, "username": "x", "roles": ["operator"]}
+        um.add_team_membership.return_value = True
+        um.remove_team_membership.return_value = True
+        um.get_team_name.return_value = "ops"
+        assert _lead().post(f"/teams/{OWN}/members", json={"user_id": 7}).status_code == 201
+        assert _lead().delete(f"/teams/{OWN}/members/7").status_code == 200
+
+
+def test_add_member_unknown_user_is_404():
+    with patch("api.routes.teams.um") as um, _own_team():
+        um.get_user_by_id.return_value = None
+        r = _lead().post(f"/teams/{OWN}/members", json={"user_id": 99})
+    assert r.status_code == 404
+
+
+def test_list_teams_is_scoped_for_non_global_viewers():
+    teams = [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]
+    with patch("api.routes.teams.um") as um:
+        um.list_teams.return_value = teams
+        um.get_user_teams_ordered.return_value = [{"id": 2}]
+        mine = _as_non_root({**LEAD, "roles": ["member"]}).get("/teams").json()["teams"]
+        everyone = _client().get("/teams").json()["teams"]
+    assert [t["id"] for t in mine] == [2]
+    assert len(everyone) == 2
+
+
+def test_team_lead_can_adjust_other_roles_where_root_set_auditor_but_not_remove_it():
+    with patch("api.routes.teams.um") as um, _own_team():
+        um.get_team_roles.return_value = ["auditor"]
+        um.set_team_roles.return_value = True
+        kept = _lead().put(f"/teams/{OWN}/roles", json={"roles": ["auditor", "operator"]})
+        dropped = _lead().put(f"/teams/{OWN}/roles", json={"roles": ["operator"]})
+    assert kept.status_code == 200
+    assert dropped.status_code == 403

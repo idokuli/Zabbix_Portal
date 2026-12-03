@@ -39,6 +39,12 @@ export const ROLE_OPTIONS = [
 // Per-user write restrictions — independent of roles. Checking one removes write
 // access (create/edit/delete) to that resource even though the user's role would
 // otherwise grant it. Grouped to mirror the app's own nav sections.
+// Mirrors the backend rule (api/routes/users.py `_forbid_higher_privileged`): only root may
+// manage a user who is root or an auditor. The server is what actually enforces it; this just
+// stops the UI offering buttons that would be refused.
+export const canManageUser = (actorIsRoot: boolean, targetRoles: string[] | undefined): boolean =>
+  actorIsRoot || !(targetRoles ?? []).some((r) => r === "root" || r === "auditor");
+
 export const RESTRICTION_OPTIONS = [
   {
     value: "hostgroups",

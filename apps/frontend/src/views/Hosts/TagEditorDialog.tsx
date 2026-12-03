@@ -1,19 +1,17 @@
 "use client";
-import AddIcon from "@mui/icons-material/Add";
-import {
-  Box,
-  Button,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { Host, HostTag } from "../../app/api";
 import { generateId } from "../../app/utils";
 
@@ -33,7 +31,6 @@ export const TagEditorDialog = ({
   const [newTagValue, setNewTagValue] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Reset internal state whenever a new host is opened
   useEffect(() => {
     if (tagHost) {
       setEditTags(
@@ -73,118 +70,77 @@ export const TagEditorDialog = ({
     }
   };
 
+  const teamTag = tagHost?.tags?.find((t) => t.tag === "team");
+
   return (
-    <Dialog open={!!tagHost} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>
-        Edit tags —{" "}
-        <Typography component="span" sx={{ fontFamily: "monospace", fontWeight: 600 }}>
-          {tagHost?.host}
-        </Typography>
-      </DialogTitle>
+    <Dialog open={!!tagHost} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
-        <Stack spacing={2} sx={{ mt: 0.5 }}>
-          {/* Chip area */}
-          <Box
-            sx={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 0.75,
-              minHeight: 36,
-              p: 1.5,
-              border: "1px solid",
-              borderColor: "divider",
-              bgcolor: "action.hover",
-            }}
-          >
-            {tagHost?.tags?.find((t) => t.tag === "team") && (
-              <Chip
-                size="small"
-                label={`team: ${tagHost.tags.find((t) => t.tag === "team")?.value ?? ""}`}
-                sx={{
-                  fontSize: "0.72rem",
-                  bgcolor: "action.selected",
-                  color: "text.secondary",
-                  cursor: "default",
-                }}
-              />
-            )}
+        <DialogHeader>
+          <DialogTitle>
+            Edit tags — <span className="font-mono font-semibold">{tagHost?.host}</span>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border border-border bg-surface-raised p-3">
+            {teamTag && <Badge variant="neutral">{`team: ${teamTag.value}`}</Badge>}
             {editTags.map((t, i) => (
-              <Chip
-                key={t._key}
-                size="small"
-                label={t.value ? `${t.tag}: ${t.value}` : t.tag}
-                onDelete={() => setEditTags((prev) => prev.filter((_, j) => j !== i))}
-                sx={{
-                  fontSize: "0.72rem",
-                  bgcolor: "action.selected",
-                  color: "primary.main",
-                  "& .MuiChip-deleteIcon": {
-                    color: "primary.main",
-                    opacity: 0.7,
-                    "&:hover": { opacity: 1 },
-                  },
+              <Badge key={t._key} variant="accent" className="gap-1">
+                {t.value ? `${t.tag}: ${t.value}` : t.tag}
+                <button
+                  type="button"
+                  onClick={() => setEditTags((prev) => prev.filter((_, j) => j !== i))}
+                  className="cursor-pointer rounded-full hover:text-danger"
+                >
+                  <X className="size-3" />
+                </button>
+              </Badge>
+            ))}
+            {editTags.length === 0 && !teamTag && (
+              <span className="text-xs text-text-faint">No tags yet</span>
+            )}
+          </div>
+
+          <div className="h-px bg-border" />
+
+          <div className="flex items-end gap-2">
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label>Tag name</Label>
+              <Input
+                value={newTagName}
+                onChange={(e) => setNewTagName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addTag();
                 }}
               />
-            ))}
-            {editTags.length === 0 && !tagHost?.tags?.some((t) => t.tag === "team") && (
-              <Typography variant="caption" color="text.disabled" sx={{ alignSelf: "center" }}>
-                No tags yet
-              </Typography>
-            )}
-          </Box>
-
-          <Divider />
-
-          {/* Add new tag row */}
-          <Stack sx={{ alignItems: "center" }} direction="row" spacing={1}>
-            <TextField
-              size="small"
-              label="Tag name"
-              value={newTagName}
-              onChange={(e) => setNewTagName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  addTag();
-                }
-              }}
-              sx={{ flex: 1 }}
-            />
-            <TextField
-              size="small"
-              label="Value"
-              value={newTagValue}
-              onChange={(e) => setNewTagValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  addTag();
-                }
-              }}
-              sx={{ flex: 1 }}
-            />
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<AddIcon />}
-              disabled={!newTagName.trim()}
-              onClick={addTag}
-              sx={{ flexShrink: 0 }}
-            >
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label>Value</Label>
+              <Input
+                value={newTagValue}
+                onChange={(e) => setNewTagValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addTag();
+                }}
+              />
+            </div>
+            <Button variant="outline" disabled={!newTagName.trim()} onClick={addTag}>
+              <Plus className="size-4" />
               Add
             </Button>
-          </Stack>
-          <Typography variant="caption" color="text.disabled">
+          </div>
+          <p className="text-xs text-text-faint">
             Press Enter or click Add — then Save tags to apply.
-          </Typography>
-        </Stack>
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={() => void handleSave()} disabled={saving}>
+            {saving ? "Saving…" : "Save tags"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={saving}>
-          Cancel
-        </Button>
-        <Button variant="contained" onClick={handleSave} disabled={saving}>
-          {saving ? "Saving…" : "Save tags"}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

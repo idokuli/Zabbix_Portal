@@ -1,23 +1,20 @@
 "use client";
-import { Box } from "@mui/material";
-import { useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import { tabIndex } from "../../app/tabRoute";
 import { GraphsTab } from "./GraphsTab";
 import { HostMetricsTab } from "./HostMetricsTab";
-import { RecentItemsTab } from "./RecentItemsTab";
 
-const TAB_SLUGS = ["graphs", "host-metrics", "recent-items"];
+const TAB_SLUGS = ["graphs", "host-metrics"];
 
 const DashboardInner = () => {
-  const searchParams = useSearchParams();
-  const tab = Math.max(0, TAB_SLUGS.indexOf(searchParams.get("tab") ?? ""));
+  const tab = tabIndex(TAB_SLUGS, usePathname());
 
   return (
-    <Box>
+    <div>
       {tab === 0 && <GraphsTab />}
       {tab === 1 && <HostMetricsTab />}
-      {tab === 2 && <RecentItemsTab />}
-    </Box>
+    </div>
   );
 };
 

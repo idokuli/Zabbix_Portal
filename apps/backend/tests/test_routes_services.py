@@ -87,6 +87,35 @@ def test_create_service_zabbix_error():
     assert r.status_code == 422
 
 
+def test_create_service_passes_parents_and_problem_tags():
+    mock, app = _bot()
+    mock.create_service.return_value = "4"
+    payload = {
+        "name": "Web tier",
+        "parent_ids": ["1"],
+        "problem_tags": [{"tag": "tier", "operator": 2, "value": "web"}],
+    }
+    with patch("api.routes.services.services_bot", mock), TestClient(app) as c:
+        r = c.post("/services", json=payload)
+    assert r.status_code == 200
+    args = mock.create_service.call_args.args
+    assert args[5] == ["1"]
+    assert args[6] == [{"tag": "tier", "operator": 2, "value": "web"}]
+
+
+def test_update_service_omitted_tags_stay_none_but_empty_list_clears():
+    mock, app = _bot()
+    with patch("api.routes.services.services_bot", mock), TestClient(app) as c:
+        c.put("/services/3", json={"name": "A"})
+        omitted = mock.update_service.call_args.args
+        c.put("/services/3", json={"parent_ids": [], "problem_tags": []})
+        cleared = mock.update_service.call_args.args
+    assert omitted[4] is None
+    assert omitted[5] is None
+    assert cleared[4] == []
+    assert cleared[5] == []
+
+
 def test_update_service_success():
     mock, app = _bot()
     with patch("api.routes.services.services_bot", mock), TestClient(app) as c:
@@ -208,3 +237,13 @@ def test_delete_health_monitor_success():
     with patch("api.routes.services.services_bot", mock), TestClient(app) as c:
         r = c.delete("/health-monitors/20")
     assert r.status_code == 200
+
+
+def test_get_service_sla_success():
+    mock, app = _bot()
+    mock.get_service_sla_status.return_value = [{"slaid": "1", "sli": 99.9}]
+    with patch("api.routes.services.services_bot", mock), TestClient(app) as c:
+        r = c.get("/services/7/sla")
+    assert r.status_code == 200
+    assert r.json() == {"slas": [{"slaid": "1", "sli": 99.9}]}
+    mock.get_service_sla_status.assert_called_once_with("7")

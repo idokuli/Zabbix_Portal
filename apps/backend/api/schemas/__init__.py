@@ -6,6 +6,7 @@ work unchanged regardless of which submodule actually defines X.
 
 from api.schemas.actions import (
     ActionCreateRequest,
+    ActionUpdateRequest,
     MediaTypeCreateRequest,
     MediaTypeUpdateRequest,
     ScriptCreateRequest,
@@ -25,6 +26,7 @@ from api.schemas.admin import (
     RoleUpdateRequest,
     TokenCreateRequest,
     UserGroupCreateRequest,
+    UserMediaUpdateRequest,
 )
 from api.schemas.alerts import AlertRuleCreate, AlertRuleUpdate
 from api.schemas.auth import LoginRequest
@@ -90,6 +92,7 @@ from api.schemas.users import (
 
 __all__ = [
     "ActionCreateRequest",
+    "ActionUpdateRequest",
     "MediaTypeCreateRequest",
     "MediaTypeUpdateRequest",
     "ScriptCreateRequest",
@@ -107,6 +110,7 @@ __all__ = [
     "RoleUpdateRequest",
     "TokenCreateRequest",
     "UserGroupCreateRequest",
+    "UserMediaUpdateRequest",
     "AlertRuleCreate",
     "AlertRuleUpdate",
     "LoginRequest",

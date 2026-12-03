@@ -1,5 +1,11 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from Auth import get_current_user, require_admin, require_hostgroup_write
+from Auth import (
+    get_current_user,
+    require_discovery,
+    require_hostgroup_write,
+    require_maintenance,
+    require_templates,
+)
 from api.deps import team_group_names
 from api.managers import dc_bot
 
@@ -19,7 +25,7 @@ def list_template_groups(current_user: dict = Depends(get_current_user)):
     summary="Create template group",
     status_code=201,
 )
-def create_template_group(body: dict = Body(...), current_user: dict = Depends(require_admin)):
+def create_template_group(body: dict = Body(...), current_user: dict = Depends(require_templates)):
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail=_NAME_REQUIRED)
@@ -35,7 +41,7 @@ def create_template_group(body: dict = Body(...), current_user: dict = Depends(r
     summary="Rename template group",
 )
 def update_template_group(
-    groupid: str, body: dict = Body(...), current_user: dict = Depends(require_admin)
+    groupid: str, body: dict = Body(...), current_user: dict = Depends(require_templates)
 ):
     name = (body.get("name") or "").strip()
     if not name:
@@ -50,7 +56,7 @@ def update_template_group(
     tags=["DataCollection"],
     summary="Delete template group",
 )
-def delete_template_group(groupid: str, current_user: dict = Depends(require_admin)):
+def delete_template_group(groupid: str, current_user: dict = Depends(require_templates)):
     if not dc_bot.delete_template_group(groupid):
         raise HTTPException(
             status_code=404, detail="Template group not found or could not be deleted."
@@ -73,7 +79,7 @@ def get_template_group_members(groupid: str, current_user: dict = Depends(get_cu
     summary="Set template group members",
 )
 def set_template_group_members(
-    groupid: str, body: dict = Body(...), current_user: dict = Depends(require_admin)
+    groupid: str, body: dict = Body(...), current_user: dict = Depends(require_templates)
 ):
     templateids = body.get("templateids", [])
     if not dc_bot.set_template_group_members(groupid, templateids):
@@ -174,7 +180,7 @@ def list_dc_templates(
 
 
 @router.post("/dc/templates", tags=["DataCollection"], summary="Create template", status_code=201)
-def create_dc_template(body: dict = Body(...), current_user: dict = Depends(require_admin)):
+def create_dc_template(body: dict = Body(...), current_user: dict = Depends(require_templates)):
     name = (body.get("name") or "").strip()
     group_ids = body.get("group_ids") or []
     if not name:
@@ -203,7 +209,7 @@ def get_dc_template(templateid: str, current_user: dict = Depends(get_current_us
 
 @router.put("/dc/templates/{templateid}", tags=["DataCollection"], summary="Update template")
 def update_dc_template(
-    templateid: str, body: dict = Body(...), current_user: dict = Depends(require_admin)
+    templateid: str, body: dict = Body(...), current_user: dict = Depends(require_templates)
 ):
     ok, err = dc_bot.update_template(
         templateid,
@@ -221,7 +227,7 @@ def update_dc_template(
 
 
 @router.delete("/dc/templates/{templateid}", tags=["DataCollection"], summary="Delete template")
-def delete_dc_template(templateid: str, current_user: dict = Depends(require_admin)):
+def delete_dc_template(templateid: str, current_user: dict = Depends(require_templates)):
     if not dc_bot.delete_template(templateid):
         raise HTTPException(status_code=404, detail="Template not found or could not be deleted.")
     return {"message": "Template deleted."}
@@ -241,10 +247,13 @@ def list_maintenances(current_user: dict = Depends(get_current_user)):
     summary="Create maintenance",
     status_code=201,
 )
-def create_maintenance(body: dict = Body(...), current_user: dict = Depends(require_admin)):
+def create_maintenance(body: dict = Body(...), current_user: dict = Depends(require_maintenance)):
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail=_NAME_REQUIRED)
+    schedule = body.get("schedule")
+    if schedule is not None and not isinstance(schedule, dict):
+        raise HTTPException(status_code=400, detail="schedule must be an object.")
     mid, err = dc_bot.create_maintenance(
         name=name,
         maintenance_type=int(body.get("maintenance_type", 0)),
@@ -253,6 +262,7 @@ def create_maintenance(body: dict = Body(...), current_user: dict = Depends(requ
         hostids=body.get("hostids") or [],
         groupids=body.get("groupids") or [],
         description=body.get("description", ""),
+        schedule=schedule,
     )
     if err:
         raise HTTPException(status_code=400, detail=err)
@@ -264,7 +274,7 @@ def create_maintenance(body: dict = Body(...), current_user: dict = Depends(requ
     tags=["DataCollection"],
     summary="Delete maintenance",
 )
-def delete_maintenance(maintenanceid: str, current_user: dict = Depends(require_admin)):
+def delete_maintenance(maintenanceid: str, current_user: dict = Depends(require_maintenance)):
     if not dc_bot.delete_maintenance(maintenanceid):
         raise HTTPException(
             status_code=404, detail="Maintenance not found or could not be deleted."
@@ -286,7 +296,7 @@ def list_correlations(current_user: dict = Depends(get_current_user)):
     summary="Create correlation",
     status_code=201,
 )
-def create_correlation(body: dict = Body(...), current_user: dict = Depends(require_admin)):
+def create_correlation(body: dict = Body(...), current_user: dict = Depends(require_discovery)):
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail=_NAME_REQUIRED)
@@ -308,7 +318,7 @@ def create_correlation(body: dict = Body(...), current_user: dict = Depends(requ
     tags=["DataCollection"],
     summary="Delete correlation",
 )
-def delete_correlation(correlationid: str, current_user: dict = Depends(require_admin)):
+def delete_correlation(correlationid: str, current_user: dict = Depends(require_discovery)):
     if not dc_bot.delete_correlation(correlationid):
         raise HTTPException(
             status_code=404, detail="Correlation not found or could not be deleted."
@@ -330,7 +340,7 @@ def list_discovery_rules(current_user: dict = Depends(get_current_user)):
     summary="Create discovery rule",
     status_code=201,
 )
-def create_discovery_rule(body: dict = Body(...), current_user: dict = Depends(require_admin)):
+def create_discovery_rule(body: dict = Body(...), current_user: dict = Depends(require_discovery)):
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail=_NAME_REQUIRED)
@@ -351,7 +361,7 @@ def create_discovery_rule(body: dict = Body(...), current_user: dict = Depends(r
     tags=["DataCollection"],
     summary="Delete discovery rule",
 )
-def delete_discovery_rule(druleid: str, current_user: dict = Depends(require_admin)):
+def delete_discovery_rule(druleid: str, current_user: dict = Depends(require_discovery)):
     if not dc_bot.delete_discovery_rule(druleid):
         raise HTTPException(
             status_code=404, detail="Discovery rule not found or could not be deleted."

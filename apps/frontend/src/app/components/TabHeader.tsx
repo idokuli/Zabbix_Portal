@@ -1,13 +1,12 @@
 "use client";
 
-import { Box, CircularProgress, Typography } from "@mui/material";
+import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { monoFontFamily } from "../theme";
 
-// Terminal-style section header: uppercase tracked title, mono count,
-// muted description, right-aligned actions, closed by a hairline rule.
-// Tabs must not repeat their own title in a toolbar row below — pass
-// `count`/`actions` here instead.
+// Section header: sentence-case title, optional count and spinner, muted
+// description, right-aligned actions, closed by a hairline rule. Tabs must
+// not repeat their own title in a toolbar row below — pass `count`/`actions`
+// here instead.
 export const TabHeader = ({
   title,
   description,
@@ -21,57 +20,22 @@ export const TabHeader = ({
   loading?: boolean;
   actions?: ReactNode;
 }) => (
-  <Box
-    sx={{
-      mb: 2,
-      pb: 1.5,
-      borderBottom: "1px solid",
-      borderColor: "divider",
-      display: "flex",
-      alignItems: "flex-start",
-      gap: 2,
-    }}
-  >
-    <Box sx={{ flex: 1, minWidth: 0 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
-        <Typography
-          component="h2"
-          sx={{
-            fontSize: "0.8125rem",
-            fontWeight: 700,
-            textTransform: "uppercase",
-            letterSpacing: "0.1em",
-          }}
-        >
-          {title}
-        </Typography>
+  <div className="mb-4 flex items-start gap-4 border-b border-border pb-3">
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center gap-2">
+        <h2 className="m-0 text-base font-semibold text-text">{title}</h2>
         {loading ? (
-          <CircularProgress size={12} />
+          <Loader2 className="size-3.5 animate-spin text-text-faint" />
         ) : (
           count !== undefined && (
-            <Typography
-              component="span"
-              sx={{
-                fontFamily: monoFontFamily,
-                fontSize: "0.6875rem",
-                color: "text.secondary",
-                border: "1px solid",
-                borderColor: "divider",
-                px: 0.75,
-                lineHeight: 1.7,
-              }}
-            >
+            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-xs font-medium tabular-nums text-text-muted">
               {count}
-            </Typography>
+            </span>
           )
         )}
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-        {description}
-      </Typography>
-    </Box>
-    {actions && (
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>{actions}</Box>
-    )}
-  </Box>
+      </div>
+      <p className="m-0 mt-0.5 text-[0.8125rem] text-text-muted">{description}</p>
+    </div>
+    {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+  </div>
 );

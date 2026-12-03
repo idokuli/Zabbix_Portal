@@ -1,6 +1,7 @@
 import logging
 import time
 
+from trigger_thresholds import thresholds_for_items
 from Zabbix_Base import ZabbixBase
 
 logger = logging.getLogger(__name__)
@@ -391,6 +392,7 @@ class MetricsManager(ZabbixBase):
                 "item_name": item["name"],
                 "units": item.get("units", ""),
                 "hostname": hostname,
+                "thresholds": thresholds_for_items(self.zapi, [itemid]).get(itemid, []),
             }
         except Exception:
             logger.exception("get_item_history failed")

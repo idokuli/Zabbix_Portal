@@ -1,25 +1,27 @@
 "use client";
-import {
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControl,
-  FormControlLabel,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  Switch,
-  Tab,
-  Tabs,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import type { ProxyConfig } from "../../app/api";
 
 export { ConfirmDelete } from "../../app/components/ConfirmDelete";
@@ -42,6 +44,9 @@ export type Proxy = ProxyConfig & {
   mode: number;
   mode_label: string;
   lastaccess: number;
+  /** 0 unknown, 1 offline, 2 online. */
+  state: number;
+  state_label: string;
   version: string;
   host_count: number;
 };
@@ -136,100 +141,112 @@ const ProxyTabGeneral = ({
   proxyGroups: ProxyGroup[];
   isActive: boolean;
 }) => (
-  <Stack spacing={2} sx={{ mt: 1 }}>
-    <TextField
-      size="small"
-      label="Proxy name *"
-      value={form.name}
-      onChange={(e) => set("name", e.target.value)}
-    />
-    <FormControl size="small" fullWidth>
-      <InputLabel>Proxy group</InputLabel>
+  <div className="flex flex-col gap-4 pt-1">
+    <div className="flex flex-col gap-1.5">
+      <Label>Proxy name *</Label>
+      <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <Label>Proxy group</Label>
       <Select
-        label="Proxy group"
-        value={form.proxy_groupid}
-        onChange={(e) => set("proxy_groupid", e.target.value)}
+        value={form.proxy_groupid || "__none__"}
+        onValueChange={(v) => set("proxy_groupid", v === "__none__" ? "" : v)}
       >
-        <MenuItem value="">— None —</MenuItem>
-        {proxyGroups.map((g) => (
-          <MenuItem key={g.proxygroupid} value={g.proxygroupid}>
-            {g.name}
-          </MenuItem>
-        ))}
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">— None —</SelectItem>
+          {proxyGroups.map((g) => (
+            <SelectItem key={g.proxygroupid} value={g.proxygroupid}>
+              {g.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
       </Select>
-    </FormControl>
-    <Stack direction="row" spacing={1}>
+    </div>
+    <div className="flex gap-2">
       <Button
-        fullWidth
-        variant={isActive ? "contained" : "outlined"}
-        color={isActive ? "secondary" : "inherit"}
+        variant={isActive ? "default" : "outline"}
+        className="flex-1 normal-case"
         onClick={() => set("operating_mode", 0)}
       >
         Active
       </Button>
       <Button
-        fullWidth
-        variant={isActive ? "outlined" : "contained"}
-        color={isActive ? "inherit" : "secondary"}
+        variant={isActive ? "outline" : "default"}
+        className="flex-1 normal-case"
         onClick={() => set("operating_mode", 1)}
       >
         Passive
       </Button>
-    </Stack>
+    </div>
     {isActive ? (
-      <TextField
-        size="small"
-        label="Allowed addresses"
-        value={form.allowed_addresses}
-        onChange={(e) => set("allowed_addresses", e.target.value)}
-        helperText="Comma-separated list of addresses allowed to connect as this proxy. Leave blank to allow any."
-      />
+      <div className="flex flex-col gap-1.5">
+        <Label>Allowed addresses</Label>
+        <Input
+          value={form.allowed_addresses}
+          onChange={(e) => set("allowed_addresses", e.target.value)}
+        />
+        <p className="text-xs text-text-faint">
+          Comma-separated list of addresses allowed to connect as this proxy. Leave blank to allow
+          any.
+        </p>
+      </div>
     ) : (
-      <Stack direction="row" spacing={1}>
-        <TextField
-          size="small"
-          fullWidth
-          label="Address *"
-          value={form.address}
-          onChange={(e) => set("address", e.target.value)}
-        />
-        <TextField
-          size="small"
-          sx={{ width: 110 }}
-          label="Port *"
-          value={form.port}
-          onChange={(e) => set("port", e.target.value)}
-        />
-      </Stack>
+      <div className="flex gap-2">
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label>Address *</Label>
+          <Input value={form.address} onChange={(e) => set("address", e.target.value)} />
+        </div>
+        <div className="flex w-[110px] shrink-0 flex-col gap-1.5">
+          <Label>Port *</Label>
+          <Input value={form.port} onChange={(e) => set("port", e.target.value)} />
+        </div>
+      </div>
     )}
     {!!form.proxy_groupid && (
-      <Stack direction="row" spacing={1}>
-        <TextField
-          size="small"
-          fullWidth
-          label="Local address *"
-          value={form.local_address}
-          onChange={(e) => set("local_address", e.target.value)}
-          helperText="Address other components use to reach this proxy within the group"
-        />
-        <TextField
-          size="small"
-          sx={{ width: 110 }}
-          label="Local port"
-          value={form.local_port}
-          onChange={(e) => set("local_port", e.target.value)}
-        />
-      </Stack>
+      <div className="flex gap-2">
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label>Local address *</Label>
+          <Input
+            value={form.local_address}
+            onChange={(e) => set("local_address", e.target.value)}
+          />
+          <p className="text-xs text-text-faint">
+            Address other components use to reach this proxy within the group
+          </p>
+        </div>
+        <div className="flex w-[110px] shrink-0 flex-col gap-1.5">
+          <Label>Local port</Label>
+          <Input value={form.local_port} onChange={(e) => set("local_port", e.target.value)} />
+        </div>
+      </div>
     )}
-    <TextField
-      size="small"
-      label="Description"
-      value={form.description}
-      onChange={(e) => set("description", e.target.value)}
-      multiline
-      rows={3}
-    />
-  </Stack>
+    <div className="flex flex-col gap-1.5">
+      <Label>Description</Label>
+      <Textarea
+        value={form.description}
+        onChange={(e) => set("description", e.target.value)}
+        rows={3}
+      />
+    </div>
+  </div>
+);
+
+const EncryptionSwitchRow = ({
+  checked,
+  onCheckedChange,
+  label,
+}: {
+  checked: boolean;
+  onCheckedChange: (v: boolean) => void;
+  label: string;
+}) => (
+  <div className="flex items-center gap-2.5">
+    <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    <Label>{label}</Label>
+  </div>
 );
 
 const ProxyTabEncryption = ({
@@ -245,98 +262,85 @@ const ProxyTabEncryption = ({
   showPsk: boolean;
   showCert: boolean;
 }) => (
-  <Stack spacing={2} sx={{ mt: 1 }}>
+  <div className="flex flex-col gap-4 pt-1">
     {isActive ? (
-      <Stack spacing={0.5}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          Connections from proxy
-        </Typography>
-        <FormControlLabel
-          control={
-            <Switch
-              size="small"
-              checked={(form.tls_accept & TLS_NONE) !== 0}
-              onChange={(_, c) =>
-                set("tls_accept", c ? form.tls_accept | TLS_NONE : form.tls_accept & ~TLS_NONE)
-              }
-            />
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-semibold text-text">Connections from proxy</p>
+        <EncryptionSwitchRow
+          checked={(form.tls_accept & TLS_NONE) !== 0}
+          onCheckedChange={(c) =>
+            set("tls_accept", c ? form.tls_accept | TLS_NONE : form.tls_accept & ~TLS_NONE)
           }
-          label={<Typography variant="body2">No encryption</Typography>}
+          label="No encryption"
         />
-        <FormControlLabel
-          control={
-            <Switch
-              size="small"
-              checked={(form.tls_accept & TLS_PSK) !== 0}
-              onChange={(_, c) =>
-                set("tls_accept", c ? form.tls_accept | TLS_PSK : form.tls_accept & ~TLS_PSK)
-              }
-            />
+        <EncryptionSwitchRow
+          checked={(form.tls_accept & TLS_PSK) !== 0}
+          onCheckedChange={(c) =>
+            set("tls_accept", c ? form.tls_accept | TLS_PSK : form.tls_accept & ~TLS_PSK)
           }
-          label={<Typography variant="body2">PSK</Typography>}
+          label="PSK"
         />
-        <FormControlLabel
-          control={
-            <Switch
-              size="small"
-              checked={(form.tls_accept & TLS_CERT) !== 0}
-              onChange={(_, c) =>
-                set("tls_accept", c ? form.tls_accept | TLS_CERT : form.tls_accept & ~TLS_CERT)
-              }
-            />
+        <EncryptionSwitchRow
+          checked={(form.tls_accept & TLS_CERT) !== 0}
+          onCheckedChange={(c) =>
+            set("tls_accept", c ? form.tls_accept | TLS_CERT : form.tls_accept & ~TLS_CERT)
           }
-          label={<Typography variant="body2">Certificate</Typography>}
+          label="Certificate"
         />
-      </Stack>
+      </div>
     ) : (
-      <FormControl size="small" fullWidth>
-        <InputLabel>Connections to proxy</InputLabel>
+      <div className="flex flex-col gap-1.5">
+        <Label>Connections to proxy</Label>
         <Select
-          label="Connections to proxy"
-          value={form.tls_connect}
-          onChange={(e) => set("tls_connect", Number(e.target.value))}
+          value={String(form.tls_connect)}
+          onValueChange={(v) => set("tls_connect", Number(v))}
         >
-          <MenuItem value={TLS_NONE}>No encryption</MenuItem>
-          <MenuItem value={TLS_PSK}>PSK</MenuItem>
-          <MenuItem value={TLS_CERT}>Certificate</MenuItem>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={String(TLS_NONE)}>No encryption</SelectItem>
+            <SelectItem value={String(TLS_PSK)}>PSK</SelectItem>
+            <SelectItem value={String(TLS_CERT)}>Certificate</SelectItem>
+          </SelectContent>
         </Select>
-      </FormControl>
+      </div>
     )}
     {showPsk && (
       <>
-        <TextField
-          size="small"
-          label="PSK identity"
-          value={form.tls_psk_identity}
-          onChange={(e) => set("tls_psk_identity", e.target.value)}
-        />
-        <TextField
-          size="small"
-          label="PSK value"
-          value={form.tls_psk}
-          onChange={(e) => set("tls_psk", e.target.value)}
-          type="password"
-          helperText="Leave blank to keep the existing key when editing"
-        />
+        <div className="flex flex-col gap-1.5">
+          <Label>PSK identity</Label>
+          <Input
+            value={form.tls_psk_identity}
+            onChange={(e) => set("tls_psk_identity", e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>PSK value</Label>
+          <Input
+            type="password"
+            value={form.tls_psk}
+            onChange={(e) => set("tls_psk", e.target.value)}
+          />
+          <p className="text-xs text-text-faint">
+            Leave blank to keep the existing key when editing
+          </p>
+        </div>
       </>
     )}
     {showCert && (
       <>
-        <TextField
-          size="small"
-          label="Issuer"
-          value={form.tls_issuer}
-          onChange={(e) => set("tls_issuer", e.target.value)}
-        />
-        <TextField
-          size="small"
-          label="Subject"
-          value={form.tls_subject}
-          onChange={(e) => set("tls_subject", e.target.value)}
-        />
+        <div className="flex flex-col gap-1.5">
+          <Label>Issuer</Label>
+          <Input value={form.tls_issuer} onChange={(e) => set("tls_issuer", e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Subject</Label>
+          <Input value={form.tls_subject} onChange={(e) => set("tls_subject", e.target.value)} />
+        </div>
       </>
     )}
-  </Stack>
+  </div>
 );
 
 const computeProxyEncryptionVisibility = (form: ProxyConfig) => {
@@ -357,29 +361,24 @@ const canSubmitProxyForm = (form: ProxyConfig, isActive: boolean): boolean =>
   (!form.proxy_groupid || !!form.local_address.trim());
 
 const ProxyTabTimeouts = ({ form, set }: { form: ProxyConfig; set: ProxySetter }) => (
-  <Stack spacing={2} sx={{ mt: 1 }}>
-    <FormControlLabel
-      control={
-        <Switch
-          size="small"
-          checked={form.custom_timeouts === 1}
-          onChange={(_, v) => set("custom_timeouts", v ? 1 : 0)}
-        />
-      }
-      label={<Typography variant="body2">Override global item timeouts</Typography>}
+  <div className="flex flex-col gap-4 pt-1">
+    <EncryptionSwitchRow
+      checked={form.custom_timeouts === 1}
+      onCheckedChange={(v) => set("custom_timeouts", v ? 1 : 0)}
+      label="Override global item timeouts"
     />
     {form.custom_timeouts === 1 &&
       TIMEOUT_FIELDS.map(({ key, label }) => (
-        <TextField
-          key={key}
-          size="small"
-          label={label}
-          value={form[key] as string}
-          onChange={(e) => set(key, e.target.value as ProxyConfig[typeof key])}
-          placeholder="e.g. 3s or {$MACRO}"
-        />
+        <div key={key} className="flex flex-col gap-1.5">
+          <Label>{label}</Label>
+          <Input
+            value={form[key] as string}
+            onChange={(e) => set(key, e.target.value as ProxyConfig[typeof key])}
+            placeholder="e.g. 3s or {$MACRO}"
+          />
+        </div>
       ))}
-  </Stack>
+  </div>
 );
 
 export const ProxyFormDialog = ({
@@ -403,10 +402,10 @@ export const ProxyFormDialog = ({
   onSubmit: () => void;
   submitLabel: string;
 }) => {
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState("general");
   useEffect(() => {
     if (open) {
-      setTab(0);
+      setTab("general");
     }
   }, [open]);
   const set = <K extends keyof ProxyConfig>(key: K, value: ProxyConfig[K]) =>
@@ -415,38 +414,42 @@ export const ProxyFormDialog = ({
   const canSubmit = canSubmitProxyForm(form, isActive);
 
   return (
-    <Dialog open={open} onClose={onCancel} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
-      <Tabs
-        value={tab}
-        onChange={(_, v) => setTab(v)}
-        sx={{ px: 3, borderBottom: 1, borderColor: "divider" }}
-      >
-        <Tab label="Proxy" />
-        <Tab label="Encryption" />
-        <Tab label="Timeouts" />
-      </Tabs>
+    <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
       <DialogContent>
-        {tab === 0 && (
-          <ProxyTabGeneral form={form} set={set} proxyGroups={proxyGroups} isActive={isActive} />
-        )}
-        {tab === 1 && (
-          <ProxyTabEncryption
-            form={form}
-            set={set}
-            isActive={isActive}
-            showPsk={showPsk}
-            showCert={showCert}
-          />
-        )}
-        {tab === 2 && <ProxyTabTimeouts form={form} set={set} />}
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="general">Proxy</TabsTrigger>
+            <TabsTrigger value="encryption">Encryption</TabsTrigger>
+            <TabsTrigger value="timeouts">Timeouts</TabsTrigger>
+          </TabsList>
+          <TabsContent value="general">
+            <ProxyTabGeneral form={form} set={set} proxyGroups={proxyGroups} isActive={isActive} />
+          </TabsContent>
+          <TabsContent value="encryption">
+            <ProxyTabEncryption
+              form={form}
+              set={set}
+              isActive={isActive}
+              showPsk={showPsk}
+              showCert={showCert}
+            />
+          </TabsContent>
+          <TabsContent value="timeouts">
+            <ProxyTabTimeouts form={form} set={set} />
+          </TabsContent>
+        </Tabs>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button onClick={onSubmit} disabled={saving || !canSubmit}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : submitLabel}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="contained" onClick={onSubmit} disabled={saving || !canSubmit}>
-          {saving ? <CircularProgress size={14} /> : submitLabel}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

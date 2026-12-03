@@ -1,33 +1,28 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
-import StopOutlinedIcon from "@mui/icons-material/StopOutlined";
-import {
-  Box,
-  Button,
-  Checkbox,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputLabel,
-  List,
-  ListItem,
-  ListItemText,
-  MenuItem,
-  Select,
-  Skeleton,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Play, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { type AlertRule, api, type Host } from "../../app/api";
 import { SEVERITIES } from "../../app/severity";
-import { SearchableSelect } from "../../components/SearchableSelect";
 import { type CustomSound, isCustomId, listSounds, playSoundById } from "../../lib/soundLibrary";
 import { getRuleSounds } from "./shared";
 
@@ -173,6 +168,52 @@ export const useSoundPreview = () => {
   return { previewingKey, handleSoundPreview };
 };
 
+const SeveritySelect = ({
+  value,
+  onChange,
+  className,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  className?: string;
+}) => (
+  <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+    <SelectTrigger aria-label="Severity" className={className}>
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      {Object.entries(SEV_LABELS)
+        .sort((x, y) => Number(y[0]) - Number(x[0]))
+        .map(([k, v]) => (
+          <SelectItem key={k} value={k}>
+            <span className="inline-flex items-center gap-2">
+              <span className="size-2 rounded-full" style={{ backgroundColor: v.color }} />
+              {v.label}
+            </span>
+          </SelectItem>
+        ))}
+    </SelectContent>
+  </Select>
+);
+
+const Field = ({
+  label,
+  hint,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}) => (
+  <div className={cn("flex flex-col gap-1.5", className)}>
+    <Label>{label}</Label>
+    {children}
+    {hint && <p className="text-xs text-text-muted">{hint}</p>}
+  </div>
+);
+
 const SoundRow = ({
   value,
   onChange,
@@ -187,36 +228,47 @@ const SoundRow = ({
   previewingKey: string | null;
   previewKey: string;
   onPreview: (previewKey: string, soundKey: string) => void;
-}) => (
-  <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-    <FormControl size="small" sx={{ flex: 1 }}>
-      <InputLabel>Alert sound</InputLabel>
-      <Select label="Alert sound" value={value} onChange={(e) => onChange(e.target.value)}>
-        {soundOptions.map((s) => (
-          <MenuItem key={s.key} value={s.key}>
-            {s.label}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-    <Tooltip title={previewingKey === previewKey ? "Stop preview" : "Preview sound"}>
-      <span>
-        <IconButton
-          size="small"
-          disabled={value === "none"}
-          onClick={() => onPreview(previewKey, value)}
-          sx={{ color: previewingKey === previewKey ? "primary.main" : "text.secondary" }}
-        >
-          {previewingKey === previewKey ? (
-            <StopOutlinedIcon sx={{ fontSize: 18 }} />
-          ) : (
-            <PlayArrowOutlinedIcon sx={{ fontSize: 18 }} />
-          )}
-        </IconButton>
-      </span>
-    </Tooltip>
-  </Box>
-);
+}) => {
+  const playing = previewingKey === previewKey;
+  const tip = playing ? "Stop preview" : "Preview sound";
+  return (
+    <div className="flex items-end gap-2">
+      <Field label="Alert sound" className="flex-1">
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {soundOptions.map((s) => (
+              <SelectItem key={s.key} value={s.key}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span>
+            <button
+              type="button"
+              aria-label={tip}
+              disabled={value === "none"}
+              onClick={() => onPreview(previewKey, value)}
+              className={cn(
+                "mb-1 cursor-pointer rounded p-1.5 disabled:cursor-default disabled:opacity-40",
+                playing ? "text-accent" : "text-text-muted hover:text-text",
+              )}
+            >
+              {playing ? <Square className="size-[18px]" /> : <Play className="size-[18px]" />}
+            </button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{tip}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+};
 
 const ConditionRow = ({
   operator,
@@ -233,46 +285,88 @@ const ConditionRow = ({
   severity: number;
   onSeverityChange: (v: number) => void;
 }) => (
-  <Box sx={{ display: "flex", gap: 1.5 }}>
-    <FormControl size="small" sx={{ width: 110 }}>
-      <InputLabel>Operator</InputLabel>
-      <Select label="Operator" value={operator} onChange={(e) => onOperatorChange(e.target.value)}>
-        {([">", ">=", "<", "<="] as const).map((op) => (
-          <MenuItem key={op} value={op} sx={{ fontFamily: "monospace" }}>
-            {op}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-    <TextField
-      size="small"
-      label="Threshold"
-      type="number"
-      value={threshold}
-      onChange={(e) => onThresholdChange(e.target.value)}
-      sx={{ flex: 1 }}
-      placeholder="e.g. 90"
-    />
-    <FormControl size="small" sx={{ minWidth: 130 }}>
-      <InputLabel>Severity</InputLabel>
-      <Select
-        label="Severity"
-        value={severity}
-        onChange={(e) => onSeverityChange(Number(e.target.value))}
-      >
-        {Object.entries(SEV_LABELS)
-          .sort((a, b) => Number(b[0]) - Number(a[0]))
-          .map(([k, v]) => (
-            <MenuItem key={k} value={Number(k)}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: v.color }} />
-                {v.label}
-              </Box>
-            </MenuItem>
+  <div className="flex gap-3">
+    <Field label="Operator" className="w-[100px] shrink-0">
+      <Select value={operator} onValueChange={onOperatorChange}>
+        <SelectTrigger aria-label="Operator" className="font-mono">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {([">", ">=", "<", "<="] as const).map((op) => (
+            <SelectItem key={op} value={op} className="font-mono">
+              {op}
+            </SelectItem>
           ))}
+        </SelectContent>
       </Select>
-    </FormControl>
-  </Box>
+    </Field>
+    <Field label="Threshold" className="flex-1">
+      <Input
+        type="number"
+        value={threshold}
+        onChange={(e) => onThresholdChange(e.target.value)}
+        placeholder="e.g. 90"
+      />
+    </Field>
+    <Field label="Severity" className="w-[140px] shrink-0">
+      <SeveritySelect value={severity} onChange={onSeverityChange} />
+    </Field>
+  </div>
+);
+
+const TextMatchRow = ({
+  operator,
+  onOperatorChange,
+  expectedContains,
+  onExpectedContainsChange,
+  severity,
+  onSeverityChange,
+  showHint,
+}: {
+  operator: string;
+  onOperatorChange: (v: string) => void;
+  expectedContains: string;
+  onExpectedContainsChange: (v: string) => void;
+  severity: number;
+  onSeverityChange: (v: number) => void;
+  showHint?: boolean;
+}) => (
+  <div className="flex gap-3">
+    <Field label="Match" className="w-[170px] shrink-0">
+      <Select
+        value={operator === "!contains" ? "!contains" : "contains"}
+        onValueChange={onOperatorChange}
+      >
+        <SelectTrigger aria-label="Match">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="contains">contains</SelectItem>
+          <SelectItem value="!contains">does not contain</SelectItem>
+        </SelectContent>
+      </Select>
+    </Field>
+    <Field
+      label="Text to match"
+      className="flex-1"
+      hint={
+        showHint
+          ? operator === "contains"
+            ? "Fires when value contains this text"
+            : "Fires when value does not contain this text"
+          : undefined
+      }
+    >
+      <Input
+        value={expectedContains}
+        onChange={(e) => onExpectedContainsChange(e.target.value)}
+        placeholder="e.g. ERROR"
+      />
+    </Field>
+    <Field label="Severity" className="w-[140px] shrink-0">
+      <SeveritySelect value={severity} onChange={onSeverityChange} />
+    </Field>
+  </div>
 );
 
 type HealthMonitor = {
@@ -324,53 +418,49 @@ const ItemRuleFields = ({
   }
 
   return (
-    <Box sx={{ display: "flex", gap: 1.5 }}>
-      <FormControl size="small" sx={{ width: 160 }}>
-        <InputLabel>Match</InputLabel>
-        <Select
-          label="Match"
-          value={operator === "!contains" ? "!contains" : "contains"}
-          onChange={(e) => onOperatorChange(e.target.value)}
-        >
-          <MenuItem value="contains">contains</MenuItem>
-          <MenuItem value="!contains">does not contain</MenuItem>
-        </Select>
-      </FormControl>
-      <TextField
-        size="small"
-        label="Text to match"
-        value={expectedContains}
-        onChange={(e) => onExpectedContainsChange(e.target.value)}
-        sx={{ flex: 1 }}
-        placeholder="e.g. ERROR"
-        helperText={
-          operator === "contains"
-            ? "Fires when value contains this text"
-            : "Fires when value does not contain this text"
-        }
-      />
-      <FormControl size="small" sx={{ minWidth: 130 }}>
-        <InputLabel>Severity</InputLabel>
-        <Select
-          label="Severity"
-          value={severity}
-          onChange={(e) => onSeverityChange(Number(e.target.value))}
-        >
-          {Object.entries(SEV_LABELS)
-            .sort((a, b) => Number(b[0]) - Number(a[0]))
-            .map(([k, v]) => (
-              <MenuItem key={k} value={Number(k)}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: v.color }} />
-                  {v.label}
-                </Box>
-              </MenuItem>
-            ))}
-        </Select>
-      </FormControl>
-    </Box>
+    <TextMatchRow
+      operator={operator}
+      onOperatorChange={onOperatorChange}
+      expectedContains={expectedContains}
+      onExpectedContainsChange={onExpectedContainsChange}
+      severity={severity}
+      onSeverityChange={onSeverityChange}
+      showHint
+    />
   );
 };
+
+// A pickable list row. The row wraps a real Checkbox (a <button>), so it must not
+// itself be a <button> — same constraint as Users/RolePicker.tsx.
+const PickRow = ({
+  selected,
+  onPick,
+  children,
+}: {
+  selected: boolean;
+  onPick: () => void;
+  children: React.ReactNode;
+}) => (
+  // biome-ignore lint/a11y/useSemanticElements: wraps a real Checkbox <button>
+  <div
+    role="button"
+    tabIndex={0}
+    onClick={onPick}
+    onKeyDown={(e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onPick();
+      }
+    }}
+    className={cn(
+      "flex cursor-pointer items-center gap-3 px-4 py-2",
+      selected ? "bg-accent-soft" : "hover:bg-surface-raised",
+    )}
+  >
+    <Checkbox checked={selected} tabIndex={-1} />
+    {children}
+  </div>
+);
 
 const ItemListItem = ({
   item,
@@ -381,34 +471,14 @@ const ItemListItem = ({
   checked: boolean;
   onToggle: (itemid: string) => void;
 }) => (
-  <ListItem
-    onClick={() => onToggle(item.itemid)}
-    sx={{
-      cursor: "pointer",
-      px: 2,
-      bgcolor: checked ? "rgba(59,130,246,0.07)" : "transparent",
-      "&:hover": { bgcolor: checked ? "rgba(59,130,246,0.1)" : "action.hover" },
-    }}
-  >
-    <Checkbox
-      edge="start"
-      size="small"
-      checked={checked}
-      disableRipple
-      onChange={() => onToggle(item.itemid)}
-      sx={{ p: 0, mr: 1.5 }}
-    />
-    <ListItemText
-      slotProps={{
-        primary: {
-          sx: { fontSize: "0.82rem", fontWeight: checked ? 600 : 400 },
-        },
-        secondary: { sx: { fontSize: "0.7rem", fontFamily: "monospace" } },
-      }}
-      primary={item.name}
-      secondary={item.key_}
-    />
-  </ListItem>
+  <PickRow selected={checked} onPick={() => onToggle(item.itemid)}>
+    <span className="min-w-0 flex-1">
+      <span className={cn("block truncate text-sm", checked ? "font-semibold" : "font-normal")}>
+        {item.name}
+      </span>
+      <span className="block truncate font-mono text-xs text-text-muted">{item.key_}</span>
+    </span>
+  </PickRow>
 );
 
 const MonitorListItem = ({
@@ -420,43 +490,43 @@ const MonitorListItem = ({
   selected: boolean;
   onSelect: (m: HealthMonitor) => void;
 }) => (
-  <ListItem
-    onClick={() => onSelect(m)}
-    sx={{
-      cursor: "pointer",
-      px: 2,
-      bgcolor: selected ? "rgba(59,130,246,0.07)" : "transparent",
-      "&:hover": { bgcolor: selected ? "rgba(59,130,246,0.1)" : "action.hover" },
-    }}
-  >
-    <Checkbox
-      edge="start"
-      size="small"
-      checked={selected}
-      disableRipple
-      onChange={() => onSelect(m)}
-      sx={{ p: 0, mr: 1.5 }}
+  <PickRow selected={selected} onPick={() => onSelect(m)}>
+    <span className="min-w-0 flex-1">
+      <span className={cn("block truncate text-sm", selected ? "font-semibold" : "font-normal")}>
+        {m.name}
+      </span>
+      <span className="block truncate text-xs text-text-muted">{m.host}</span>
+    </span>
+    <span
+      className="size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: m.working ? "var(--ov-success)" : "var(--ov-danger)" }}
     />
-    <ListItemText
-      slotProps={{
-        primary: {
-          sx: { fontSize: "0.82rem", fontWeight: selected ? 600 : 400 },
-        },
-        secondary: { sx: { fontSize: "0.7rem" } },
-      }}
-      primary={m.name}
-      secondary={m.host}
-    />
-    <Box
-      sx={{
-        width: 8,
-        height: 8,
-        borderRadius: "50%",
-        bgcolor: m.working ? "success.main" : "error.main",
-        flexShrink: 0,
-      }}
-    />
-  </ListItem>
+  </PickRow>
+);
+
+const HostSelect = ({
+  hosts,
+  value,
+  onChange,
+}: {
+  hosts: Host[];
+  value: string;
+  onChange: (v: string) => void;
+}) => (
+  <Field label="Host">
+    <Select value={value || undefined} onValueChange={onChange}>
+      <SelectTrigger>
+        <SelectValue placeholder="Select a host…" />
+      </SelectTrigger>
+      <SelectContent>
+        {hosts.map((h) => (
+          <SelectItem key={h.hostid} value={h.host}>
+            {h.host}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  </Field>
 );
 
 const ItemRuleTopFields = ({
@@ -489,20 +559,7 @@ const ItemRuleTopFields = ({
   onSeverityChange: (v: number) => void;
 }) => (
   <>
-    <FormControl size="small" fullWidth>
-      <InputLabel>Host</InputLabel>
-      <SearchableSelect
-        label="Host"
-        value={selectedHost}
-        onChange={(e) => onHostChange(e.target.value)}
-      >
-        {hosts.map((h) => (
-          <MenuItem key={h.hostid} value={h.host}>
-            {h.host}
-          </MenuItem>
-        ))}
-      </SearchableSelect>
-    </FormControl>
+    <HostSelect hosts={hosts} value={selectedHost} onChange={onHostChange} />
     <ItemRuleFields
       items={items}
       selectedItemIds={selectedItemIds}
@@ -530,33 +587,26 @@ const ServiceRuleTopFields = ({
   onExpectedContainsChange: (v: string) => void;
 }) => (
   <>
-    <FormControl size="small" fullWidth>
-      <InputLabel>Severity</InputLabel>
-      <Select
-        label="Severity"
-        value={severity}
-        onChange={(e) => onSeverityChange(Number(e.target.value))}
-      >
-        {Object.entries(SEV_LABELS)
-          .sort((a, b) => Number(b[0]) - Number(a[0]))
-          .map(([k, v]) => (
-            <MenuItem key={k} value={Number(k)}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: v.color }} />
-                {v.label}
-              </Box>
-            </MenuItem>
-          ))}
-      </Select>
-    </FormControl>
-    <TextField
-      size="small"
+    <Field label="Severity">
+      <SeveritySelect value={severity} onChange={onSeverityChange} />
+    </Field>
+    <Field
       label="Expected response contains"
-      value={expectedContains}
-      onChange={(e) => onExpectedContainsChange(e.target.value)}
-      helperText="Rule fires when the response body does NOT contain this string"
-      fullWidth
-    />
+      hint="Rule fires when the response body does NOT contain this string"
+    >
+      <Input value={expectedContains} onChange={(e) => onExpectedContainsChange(e.target.value)} />
+    </Field>
+  </>
+);
+
+const ListSkeleton = ({ rows }: { rows: number }) => (
+  <>
+    {Array.from({ length: rows }).map((_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
+      <div key={i} className="px-4 py-1">
+        <div className="h-9 animate-pulse rounded bg-surface-raised" />
+      </div>
+    ))}
   </>
 );
 
@@ -581,55 +631,40 @@ const ItemRuleListSection = ({
 }) => {
   if (!selectedHost) {
     return (
-      <Box sx={{ py: 4, textAlign: "center" }}>
-        <Typography variant="caption" color="text.disabled">
-          Select a host to see its items
-        </Typography>
-      </Box>
+      <p className="py-6 text-center text-sm text-text-muted">Select a host to see its items.</p>
     );
   }
   return (
     <>
-      <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+      <div className="px-4 pb-2 pt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-xs font-semibold text-text-muted">
             {itemsLoading
               ? "Loading items…"
               : `${filteredItems.length} items — ${selectedItemIds.size} selected`}
-          </Typography>
+          </span>
           {selectedItemIds.size > 0 && (
-            <Typography
-              variant="caption"
-              sx={{ color: "primary.main", cursor: "pointer", fontSize: "0.72rem" }}
+            <button
+              type="button"
               onClick={onClearSelection}
+              className="cursor-pointer text-xs text-accent hover:underline"
             >
               Clear selection
-            </Typography>
+            </button>
           )}
-        </Box>
-        <TextField
-          size="small"
-          fullWidth
+        </div>
+        <Input
           placeholder="Search items…"
           value={itemSearch}
           onChange={(e) => onItemSearchChange(e.target.value)}
           disabled={itemsLoading}
         />
-      </Box>
-      <List dense disablePadding sx={{ maxHeight: 280, overflowY: "auto", pb: 1 }}>
+      </div>
+      <div className="ov-scrollbar max-h-[280px] overflow-y-auto pb-2">
         {itemsLoading ? (
-          Array.from({ length: 5 }).map((_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-            <Box key={i} sx={{ px: 2, py: 0.5 }}>
-              <Skeleton variant="text" height={36} />
-            </Box>
-          ))
+          <ListSkeleton rows={5} />
         ) : filteredItems.length === 0 ? (
-          <Box sx={{ py: 3, textAlign: "center" }}>
-            <Typography variant="caption" color="text.disabled">
-              No numeric items found
-            </Typography>
-          </Box>
+          <p className="py-4 text-center text-sm text-text-muted">No numeric items found</p>
         ) : (
           filteredItems.map((item) => (
             <ItemListItem
@@ -640,7 +675,7 @@ const ItemRuleListSection = ({
             />
           ))
         )}
-      </List>
+      </div>
     </>
   );
 };
@@ -661,39 +696,24 @@ const ServiceRuleListSection = ({
   onSelectMonitor: (m: HealthMonitor) => void;
 }) => (
   <>
-    <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ fontWeight: 600, display: "block", mb: 1 }}
-      >
+    <div className="px-4 pb-2 pt-3">
+      <p className="mb-2 text-xs font-semibold text-text-muted">
         {monitorsLoading
           ? "Loading health monitors…"
           : `${filteredMonitors.length} health monitors`}
-      </Typography>
-      <TextField
-        size="small"
-        fullWidth
+      </p>
+      <Input
         placeholder="Search monitors…"
         value={monitorSearch}
         onChange={(e) => onMonitorSearchChange(e.target.value)}
         disabled={monitorsLoading}
       />
-    </Box>
-    <List dense disablePadding sx={{ maxHeight: 280, overflowY: "auto", pb: 1 }}>
+    </div>
+    <div className="ov-scrollbar max-h-[280px] overflow-y-auto pb-2">
       {monitorsLoading ? (
-        Array.from({ length: 4 }).map((_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-          <Box key={i} sx={{ px: 2, py: 0.5 }}>
-            <Skeleton variant="text" height={36} />
-          </Box>
-        ))
+        <ListSkeleton rows={4} />
       ) : filteredMonitors.length === 0 ? (
-        <Box sx={{ py: 3, textAlign: "center" }}>
-          <Typography variant="caption" color="text.disabled">
-            No health monitors found
-          </Typography>
-        </Box>
+        <p className="py-4 text-center text-sm text-text-muted">No health monitors found</p>
       ) : (
         filteredMonitors.map((m) => (
           <MonitorListItem
@@ -704,7 +724,7 @@ const ServiceRuleListSection = ({
           />
         ))
       )}
-    </List>
+    </div>
   </>
 );
 
@@ -935,30 +955,25 @@ export const AddRuleDialog = ({
   })();
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography sx={{ fontWeight: 700 }}>New Alert Rule</Typography>
-        <IconButton size="small" aria-label="Close dialog" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <Divider />
-      <DialogContent sx={{ p: 0 }}>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 2, p: 2 }}>
-          {/* Rule type toggle */}
-          <Box sx={{ display: "flex", gap: 1 }}>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg gap-0 p-0">
+        <DialogHeader className="border-b border-border px-6 py-4">
+          <DialogTitle>New alert rule</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 p-4">
+          <div className="flex gap-2">
             {(["item", "service"] as const).map((t) => (
               <Button
                 key={t}
-                size="small"
-                variant={ruleType === t ? "contained" : "outlined"}
+                size="sm"
+                variant={ruleType === t ? "default" : "outline"}
                 onClick={() => setRuleType(t)}
-                sx={{ textTransform: "none", minWidth: 120 }}
+                className="min-w-[120px]"
               >
                 {t === "item" ? "Item threshold" : "Service health"}
               </Button>
             ))}
-          </Box>
+          </div>
 
           {ruleType === "item" && (
             <ItemRuleTopFields
@@ -995,42 +1010,44 @@ export const AddRuleDialog = ({
             previewKey="add"
             onPreview={handleSoundPreview}
           />
-        </Box>
-        <Divider />
+        </div>
+        <div className="border-t border-border">
+          {ruleType === "item" && (
+            <ItemRuleListSection
+              selectedHost={selectedHost}
+              itemsLoading={itemsLoading}
+              filteredItems={filteredItems}
+              selectedItemIds={selectedItemIds}
+              onClearSelection={() => setSelectedItemIds(new Set())}
+              itemSearch={itemSearch}
+              onItemSearchChange={setItemSearch}
+              onToggleItem={toggleItem}
+            />
+          )}
 
-        {ruleType === "item" && (
-          <ItemRuleListSection
-            selectedHost={selectedHost}
-            itemsLoading={itemsLoading}
-            filteredItems={filteredItems}
-            selectedItemIds={selectedItemIds}
-            onClearSelection={() => setSelectedItemIds(new Set())}
-            itemSearch={itemSearch}
-            onItemSearchChange={setItemSearch}
-            onToggleItem={toggleItem}
-          />
-        )}
-
-        {ruleType === "service" && (
-          <ServiceRuleListSection
-            monitorsLoading={monitorsLoading}
-            filteredMonitors={filteredMonitors}
-            selectedMonitor={selectedMonitor}
-            monitorSearch={monitorSearch}
-            onMonitorSearchChange={setMonitorSearch}
-            onSelectMonitor={(monitor) => {
-              setSelectedMonitor(monitor);
-              setExpectedContains(monitor.expected || "ok");
-            }}
-          />
-        )}
+          {ruleType === "service" && (
+            <ServiceRuleListSection
+              monitorsLoading={monitorsLoading}
+              filteredMonitors={filteredMonitors}
+              selectedMonitor={selectedMonitor}
+              monitorSearch={monitorSearch}
+              onMonitorSearchChange={setMonitorSearch}
+              onSelectMonitor={(monitor) => {
+                setSelectedMonitor(monitor);
+                setExpectedContains(monitor.expected || "ok");
+              }}
+            />
+          )}
+        </div>
+        <DialogFooter className="border-t border-border px-6 py-4">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleAdd} disabled={addDisabled}>
+            {creating ? "Creating…" : "Create rule"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={handleAdd} disabled={addDisabled}>
-          {creating ? "Creating…" : "Create rule"}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };
@@ -1073,36 +1090,21 @@ const EditRuleFields = ({
   if (rule?.rule_type === "service") {
     return (
       <>
-        <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.82rem" }}>
-          <strong>Service:</strong> {rule.item_name} ({rule.hostname})
-        </Typography>
-        <TextField
-          size="small"
+        <p className="text-sm text-text-muted">
+          <strong className="text-text">Service:</strong> {rule.item_name} ({rule.hostname})
+        </p>
+        <Field
           label="Expected response contains"
-          value={editExpectedContains}
-          onChange={(e) => onExpectedContainsChange(e.target.value)}
-          helperText="Rule fires when the response body does NOT contain this string"
-          fullWidth
-        />
-        <FormControl size="small" fullWidth>
-          <InputLabel>Severity</InputLabel>
-          <Select
-            label="Severity"
-            value={editSeverity}
-            onChange={(e) => onSeverityChange(Number(e.target.value))}
-          >
-            {Object.entries(SEV_LABELS)
-              .sort((a, b) => Number(b[0]) - Number(a[0]))
-              .map(([k, v]) => (
-                <MenuItem key={k} value={Number(k)}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: v.color }} />
-                    {v.label}
-                  </Box>
-                </MenuItem>
-              ))}
-          </Select>
-        </FormControl>
+          hint="Rule fires when the response body does NOT contain this string"
+        >
+          <Input
+            value={editExpectedContains}
+            onChange={(e) => onExpectedContainsChange(e.target.value)}
+          />
+        </Field>
+        <Field label="Severity">
+          <SeveritySelect value={editSeverity} onChange={onSeverityChange} />
+        </Field>
       </>
     );
   }
@@ -1114,97 +1116,39 @@ const EditRuleFields = ({
 
   return (
     <>
-      <FormControl size="small" fullWidth>
-        <InputLabel>Host</InputLabel>
-        <SearchableSelect
-          label="Host"
-          value={editHost}
-          onChange={(e) => onHostChange(e.target.value)}
-        >
-          {hosts.map((h) => (
-            <MenuItem key={h.hostid} value={h.host}>
-              {h.host}
-            </MenuItem>
-          ))}
-        </SearchableSelect>
-      </FormControl>
-      <FormControl size="small" fullWidth disabled={!editHost || editItemsLoading}>
-        <InputLabel>{editItemsLoading ? "Loading…" : "Item"}</InputLabel>
-        <SearchableSelect
-          label={editItemsLoading ? "Loading…" : "Item"}
-          value={editItemId}
-          onChange={(e) => {
-            const selected = editItems.find((i) => i.itemid === e.target.value);
+      <HostSelect hosts={hosts} value={editHost} onChange={onHostChange} />
+      <Field label="Item">
+        <Select
+          value={editItemId || undefined}
+          onValueChange={(v) => {
+            const selected = editItems.find((i) => i.itemid === v);
             if (selected) {
               onItemChange(selected.itemid, selected.name);
             }
           }}
+          disabled={!editHost || editItemsLoading}
         >
-          {editItems.map((i) => (
-            <MenuItem key={i.itemid} value={i.itemid}>
-              <Box>
-                <Typography sx={{ fontSize: "0.82rem" }}>{i.name}</Typography>
-                <Typography
-                  sx={{
-                    fontSize: "0.7rem",
-                    color: "text.secondary",
-                    fontFamily: "monospace",
-                  }}
-                >
-                  {i.key_}
-                </Typography>
-              </Box>
-            </MenuItem>
-          ))}
-        </SearchableSelect>
-      </FormControl>
+          <SelectTrigger>
+            <SelectValue placeholder={editItemsLoading ? "Loading…" : "Select an item…"} />
+          </SelectTrigger>
+          <SelectContent>
+            {editItems.map((i) => (
+              <SelectItem key={i.itemid} value={i.itemid}>
+                {i.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
       {isText ? (
-        <Box sx={{ display: "flex", gap: 1.5 }}>
-          <FormControl size="small" sx={{ width: 160 }}>
-            <InputLabel>Match</InputLabel>
-            <Select
-              label="Match"
-              value={editOperator === "!contains" ? "!contains" : "contains"}
-              onChange={(e) => onOperatorChange(e.target.value)}
-            >
-              <MenuItem value="contains">contains</MenuItem>
-              <MenuItem value="!contains">does not contain</MenuItem>
-            </Select>
-          </FormControl>
-          <TextField
-            size="small"
-            label="Text to match"
-            value={editExpectedContains}
-            onChange={(e) => onExpectedContainsChange(e.target.value)}
-            sx={{ flex: 1 }}
-          />
-          <FormControl size="small" sx={{ minWidth: 130 }}>
-            <InputLabel>Severity</InputLabel>
-            <Select
-              label="Severity"
-              value={editSeverity}
-              onChange={(e) => onSeverityChange(Number(e.target.value))}
-            >
-              {Object.entries(SEV_LABELS)
-                .sort((a, b) => Number(b[0]) - Number(a[0]))
-                .map(([k, v]) => (
-                  <MenuItem key={k} value={Number(k)}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      <Box
-                        sx={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: "50%",
-                          bgcolor: v.color,
-                        }}
-                      />
-                      {v.label}
-                    </Box>
-                  </MenuItem>
-                ))}
-            </Select>
-          </FormControl>
-        </Box>
+        <TextMatchRow
+          operator={editOperator}
+          onOperatorChange={onOperatorChange}
+          expectedContains={editExpectedContains}
+          onExpectedContainsChange={onExpectedContainsChange}
+          severity={editSeverity}
+          onSeverityChange={onSeverityChange}
+        />
       ) : (
         <ConditionRow
           operator={editOperator}
@@ -1342,16 +1286,12 @@ export const EditRuleDialog = ({
   };
 
   return (
-    <Dialog open={!!rule} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography sx={{ fontWeight: 700 }}>Edit Alert Rule</Typography>
-        <IconButton size="small" aria-label="Close dialog" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <Divider />
-      <DialogContent>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
+    <Dialog open={!!rule} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit alert rule</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
           <EditRuleFields
             rule={rule}
             hosts={hosts}
@@ -1385,24 +1325,25 @@ export const EditRuleDialog = ({
             previewKey="edit"
             onPreview={handleSoundPreview}
           />
-        </Box>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSave}
+            disabled={
+              saving ||
+              (rule?.rule_type !== "service" &&
+                editOperator !== "contains" &&
+                editOperator !== "!contains" &&
+                (!editThreshold || Number.isNaN(Number.parseFloat(editThreshold))))
+            }
+          >
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="contained"
-          onClick={handleSave}
-          disabled={
-            saving ||
-            (rule?.rule_type !== "service" &&
-              editOperator !== "contains" &&
-              editOperator !== "!contains" &&
-              (!editThreshold || Number.isNaN(Number.parseFloat(editThreshold))))
-          }
-        >
-          {saving ? "Saving…" : "Save"}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

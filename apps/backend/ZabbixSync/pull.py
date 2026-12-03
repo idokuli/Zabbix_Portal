@@ -159,9 +159,18 @@ class SyncPullMixin:
     ) -> None:
         import User_Management as um
 
+        from permissions import BUILTIN_ROLES
+
         current_roles = set(existing.get("roles") or [])
+        # Zabbix decides the built-in role, but a custom role was given in the portal and Zabbix
+        # knows nothing about it — keep those instead of resetting them at every sync.
+        kept_custom = [r for r in (existing.get("roles") or []) if r not in BUILTIN_ROLES]
+        roles = list(dict.fromkeys([*roles, *kept_custom]))
         if current_roles != set(roles) or existing.get("team_id") != team_id:
-            um.update_user_profile(existing["id"], roles, team_id)
+            # restrictions are portal-only too; pass them through so a sync doesn't clear them
+            um.update_user_profile(
+                existing["id"], roles, team_id, list(existing.get("restrictions") or [])
+            )
             logger.info(
                 "ZabbixSync: updated %r → roles=%s, team_id=%s.",
                 username,

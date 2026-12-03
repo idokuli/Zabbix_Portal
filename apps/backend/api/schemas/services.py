@@ -3,18 +3,28 @@
 from pydantic import BaseModel
 
 
+class ProblemTag(BaseModel):
+    tag: str
+    operator: int = 0  # 0 = equals, 2 = contains
+    value: str = ""
+
+
 class ServiceCreateRequest(BaseModel):
     name: str
     algorithm: int = 0
     sortorder: int = 0
     weight: int = 0
     description: str = ""
+    parent_ids: list[str] = []
+    problem_tags: list[ProblemTag] = []
 
 
 class ServiceUpdateRequest(BaseModel):
     name: str | None = None
     algorithm: int | None = None
     description: str | None = None
+    parent_ids: list[str] | None = None
+    problem_tags: list[ProblemTag] | None = None
 
 
 class SlaCreateRequest(BaseModel):

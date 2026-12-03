@@ -5,6 +5,7 @@ from typing import Any
 
 import requests as _req
 
+from trigger_thresholds import thresholds_for_items
 from Zabbix_Base import ZabbixBase
 
 logger = logging.getLogger(__name__)
@@ -15,6 +16,18 @@ def _safe_float(val: object) -> float | None:
         return float(str(val))
     except (ValueError, TypeError):
         return None
+
+
+def _bucket_average(values: list[float], points: int) -> list[float]:
+    """Shrink a series to at most `points` values by averaging equal slices."""
+    if len(values) <= points:
+        return [round(v, 1) for v in values]
+    size = len(values) / points
+    out = []
+    for i in range(points):
+        chunk = values[int(i * size) : int((i + 1) * size)] or [values[-1]]
+        out.append(round(sum(chunk) / len(chunk), 1))
+    return out
 
 
 class DashboardManager(ZabbixBase):
@@ -184,6 +197,7 @@ class DashboardManager(ZabbixBase):
             )
             item_map = {item["itemid"]: item for item in items_data}
 
+            thresholds = thresholds_for_items(self.zapi, item_ids)
             time_till = int(time.time())
             time_from = time_till - minutes * 60
             series = []
@@ -211,6 +225,7 @@ class DashboardManager(ZabbixBase):
                         "units": item.get("units", ""),
                         "color": color or "#3B82F6",
                         "points": points,
+                        "thresholds": thresholds.get(item["itemid"], []),
                     }
                 )
             return {
@@ -289,6 +304,44 @@ class DashboardManager(ZabbixBase):
         except Exception:
             logger.exception("get_hosts_metrics failed")
             return []
+
+    def get_cpu_sparklines(self, hours: int = 1, points: int = 24) -> dict[str, list[float]]:
+        """Return {hostname: [recent CPU util values, oldest first]} for every host.
+
+        One item.get plus one history.get for all hosts together, then each host's
+        samples are averaged into at most `points` buckets, so the cost does not grow
+        with the number of hosts. Hosts with no history are simply absent."""
+        if not self.zapi:
+            return {}
+        try:
+            items = self.zapi.item.get(
+                search={"key_": "system.cpu.util"},
+                searchWildcardsEnabled=True,
+                output=["itemid"],
+                selectHosts=["host"],
+                filter={"state": "0", "value_type": "0"},
+            )
+            host_of = {i["itemid"]: i["hosts"][0]["host"] for i in items if i.get("hosts")}
+            if not host_of:
+                return {}
+            rows = self.zapi.history.get(
+                itemids=list(host_of),
+                history=0,
+                time_from=int(time.time()) - hours * 3600,
+                output="extend",
+                sortfield="clock",
+                sortorder="ASC",
+            )
+            samples: dict[str, list[float]] = {}
+            for r in rows:
+                v = _safe_float(r.get("value"))
+                host = host_of.get(r.get("itemid", ""))
+                if v is not None and host:
+                    samples.setdefault(host, []).append(v)
+            return {h: _bucket_average(v, points) for h, v in samples.items()}
+        except Exception:
+            logger.exception("get_cpu_sparklines failed")
+            return {}
 
     # ── Recently created items ─────────────────────────────────────────
 

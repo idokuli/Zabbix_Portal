@@ -1,23 +1,17 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
-  Chip,
-  IconButton,
-  Stack,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type ProxyConfig } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
@@ -31,6 +25,13 @@ import {
   type ProxyGroup,
   proxyFormFromExisting,
 } from "./shared";
+
+// Online / offline / unknown. Offline is the one that matters, so it is the loud one.
+const STATE_VARIANT: Record<number, "success" | "danger" | "neutral"> = {
+  0: "neutral",
+  1: "danger",
+  2: "success",
+};
 
 export const ProxiesTab = ({
   showToast,
@@ -129,114 +130,108 @@ export const ProxiesTab = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
             <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
+              size="sm"
+              className="normal-case"
               onClick={() => {
                 setForm(DEFAULT_PROXY_FORM);
                 setAddOpen(true);
               }}
             >
+              <Plus className="size-4" />
               Add
             </Button>
           </>
         }
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Mode</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 90 }}>Version</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 70 }}>Hosts</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 150 }}>Last seen</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Description</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 80 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[100px]">Mode</TableHead>
+            <TableHead className="w-[110px]">State</TableHead>
+            <TableHead className="w-[90px]">Version</TableHead>
+            <TableHead className="w-[70px]">Hosts</TableHead>
+            <TableHead className="w-[150px]">Last seen</TableHead>
+            <TableHead>Description</TableHead>
+            <TableHead className="w-[80px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={8} className="py-3 text-sm text-text-faint">
+                No proxies configured.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No proxies configured.
-                  </Typography>
+          ) : (
+            items.map((p) => (
+              <TableRow key={p.proxyid}>
+                <TableCell className="text-sm font-medium text-text">{p.name}</TableCell>
+                <TableCell>
+                  <Badge variant="neutral">{p.mode_label}</Badge>
                 </TableCell>
-              </TableRow>
-            ) : (
-              items.map((p) => (
-                <TableRow key={p.proxyid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {p.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={p.mode_label}
-                      size="small"
-                      variant="outlined"
-                      sx={{ height: 18, fontSize: "0.62rem" }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {p.version || "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {p.host_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      {fmtTs(p.lastaccess)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {p.description || "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5}>
-                      <Tooltip title="Edit">
-                        <IconButton
-                          size="small"
+                <TableCell>
+                  <Badge variant={STATE_VARIANT[p.state] ?? "neutral"}>{p.state_label}</Badge>
+                </TableCell>
+                <TableCell className="text-xs text-text-muted">{p.version || "—"}</TableCell>
+                <TableCell className="text-sm text-text-muted">{p.host_count}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm text-text-muted">
+                  {fmtTs(p.lastaccess)}
+                </TableCell>
+                <TableCell className="text-xs text-text-muted">{p.description || "—"}</TableCell>
+                <TableCell>
+                  <div className="flex gap-0.5">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${p.name}`}
                           onClick={() => {
                             setEditTarget(p);
                             setEditForm(proxyFormFromExisting(p));
                           }}
+                          className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
                         >
-                          <EditOutlinedIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => setDeleteTarget(p)}>
-                          <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                          <Pencil className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Edit</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${p.name}`}
+                          onClick={() => setDeleteTarget(p)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
+                    </Tooltip>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
 
       <ProxyFormDialog
         open={addOpen}
@@ -264,6 +259,11 @@ export const ProxiesTab = ({
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
+        description={
+          deleteTarget && deleteTarget.host_count > 0
+            ? `${deleteTarget.host_count} host${deleteTarget.host_count === 1 ? " is" : "s are"} monitored through this proxy. Zabbix refuses to delete a proxy that hosts still use, so move them to another proxy or to the server first. This cannot be undone.`
+            : "No host uses this proxy. This cannot be undone."
+        }
         onConfirm={onDelete}
         onClose={() => setDeleteTarget(null)}
       />

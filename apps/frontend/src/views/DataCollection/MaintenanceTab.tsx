@@ -1,35 +1,110 @@
 "use client";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import { Loader2, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api } from "../../app/api";
 import { useRefreshTick } from "../../app/context/RefreshContext";
-import { SearchableSelect } from "../../components/SearchableSelect";
+import {
+  defaultSchedule,
+  ScheduleFields,
+  type ScheduleForm,
+  scheduleError,
+  scheduleToPayload,
+} from "./ScheduleFields";
 import { ConfirmDelete, fmtTs, type HostGroup, type Maintenance, SectionHeader } from "./shared";
+
+type MaintState = "active" | "recurring" | "upcoming" | "finished";
+
+const stateOf = (m: Maintenance, now: number): MaintState => {
+  if (m.active_till < now) {
+    return "finished";
+  }
+  if (m.active_since > now) {
+    return "upcoming";
+  }
+  return m.recurring ? "recurring" : "active";
+};
+
+const STATE_ORDER: Record<MaintState, number> = {
+  active: 0,
+  recurring: 1,
+  upcoming: 2,
+  finished: 3,
+};
+
+const relative = (seconds: number): string => {
+  const s = Math.abs(seconds);
+  if (s < 3600) {
+    return `${Math.max(1, Math.round(s / 60))} min`;
+  }
+  if (s < 86400) {
+    return `${Math.round(s / 3600)} h`;
+  }
+  return `${Math.round(s / 86400)} d`;
+};
+
+const StateChip = ({ m, now }: { m: Maintenance; now: number }) => {
+  const state = stateOf(m, now);
+  const label: Record<MaintState, string> = {
+    active: "Active now",
+    recurring: "Recurring",
+    upcoming: `Starts in ${relative(m.active_since - now)}`,
+    finished: "Finished",
+  };
+  const dot: Record<MaintState, string> = {
+    active: "var(--ov-success)",
+    recurring: "var(--ov-info)",
+    upcoming: "var(--ov-warning)",
+    finished: "var(--ov-text-faint)",
+  };
+  const detail: Record<MaintState, string> = {
+    active: `Alerts for its hosts are held back. Ends in ${relative(m.active_till - now)}.`,
+    recurring:
+      "Repeats on a schedule between these dates, so it may or may not be in effect right now.",
+    upcoming: "Not started yet.",
+    finished: "Over — nothing is held back any more.",
+  };
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap text-xs font-medium text-text">
+          <span className="size-2 rounded-full" style={{ backgroundColor: dot[state] }} />
+          {label[state]}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-[240px]">{detail[state]}</TooltipContent>
+    </Tooltip>
+  );
+};
 
 export const MaintenanceTab = ({
   showToast,
@@ -42,7 +117,9 @@ export const MaintenanceTab = ({
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Maintenance | null>(null);
+  const [showFinished, setShowFinished] = useState(false);
   const tick = useRefreshTick();
+  const now = Math.floor(Date.now() / 1000);
 
   const nowIso = () => new Date(Date.now() + 60000).toISOString().slice(0, 16);
   const laterIso = () => new Date(Date.now() + 3600000).toISOString().slice(0, 16);
@@ -55,6 +132,16 @@ export const MaintenanceTab = ({
     groupids: [] as string[],
     description: "",
   });
+  const [schedule, setSchedule] = useState<ScheduleForm>(defaultSchedule());
+  const scheduleProblem = scheduleError(schedule);
+  // A repeating schedule runs inside the date range, so a one-hour default range would end it at once.
+  const changeSchedule = (next: ScheduleForm) => {
+    if (schedule.kind === "once" && next.kind !== "once") {
+      const year = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 16);
+      setForm((f) => ({ ...f, active_till_str: year }));
+    }
+    setSchedule(next);
+  };
 
   const load = useCallback(
     async (silent = false) => {
@@ -73,6 +160,17 @@ export const MaintenanceTab = ({
     },
     [showToast],
   );
+
+  const finishedCount = items.filter((m) => stateOf(m, now) === "finished").length;
+  const visible = items
+    .filter((m) => showFinished || stateOf(m, now) !== "finished")
+    .sort(
+      (a, b) =>
+        STATE_ORDER[stateOf(a, now)] - STATE_ORDER[stateOf(b, now)] ||
+        (stateOf(a, now) === "finished"
+          ? b.active_till - a.active_till
+          : a.active_since - b.active_since),
+    );
 
   useEffect(() => {
     void load();
@@ -97,9 +195,11 @@ export const MaintenanceTab = ({
         active_till: till,
         groupids: form.groupids,
         description: form.description,
+        schedule: scheduleToPayload(schedule),
       });
       showToast("Maintenance created.", "success");
       setAddOpen(false);
+      setSchedule(defaultSchedule());
       void load();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), "error");
@@ -142,72 +242,76 @@ export const MaintenanceTab = ({
           setAddOpen(true);
         }}
       />
-      <TableContainer
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          maxHeight: 480,
-          overflow: "auto",
-        }}
-      >
-        <Table size="small" stickyHeader>
-          <TableHead>
+      {finishedCount > 0 && (
+        <div className="mb-3 flex justify-end">
+          <button
+            type="button"
+            aria-pressed={showFinished}
+            onClick={() => setShowFinished((v) => !v)}
+            className={cn(
+              "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              showFinished
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border text-text-muted hover:bg-surface-raised",
+            )}
+          >
+            Show finished ({finishedCount})
+          </button>
+        </div>
+      )}
+      <div className="ov-scrollbar max-h-[480px] overflow-auto">
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Type</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Active from</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Active till</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Scope</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Actions</TableCell>
+              <TableHead>Name</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Active from</TableHead>
+              <TableHead>Active till</TableHead>
+              <TableHead>Scope</TableHead>
+              <TableHead className="w-[60px]">Actions</TableHead>
             </TableRow>
-          </TableHead>
+          </TableHeader>
           <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No maintenances found.
-                  </Typography>
+            {visible.length === 0 && !loading ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={7} className="py-4 text-text-muted">
+                  {items.length === 0
+                    ? "No maintenances found."
+                    : "No current or upcoming maintenance windows."}
                 </TableCell>
               </TableRow>
             ) : (
-              items.map((m) => (
-                <TableRow key={m.maintenanceid} hover>
+              visible.map((m) => (
+                <TableRow key={m.maintenanceid}>
+                  <TableCell className="font-medium">{m.name}</TableCell>
                   <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {m.name}
-                    </Typography>
+                    <StateChip m={m} now={now} />
                   </TableCell>
                   <TableCell>
-                    <Chip
-                      label={m.maintenance_type === "0" ? "With data" : "No data"}
-                      size="small"
-                      variant="outlined"
-                      color={m.maintenance_type === "0" ? "info" : "warning"}
-                      sx={{ height: 18, fontSize: "0.62rem" }}
-                    />
+                    <Badge variant={m.maintenance_type === "0" ? "info" : "warning"}>
+                      {m.maintenance_type === "0" ? "With data" : "No data"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{fmtTs(m.active_since)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{fmtTs(m.active_till)}</TableCell>
+                  <TableCell className="text-xs text-text-muted">
+                    {[...m.hosts.map((h) => h.name), ...m.groups.map((g) => g.name)].join(", ") ||
+                      "—"}
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                      {fmtTs(m.active_since)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                      {fmtTs(m.active_till)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {[...m.hosts.map((h) => h.name), ...m.groups.map((g) => g.name)].join(", ") ||
-                        "—"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(m)}>
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${m.name}`}
+                          onClick={() => setDeleteTarget(m)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
                     </Tooltip>
                   </TableCell>
                 </TableRow>
@@ -215,96 +319,95 @@ export const MaintenanceTab = ({
             )}
           </TableBody>
         </Table>
-      </TableContainer>
+      </div>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create maintenance</DialogTitle>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Type</InputLabel>
+          <DialogHeader>
+            <DialogTitle>Create maintenance</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Type</Label>
               <Select
-                label="Type"
-                value={form.maintenance_type}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, maintenance_type: Number(e.target.value) }))
-                }
+                value={String(form.maintenance_type)}
+                onValueChange={(v) => setForm((f) => ({ ...f, maintenance_type: Number(v) }))}
               >
-                <MenuItem value={0}>With data collection</MenuItem>
-                <MenuItem value={1}>No data collection</MenuItem>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">With data collection</SelectItem>
+                  <SelectItem value="1">No data collection</SelectItem>
+                </SelectContent>
               </Select>
-            </FormControl>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField
-                slotProps={{ inputLabel: { shrink: true } }}
-                size="small"
-                label="Active from"
-                type="datetime-local"
-                value={form.active_since_str}
-                onChange={(e) => setForm((f) => ({ ...f, active_since_str: e.target.value }))}
-                fullWidth
-              />
-              <TextField
-                slotProps={{ inputLabel: { shrink: true } }}
-                size="small"
-                label="Active till"
-                type="datetime-local"
-                value={form.active_till_str}
-                onChange={(e) => setForm((f) => ({ ...f, active_till_str: e.target.value }))}
-                fullWidth
-              />
-            </Stack>
-            <FormControl size="small" fullWidth>
-              <InputLabel>Host groups</InputLabel>
-              <SearchableSelect
-                multiple
-                label="Host groups"
+            </div>
+            <ScheduleFields value={schedule} onChange={changeSchedule} />
+            <div className="flex gap-3">
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>{schedule.kind === "once" ? "Active from" : "Schedule starts"}</Label>
+                <Input
+                  type="datetime-local"
+                  value={form.active_since_str}
+                  onChange={(e) => setForm((f) => ({ ...f, active_since_str: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>{schedule.kind === "once" ? "Active till" : "Schedule ends"}</Label>
+                <Input
+                  type="datetime-local"
+                  value={form.active_till_str}
+                  onChange={(e) => setForm((f) => ({ ...f, active_till_str: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Host groups</Label>
+              <MultiSelect
+                options={hostGroups.map((g) => ({ value: g.groupid, label: g.name }))}
                 value={form.groupids}
-                onChange={(e) => setForm((f) => ({ ...f, groupids: e.target.value as string[] }))}
-                renderValue={(selected) => (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                    {(selected as string[]).map((id) => {
-                      const g = hostGroups.find((g) => g.groupid === id);
-                      return (
-                        <Chip key={id} label={g?.name ?? id} size="small" sx={{ height: 20 }} />
-                      );
-                    })}
-                  </Box>
-                )}
-              >
-                {hostGroups.map((g) => (
-                  <MenuItem key={g.groupid} value={g.groupid}>
-                    {g.name}
-                  </MenuItem>
-                ))}
-              </SearchableSelect>
-            </FormControl>
-            <TextField
-              size="small"
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              multiline
-              rows={2}
-            />
-          </Stack>
+                onChange={(next) => setForm((f) => ({ ...f, groupids: next }))}
+                placeholder="Select host groups…"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Textarea
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                rows={2}
+              />
+            </div>
+          </div>
+          {scheduleProblem && <p className="text-sm text-danger">{scheduleProblem}</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onSave()}
+              disabled={saving || !form.name.trim() || !!scheduleProblem}
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={onSave} disabled={saving || !form.name.trim()}>
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
+        description={
+          deleteTarget && stateOf(deleteTarget, now) !== "finished"
+            ? "This action cannot be undone. Alerts for the hosts and groups in this window will no longer be held back."
+            : undefined
+        }
         onConfirm={onDelete}
         onClose={() => setDeleteTarget(null)}
       />

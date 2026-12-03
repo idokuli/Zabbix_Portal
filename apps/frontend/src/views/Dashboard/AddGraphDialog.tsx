@@ -1,30 +1,18 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import ShowChartOutlinedIcon from "@mui/icons-material/ShowChart";
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputAdornment,
-  InputLabel,
-  List,
-  ListItem,
-  ListItemSecondaryAction,
-  ListItemText,
-  MenuItem,
-  Select,
-  Skeleton,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { LineChart, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api, type DashboardGraph, type Host, type Team } from "../../app/api";
-import { SearchableSelect } from "../../components/SearchableSelect";
 
 export const AddGraphDialog = ({
   open,
@@ -83,142 +71,117 @@ export const AddGraphDialog = ({
   );
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography sx={{ fontWeight: 700 }}>Add Graph</Typography>
-        <IconButton size="small" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <Divider />
-      <DialogContent sx={{ p: 0 }}>
-        {/* Step 1 — pick host */}
-        <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
-          <Typography variant="overline" color="text.secondary">
-            Step 1 — Select a host
-          </Typography>
-          <FormControl size="small" fullWidth>
-            <InputLabel>Filter by team</InputLabel>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add graph</DialogTitle>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-semibold text-text">1. Choose a host</p>
+          <div className="flex flex-col gap-1.5">
+            <Label>Filter by team</Label>
             <Select
-              label="Filter by team"
-              value={filterTeamId}
-              onChange={(e) => {
-                setFilterTeamId(e.target.value as number | "");
+              value={filterTeamId === "" ? "__all__" : String(filterTeamId)}
+              onValueChange={(v) => {
+                setFilterTeamId(v === "__all__" ? "" : Number(v));
                 setSelectedHostId("");
                 setGraphs([]);
               }}
             >
-              <MenuItem value="">All teams</MenuItem>
-              {teams.map((t) => (
-                <MenuItem key={t.id} value={t.id}>
-                  {t.name}
-                </MenuItem>
-              ))}
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All teams</SelectItem>
+                {teams.map((t) => (
+                  <SelectItem key={t.id} value={String(t.id)}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-          </FormControl>
-          <FormControl size="small" fullWidth>
-            <InputLabel>Host *</InputLabel>
-            <SearchableSelect
-              label="Host *"
-              value={selectedHostId}
-              onChange={(e) => {
-                setSelectedHostId(e.target.value);
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>Host *</Label>
+            <Select
+              value={selectedHostId || undefined}
+              onValueChange={(v) => {
+                setSelectedHostId(v);
                 setGraphSearch("");
               }}
             >
-              <MenuItem value="" disabled>
-                Select a host…
-              </MenuItem>
-              {visibleHosts.map((h) => (
-                <MenuItem key={h.hostid} value={h.hostid}>
-                  {h.host}
-                </MenuItem>
-              ))}
-            </SearchableSelect>
-          </FormControl>
-        </Box>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a host…" />
+              </SelectTrigger>
+              <SelectContent>
+                {visibleHosts.map((h) => (
+                  <SelectItem key={h.hostid} value={h.hostid}>
+                    {h.host}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-        {/* Step 2 — pick graph */}
-        {selectedHostId && (
-          <>
-            <Divider />
-            <Box sx={{ p: 2 }}>
-              <Typography
-                variant="overline"
-                color="text.secondary"
-                sx={{ display: "block", mb: 1 }}
-              >
-                Step 2 — Select a graph
-              </Typography>
-              <TextField
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <ShowChartOutlinedIcon sx={{ fontSize: 16, color: "text.disabled" }} />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-                size="small"
-                fullWidth
+        {selectedHostId ? (
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <p className="text-sm font-semibold text-text">2. Choose a graph</p>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+              <Input
                 placeholder="Search graphs…"
                 value={graphSearch}
                 onChange={(e) => setGraphSearch(e.target.value)}
+                className="pl-8"
               />
-            </Box>
-            <Divider />
+            </div>
             {loadingGraphs ? (
-              <Box sx={{ p: 2 }}>
+              <div className="flex flex-col gap-2">
                 {Array.from({ length: 4 }).map((_, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-                  <Skeleton key={i} variant="text" height={48} sx={{ mb: 0.5 }} />
+                  <div key={i} className="h-9 animate-pulse rounded bg-surface-raised" />
                 ))}
-              </Box>
+              </div>
             ) : filteredGraphs.length === 0 ? (
-              <Box sx={{ py: 5, textAlign: "center" }}>
-                <Typography color="text.secondary" variant="body2">
-                  {graphSearch ? "No graphs match your search" : "No graphs found for this host"}
-                </Typography>
-              </Box>
+              <p className="py-6 text-center text-sm text-text-muted">
+                {graphSearch ? "No graphs match your search" : "No graphs found for this host"}
+              </p>
             ) : (
-              <List dense sx={{ maxHeight: 320, overflowY: "auto" }}>
+              <ul className="ov-scrollbar max-h-[280px] overflow-y-auto rounded-[var(--radius-md)] border border-border">
                 {filteredGraphs.map((g) => {
                   const added = existingIds.includes(g.graphid);
                   return (
-                    <ListItem key={g.graphid} sx={{ opacity: added ? 0.45 : 1 }}>
-                      <ListItemText
-                        slotProps={{ primary: { sx: { fontSize: "0.82rem", fontWeight: 500 } } }}
-                        primary={g.name}
-                      />
-                      <ListItemSecondaryAction>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          disabled={added}
-                          onClick={() => {
-                            onAdd(g);
-                            onClose();
-                          }}
-                          sx={{ fontSize: "0.72rem", minWidth: 60 }}
-                        >
-                          {added ? "Added" : "Add"}
-                        </Button>
-                      </ListItemSecondaryAction>
-                    </ListItem>
+                    <li
+                      key={g.graphid}
+                      className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 last:border-0"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-sm text-text">
+                        <LineChart className="size-4 shrink-0 text-text-faint" />
+                        <span className="truncate">{g.name}</span>
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={added}
+                        onClick={() => {
+                          onAdd(g);
+                          onClose();
+                        }}
+                      >
+                        {added ? "Added" : "Add"}
+                      </Button>
+                    </li>
                   );
                 })}
-              </List>
+              </ul>
             )}
-          </>
-        )}
-
-        {!selectedHostId && (
-          <Box sx={{ py: 5, textAlign: "center" }}>
-            <Typography color="text.disabled" variant="body2">
-              Select a host above to see its graphs
-            </Typography>
-          </Box>
+          </div>
+        ) : (
+          <p className="border-t border-border pt-5 text-center text-sm text-text-muted">
+            Choose a host to see its graphs.
+          </p>
         )}
       </DialogContent>
     </Dialog>

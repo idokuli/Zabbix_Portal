@@ -1,0 +1,233 @@
+/* Tailwind v4 foundation for the new (in-progress) UI system.
+ *
+ * We import only `theme.css` + `utilities.css` — NOT the full `tailwindcss`
+ * bundle — because the full bundle includes Preflight, which resets margins/
+ * fonts/box-sizing globally. This app is mid-migration: most routes still
+ * render MUI components under MUI's own `CssBaseline` reset (see
+ * providers.tsx). Loading Tailwind's Preflight too would double-reset and
+ * fight MUI's baseline on every not-yet-migrated page. Once every view is
+ * off MUI, switch back to `@import "tailwindcss";` and delete CssBaseline.
+ */
+@import "tailwindcss/theme.css" theme(reference);
+@import "tailwindcss/utilities.css";
+/* Supplies the `animate-in`/`fade-in-0`/`zoom-in-95`/etc. utilities used by
+ * our Radix-based overlays (dialog, dropdown, select, sheet, tooltip) —
+ * the Tailwind v4-compatible fork of the old `tailwindcss-animate` plugin. */
+@import "tw-animate-css";
+
+/* Dark mode is driven by our own ThemeContext (persisted in localStorage),
+ * not `prefers-color-scheme` — toggle a `.dark` class on <html> instead of
+ * relying on Tailwind's default OS-preference media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* "Black & White" direction (see PRODUCT.md and the redesign artboards —
+ * this replaced the earlier "Forest & Stone" green direction, which itself
+ * replaced the original "calm solid" teal). Every neutral AND the accent
+ * are pure grayscale (chroma 0) — no hue at all, not even a faint tint.
+ * The accent inverts with the theme (near-black in light mode, near-white
+ * in dark mode) rather than being a fixed color, so "primary action" still
+ * reads as the strongest, most saturated thing on the page without
+ * introducing any hue. `danger`/`warning`/`success`/`info` deliberately
+ * keep their color — those aren't decoration, they're how severity stays
+ * legible at a glance in a monitoring tool, so "black and white" applies
+ * to the chrome and identity, not to functional status. `--ov-panel` is
+ * still the "second neutral layer" Product.md calls for: nav rail,
+ * section panel and the top bar sit one step off the main content
+ * surface, now via lightness alone since there's no hue to lean on. */
+:root {
+  --ov-bg-solid: oklch(0.98 0 0);
+  --ov-surface: oklch(1 0 0);
+  --ov-surface-raised: oklch(0.96 0 0);
+  --ov-surface-solid: oklch(1 0 0);
+  --ov-panel: oklch(0.955 0 0);
+  --ov-sidebar: oklch(0.925 0 0);
+  --ov-border: oklch(0.88 0 0);
+  --ov-border-strong: oklch(0.78 0 0);
+  --ov-text: oklch(0.15 0 0);
+  --ov-text-muted: oklch(0.4 0 0);
+  --ov-text-faint: oklch(0.55 0 0);
+  --ov-accent: oklch(0.15 0 0);
+  --ov-accent-fg: oklch(0.99 0 0);
+  --ov-accent-soft: oklch(0.15 0 0 / 0.08);
+  --ov-success: oklch(0.5 0.15 145);
+  --ov-success-fg: oklch(0.99 0 0);
+  --ov-success-soft: oklch(0.5 0.15 145 / 0.12);
+  --ov-danger: oklch(0.54 0.19 27);
+  --ov-danger-soft: oklch(0.54 0.19 27 / 0.1);
+  --ov-warning: oklch(0.55 0.13 60);
+  --ov-warning-soft: oklch(0.55 0.13 60 / 0.12);
+  --ov-info: oklch(0.52 0.14 255);
+  --ov-info-soft: oklch(0.52 0.14 255 / 0.1);
+  --ov-ring: oklch(0.15 0 0);
+}
+
+.dark {
+  --ov-bg-solid: oklch(0.15 0 0);
+  --ov-surface: oklch(0.19 0 0);
+  --ov-surface-raised: oklch(0.24 0 0);
+  --ov-surface-solid: oklch(0.19 0 0);
+  --ov-panel: oklch(0.11 0 0);
+  --ov-sidebar: oklch(0.2 0 0);
+  --ov-border: oklch(0.28 0 0);
+  --ov-border-strong: oklch(0.36 0 0);
+  --ov-text: oklch(0.96 0 0);
+  --ov-text-muted: oklch(0.72 0 0);
+  --ov-text-faint: oklch(0.55 0 0);
+  --ov-accent: oklch(0.94 0 0);
+  --ov-accent-fg: oklch(0.12 0 0);
+  --ov-accent-soft: oklch(0.94 0 0 / 0.14);
+  --ov-success: oklch(0.72 0.16 145);
+  --ov-success-fg: oklch(0.17 0.04 145);
+  --ov-success-soft: oklch(0.72 0.16 145 / 0.16);
+  --ov-danger: oklch(0.7 0.18 27);
+  --ov-danger-soft: oklch(0.7 0.18 27 / 0.16);
+  --ov-warning: oklch(0.78 0.13 65);
+  --ov-warning-soft: oklch(0.78 0.13 65 / 0.16);
+  --ov-info: oklch(0.74 0.12 255);
+  --ov-info-soft: oklch(0.74 0.12 255 / 0.16);
+  --ov-ring: oklch(0.94 0 0);
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-bg: var(--ov-bg-solid);
+  --color-surface: var(--ov-surface);
+  --color-surface-raised: var(--ov-surface-raised);
+  --color-surface-solid: var(--ov-surface-solid);
+  --color-panel: var(--ov-panel);
+  --color-sidebar: var(--ov-sidebar);
+  --color-border: var(--ov-border);
+  --color-border-strong: var(--ov-border-strong);
+  --color-text: var(--ov-text);
+  --color-text-muted: var(--ov-text-muted);
+  --color-text-faint: var(--ov-text-faint);
+  --color-accent: var(--ov-accent);
+  --color-accent-fg: var(--ov-accent-fg);
+  --color-accent-soft: var(--ov-accent-soft);
+  --color-success: var(--ov-success);
+  --color-success-fg: var(--ov-success-fg);
+  --color-success-soft: var(--ov-success-soft);
+  --color-danger: var(--ov-danger);
+  --color-danger-soft: var(--ov-danger-soft);
+  --color-warning: var(--ov-warning);
+  --color-warning-soft: var(--ov-warning-soft);
+  --color-info: var(--ov-info);
+  --color-info-soft: var(--ov-info-soft);
+  --color-ring: var(--ov-ring);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+/* Minimal, scoped reset for raw form/interactive elements — the same subset
+ * Tailwind's Preflight normally resets for these tags. We can't load full
+ * Preflight (see the note at the top of this file), but our own hand-rolled
+ * components (button/a/input used directly, not through MUI) still need
+ * their native browser chrome stripped, or they render with the OS's
+ * default light button face even in dark mode. Scoped to bare tags only —
+ * MUI's own components set backgrounds/borders via classes, which win
+ * specificity over a plain element selector, so this doesn't fight MUI. */
+button,
+input,
+optgroup,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  /* The UA default button/input border (a raised bezel in most browsers) —
+   * without this, a native <button> used directly (sort headers, menu
+   * triggers, etc.) shows a faint outline box around itself even with no
+   * `border` utility class applied. Tailwind's real Preflight resets this
+   * same way; we only carry the subset we can't load in full (see the note
+   * at the top of this file). */
+  border-width: 0;
+  border-style: solid;
+}
+button,
+select {
+  text-transform: none;
+}
+/* :where() keeps this reset at zero specificity — a bare `[type="submit"]`
+ * selector ties with a `.bg-accent` utility and, coming later, overrides it,
+ * leaving every `<Button type="submit|button">` with a transparent background. */
+:where(button, [type="button"], [type="reset"], [type="submit"]) {
+  appearance: button;
+  background-color: transparent;
+  background-image: none;
+}
+a {
+  color: inherit;
+  text-decoration: inherit;
+}
+/* Preflight isn't loaded, so a bare <ul>/<ol> keeps the browser's 40px left padding, 1em
+ * margins and bullets — a picker list in a dialog rendered with its rows pushed far to the
+ * right of the headings above it. Every list in the app is a UI list (no prose bullets), so
+ * reset them. :where() keeps it at zero specificity so any utility (`p-2`, `list-disc`) wins. */
+:where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* "Editorial" icon weight (see the layout/table/icon redesign round): every
+ * lucide-react icon in the new component set ships with a 2px stroke by
+ * default. Thinning that to 1.6px here, once, gives every icon across the
+ * whole app the lighter, more refined line weight the chosen direction
+ * asked for — without touching the ~50 files that import icons directly.
+ * `.lucide` is the class lucide-react puts on every icon's own <svg>; a
+ * CSS property here overrides the library's inline `stroke-width`
+ * presentation attribute, which is exactly the kind of override CSS is
+ * allowed to win. Icons from other libraries (MUI's, on still-unmigrated
+ * pages) are untouched by this selector. */
+svg.lucide {
+  stroke-width: 1.6px;
+}
+
+/* Utility layer classes used across the new component set. Kept minimal and
+ * hand-rolled rather than reaching for @apply chains everywhere, so the
+ * class list on each component stays legible at the call site. */
+.ov-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ov-border-strong) transparent;
+}
+.ov-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ov-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ov-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--ov-border-strong);
+  border-radius: 3px;
+}
+
+/* Page canvas — a flat, quiet neutral. */
+.bg-app {
+  background-color: var(--ov-bg-solid);
+}

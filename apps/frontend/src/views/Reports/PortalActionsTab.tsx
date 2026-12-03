@@ -1,29 +1,28 @@
 "use client";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Stack,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Typography,
-} from "@mui/material";
-import { useCallback, useState } from "react";
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
-import { fmtTs, TimeBar } from "./shared";
+import { downloadCsv } from "../../app/csv";
+import { ExportCsvButton, fmtTs, TimeBar } from "./shared";
 import { useReportLoader } from "./useReportLoader";
 
-const ACTION_COLOR: Record<string, "success" | "info" | "error" | "default"> = {
+const ACTION_VARIANT: Record<string, "success" | "info" | "danger" | "neutral"> = {
   create: "success",
   update: "info",
-  delete: "error",
+  delete: "danger",
 };
 
 export const PortalActionsTab = () => {
@@ -41,6 +40,8 @@ export const PortalActionsTab = () => {
     }>
   >([]);
   const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [failedOnly, setFailedOnly] = useState(false);
 
   const load = useCallback(
     (silent = false) => {
@@ -59,118 +60,122 @@ export const PortalActionsTab = () => {
   );
   useReportLoader(load);
 
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.filter(
+      (e) =>
+        (!failedOnly || e.status_code >= 400) &&
+        (!q ||
+          [e.username, e.action, e.method, e.path, e.ip].some((f) =>
+            (f ?? "").toLowerCase().includes(q),
+          )),
+    );
+  }, [data, search, failedOnly]);
+
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <TabHeader
         title="Portal Actions"
         description="Who did what inside the portal, correctly attributed to the real logged-in user. Unlike the Zabbix Audit Log, every write to Zabbix goes through one shared service account, so Zabbix's own log can't show this."
       />
-      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          aria-label="Search portal actions"
+          placeholder="Search user, action, endpoint…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-[260px]"
+        />
         <TimeBar hours={hours} onChange={setHours} />
         <Button
-          size="small"
-          variant="outlined"
-          startIcon={<RefreshIcon />}
+          variant={failedOnly ? "default" : "outline"}
+          size="sm"
+          onClick={() => setFailedOnly((v) => !v)}
+          aria-pressed={failedOnly}
+          className="normal-case"
+        >
+          Refused / failed only
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => void load()}
           disabled={loading}
+          className="normal-case"
         >
+          <RefreshCw className="size-4" />
           Refresh
         </Button>
-        {loading && <CircularProgress size={14} />}
-        <Chip
-          label={`${data.length} entries`}
-          size="small"
-          sx={{ height: 20, fontSize: "0.65rem" }}
+        <ExportCsvButton
+          disabled={visible.length === 0}
+          onExport={() =>
+            downloadCsv(
+              `portal-actions-last-${hours}h.csv`,
+              ["Time", "User", "Action", "Method", "Path", "Status", "IP"],
+              visible.map((e) => [
+                fmtTs(e.clock),
+                e.username,
+                e.action,
+                e.method,
+                e.path,
+                e.status_code,
+                e.ip,
+              ]),
+            )
+          }
         />
-      </Box>
-      <TableContainer
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          maxHeight: 560,
-          overflow: "auto",
-        }}
-      >
-        <Table size="small" stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700, width: 140 }}>Time</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 130 }}>User</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 90 }}>Action</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Endpoint</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 90 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 120 }}>IP</TableCell>
+        {loading && <Loader2 className="size-4 animate-spin text-text-faint" />}
+        <Badge variant="neutral">{visible.length} entries</Badge>
+        {data.length >= 200 && (
+          <span className="text-xs text-text-muted">
+            Showing the newest 200 — narrow the time range for older ones.
+          </span>
+        )}
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[140px]">Time</TableHead>
+            <TableHead className="w-[130px]">User</TableHead>
+            <TableHead className="w-[90px]">Action</TableHead>
+            <TableHead>Endpoint</TableHead>
+            <TableHead className="w-[90px]">Status</TableHead>
+            <TableHead className="w-[120px]">IP</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.length === 0 && !loading && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="py-3 text-sm text-text-faint">
+                {data.length === 0 ? "No portal actions in this window." : "No entries match."}
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.length === 0 && !loading && (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No portal actions in this window.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-            {data.map((e) => (
-              <TableRow key={e.id} hover>
-                <TableCell
-                  sx={{
-                    fontFamily: "monospace",
-                    fontSize: "0.72rem",
-                    color: "text.secondary",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {fmtTs(e.clock)}
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                    {e.username || "—"}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    label={e.action}
-                    size="small"
-                    color={ACTION_COLOR[e.action] ?? "default"}
-                    variant="outlined"
-                    sx={{ height: 18, fontSize: "0.6rem" }}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Typography
-                    variant="body2"
-                    sx={{ fontFamily: "monospace", fontSize: "0.75rem" }}
-                    noWrap
-                  >
-                    {e.method} {e.path}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      fontFamily: "monospace",
-                      color: e.status_code >= 400 ? "error.main" : "text.disabled",
-                    }}
-                  >
-                    {e.status_code}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography
-                    variant="caption"
-                    sx={{ fontFamily: "monospace", color: "text.disabled" }}
-                  >
-                    {e.ip || "—"}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Stack>
+          )}
+          {visible.map((e) => (
+            <TableRow key={e.id}>
+              <TableCell className="whitespace-nowrap font-mono text-xs text-text-muted">
+                {fmtTs(e.clock)}
+              </TableCell>
+              <TableCell className="text-sm font-medium text-text">{e.username || "—"}</TableCell>
+              <TableCell>
+                <Badge variant={ACTION_VARIANT[e.action] ?? "neutral"}>{e.action}</Badge>
+              </TableCell>
+              <TableCell className="truncate font-mono text-sm text-text">
+                {e.method} {e.path}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  "font-mono text-xs",
+                  e.status_code >= 400 ? "text-danger" : "text-text-faint",
+                )}
+              >
+                {e.status_code}
+              </TableCell>
+              <TableCell className="font-mono text-xs text-text-faint">{e.ip || "—"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 };

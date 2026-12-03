@@ -1,36 +1,80 @@
 "use client";
-import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  Divider,
-  FormControlLabel,
-  IconButton,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api } from "../../app/api";
 import { generateId } from "../../app/utils";
+
+const Field = ({
+  label,
+  hint,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}) => (
+  <div className={cn("flex flex-col gap-1.5", className)}>
+    <Label>{label}</Label>
+    {children}
+    {hint && <p className="text-xs text-text-muted">{hint}</p>}
+  </div>
+);
+
+const CheckRow = ({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) => {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2.5 py-1">
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <Label htmlFor={id} className="cursor-pointer text-sm font-normal text-text">
+        {label}
+      </Label>
+    </div>
+  );
+};
+
+const SmallHeading = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-xs font-semibold text-text-muted">{children}</p>
+);
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -135,98 +179,63 @@ const GroupMappingDialog = ({
   const valid = name.trim() && roleid && selectedGroups.length > 0;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>
-        {initial ? "Edit user group mapping" : "New user group mapping"}
-      </DialogTitle>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField
-            size="small"
-            label="LDAP group pattern"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            fullWidth
-            autoFocus
-            helperText="e.g. cn=admins,ou=groups,dc=example,dc=com"
-          />
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-              User groups *
-            </Typography>
-            <Box
-              sx={{
-                mt: 0.5,
-                border: "1px solid",
-                borderColor: "divider",
-                maxHeight: 180,
-                overflowY: "auto",
-              }}
-            >
+        <DialogHeader>
+          <DialogTitle>
+            {initial ? "Edit user group mapping" : "New user group mapping"}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <Field label="LDAP group pattern *" hint="e.g. cn=admins,ou=groups,dc=example,dc=com">
+            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </Field>
+          <Field label="User groups *">
+            <div className="ov-scrollbar max-h-[180px] overflow-y-auto rounded-[var(--radius-md)] border border-border px-3 py-1">
               {userGroups.length === 0 ? (
-                <Typography
-                  variant="caption"
-                  color="text.disabled"
-                  sx={{ p: 1.5, display: "block" }}
-                >
-                  No user groups available
-                </Typography>
+                <p className="py-2 text-sm text-text-muted">No user groups available</p>
               ) : (
                 userGroups.map((g) => (
-                  <FormControlLabel
+                  <CheckRow
                     key={g.usrgrpid}
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={selectedGroups.includes(g.usrgrpid)}
-                        onChange={() => toggleGroup(g.usrgrpid)}
-                      />
-                    }
-                    label={<Typography variant="body2">{g.name}</Typography>}
-                    sx={{ display: "flex", mx: 0, px: 1, py: 0.25 }}
+                    label={g.name}
+                    checked={selectedGroups.includes(g.usrgrpid)}
+                    onChange={() => toggleGroup(g.usrgrpid)}
                   />
                 ))
               )}
-            </Box>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-              User role *
-            </Typography>
-            <Select
-              size="small"
-              fullWidth
-              value={roleid}
-              onChange={(e) => setRoleid(e.target.value)}
-              displayEmpty
-              sx={{ mt: 0.5 }}
-            >
-              <MenuItem value="" disabled>
-                <em>Select a role</em>
-              </MenuItem>
-              {roles.map((r) => (
-                <MenuItem key={r.roleid} value={r.roleid}>
-                  {r.name}
-                </MenuItem>
-              ))}
+            </div>
+          </Field>
+          <Field label="User role *">
+            <Select value={roleid || undefined} onValueChange={setRoleid}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a role" />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((r) => (
+                  <SelectItem key={r.roleid} value={r.roleid}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-          </Box>
-        </Stack>
+          </Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!valid}
+            onClick={() => {
+              onAdd({ name: name.trim(), roleid, user_groups: selectedGroups });
+              onClose();
+            }}
+          >
+            {initial ? "Save" : "Add"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="contained"
-          disabled={!valid}
-          onClick={() => {
-            onAdd({ name: name.trim(), roleid, user_groups: selectedGroups });
-            onClose();
-          }}
-        >
-          {initial ? "Save" : "Add"}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };
@@ -268,121 +277,81 @@ const MediaMappingDialog = ({
   const valid = name.trim() && mediatypeid && attribute.trim();
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>
-        {initial ? "Edit media type mapping" : "New media type mapping"}
-      </DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField
-            size="small"
-            label="Name"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            fullWidth
-            autoFocus
-          />
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-              Media type *
-            </Typography>
-            <Select
-              size="small"
-              fullWidth
-              value={mediatypeid}
-              onChange={(e) => setMediatypeid(e.target.value)}
-              displayEmpty
-              sx={{ mt: 0.5 }}
-            >
-              <MenuItem value="" disabled>
-                <em>Select media type</em>
-              </MenuItem>
-              {mediaTypes.map((m) => (
-                <MenuItem key={m.mediatypeid} value={m.mediatypeid}>
-                  {m.name}
-                </MenuItem>
-              ))}
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {initial ? "Edit media type mapping" : "New media type mapping"}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <Field label="Name *">
+            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </Field>
+          <Field label="Media type *">
+            <Select value={mediatypeid || undefined} onValueChange={setMediatypeid}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select media type" />
+              </SelectTrigger>
+              <SelectContent>
+                {mediaTypes.map((m) => (
+                  <SelectItem key={m.mediatypeid} value={m.mediatypeid}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-          </Box>
-          <TextField
-            size="small"
-            label="Attribute"
-            required
-            value={attribute}
-            onChange={(e) => setAttribute(e.target.value)}
-            fullWidth
-            placeholder="email"
-          />
-          <Divider>
-            <Typography variant="caption" color="text.secondary">
-              User media
-            </Typography>
-          </Divider>
-          <TextField
-            size="small"
-            label="When active"
-            required
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-            fullWidth
-            helperText="e.g. 1-7,00:00-24:00"
-          />
-          <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ fontWeight: 600, display: "block", mb: 0.5 }}
-            >
-              Use if severity
-            </Typography>
+          </Field>
+          <Field label="Attribute *">
+            <Input
+              value={attribute}
+              onChange={(e) => setAttribute(e.target.value)}
+              placeholder="email"
+            />
+          </Field>
+          <p className="border-t border-border pt-3 text-sm font-semibold text-text">User media</p>
+          <Field label="When active *" hint="e.g. 1-7,00:00-24:00">
+            <Input value={period} onChange={(e) => setPeriod(e.target.value)} />
+          </Field>
+          <div>
+            <SmallHeading>Use if severity</SmallHeading>
             {SEVERITY_BITS.map(({ label, bit }) => (
-              <FormControlLabel
+              <CheckRow
                 key={bit}
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={!!(severity & bit)}
-                    onChange={() => toggleBit(bit)}
-                  />
-                }
-                label={<Typography variant="body2">{label}</Typography>}
-                sx={{ display: "flex", ml: 0 }}
+                label={label}
+                checked={!!(severity & bit)}
+                onChange={() => toggleBit(bit)}
               />
             ))}
-          </Box>
-          <FormControlLabel
-            control={
-              <Checkbox
-                size="small"
-                checked={active === 0}
-                onChange={(_, v) => setActive(v ? 0 : 1)}
-              />
-            }
-            label={<Typography variant="body2">Create enabled</Typography>}
+          </div>
+          <CheckRow
+            label="Create enabled"
+            checked={active === 0}
+            onChange={(v) => setActive(v ? 0 : 1)}
           />
-        </Stack>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!valid}
+            onClick={() => {
+              onAdd({
+                name: name.trim(),
+                mediatypeid,
+                attribute: attribute.trim(),
+                period,
+                severity,
+                active,
+              });
+              onClose();
+            }}
+          >
+            {initial ? "Save" : "Add"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="contained"
-          disabled={!valid}
-          onClick={() => {
-            onAdd({
-              name: name.trim(),
-              mediatypeid,
-              attribute: attribute.trim(),
-              period,
-              severity,
-              active,
-            });
-            onClose();
-          }}
-        >
-          {initial ? "Save" : "Add"}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };
@@ -567,424 +536,346 @@ export const LdapServerDialog = ({
     ids.map((id) => userGroups.find((g) => g.usrgrpid === id)?.name ?? id).join(", ");
   const mediaLabel = (id: string) => mediaTypes.find((m) => m.mediatypeid === id)?.name ?? id;
 
+  const removeBtn = (label: string, onClick: () => void) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          onClick={onClick}
+          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>Remove</TooltipContent>
+    </Tooltip>
+  );
+
   return (
     <>
-      <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          {editId ? "Edit LDAP server" : "Add LDAP server"}
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {/* ── Core fields ── */}
-            <TextField
-              size="small"
-              label="Name"
-              required
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              fullWidth
-            />
-            <TextField
-              size="small"
-              label="Host"
-              required
-              value={form.host}
-              onChange={(e) => set("host", e.target.value)}
-              fullWidth
-              placeholder="ldap.example.com"
-            />
-            <TextField
-              slotProps={{ htmlInput: { min: 1, max: 65535 } }}
-              size="small"
-              label="Port"
-              required
-              type="number"
-              value={form.port}
-              onChange={(e) => set("port", e.target.value)}
-              sx={{ maxWidth: 120 }}
-            />
-            <TextField
-              size="small"
-              label="Base DN"
-              required
-              value={form.base_dn}
-              onChange={(e) => set("base_dn", e.target.value)}
-              fullWidth
-              placeholder="dc=example,dc=com"
-            />
-            <TextField
-              size="small"
-              label="Search attribute"
-              required
-              value={form.search_attribute}
-              onChange={(e) => set("search_attribute", e.target.value)}
-              fullWidth
-              placeholder="uid"
-            />
-            <TextField
-              size="small"
-              label="Bind DN"
-              value={form.bind_dn}
-              onChange={(e) => set("bind_dn", e.target.value)}
-              fullWidth
-              placeholder="cn=admin,dc=example,dc=com"
-            />
-            <TextField
-              size="small"
+      <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{editId ? "Edit LDAP server" : "Add LDAP server"}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <Field label="Name *">
+              <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
+            </Field>
+            <Field label="Host *">
+              <Input
+                value={form.host}
+                onChange={(e) => set("host", e.target.value)}
+                placeholder="ldap.example.com"
+              />
+            </Field>
+            <Field label="Port *" className="w-[130px]">
+              <Input
+                type="number"
+                min={1}
+                max={65535}
+                value={form.port}
+                onChange={(e) => set("port", e.target.value)}
+              />
+            </Field>
+            <Field label="Base DN *">
+              <Input
+                value={form.base_dn}
+                onChange={(e) => set("base_dn", e.target.value)}
+                placeholder="dc=example,dc=com"
+              />
+            </Field>
+            <Field label="Search attribute *">
+              <Input
+                value={form.search_attribute}
+                onChange={(e) => set("search_attribute", e.target.value)}
+                placeholder="uid"
+              />
+            </Field>
+            <Field label="Bind DN">
+              <Input
+                value={form.bind_dn}
+                onChange={(e) => set("bind_dn", e.target.value)}
+                placeholder="cn=admin,dc=example,dc=com"
+              />
+            </Field>
+            <Field
               label="Bind password"
-              type="password"
-              value={form.bind_password}
-              onChange={(e) => set("bind_password", e.target.value)}
-              fullWidth
-              helperText={editId ? "Leave blank to keep the existing password." : undefined}
-            />
-            <TextField
-              size="small"
-              label="Description"
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
-              fullWidth
-              multiline
-              minRows={2}
-            />
+              hint={editId ? "Leave blank to keep the existing password." : undefined}
+            >
+              <Input
+                type="password"
+                value={form.bind_password}
+                onChange={(e) => set("bind_password", e.target.value)}
+              />
+            </Field>
+            <Field label="Description">
+              <Textarea
+                rows={2}
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+              />
+            </Field>
 
-            {/* ── JIT Provisioning ── */}
-            <FormControlLabel
-              control={
-                <Checkbox
-                  size="small"
-                  checked={isJIT}
-                  onChange={(_, v) => {
-                    set("provision_status", v ? "1" : "0");
-                    if (v) {
-                      void loadDropdowns();
-                    }
-                  }}
-                />
-              }
-              label={<Typography variant="body2">Configure JIT provisioning</Typography>}
+            <CheckRow
+              label="Configure JIT provisioning"
+              checked={isJIT}
+              onChange={(v) => {
+                set("provision_status", v ? "1" : "0");
+                if (v) {
+                  void loadDropdowns();
+                }
+              }}
             />
 
             {isJIT && (
-              <Box sx={{ pl: 1, borderLeft: "2px solid", borderColor: "divider" }}>
-                <Stack spacing={2}>
-                  {/* Group configuration toggle */}
-                  <Box>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ fontWeight: 600, display: "block", mb: 0.75 }}
-                    >
-                      Group configuration
-                    </Typography>
-                    <ToggleButtonGroup
-                      exclusive
-                      size="small"
-                      value={groupConfig}
-                      onChange={(_, v) => {
-                        if (v !== null) {
-                          setGroupConfig(v);
-                        }
-                      }}
-                    >
-                      <ToggleButton value="0" sx={{ px: 2, fontSize: "0.8rem" }}>
-                        memberOf
-                      </ToggleButton>
-                      <ToggleButton value="1" sx={{ px: 2, fontSize: "0.8rem" }}>
-                        groupOfNames
-                      </ToggleButton>
-                    </ToggleButtonGroup>
-                  </Box>
+              <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-border p-4">
+                <div className="flex flex-col gap-1.5">
+                  <SmallHeading>Group configuration</SmallHeading>
+                  <div className="inline-flex w-fit overflow-hidden rounded-[var(--radius-sm)] border border-border-strong">
+                    {[
+                      { v: "0", label: "memberOf" },
+                      { v: "1", label: "groupOfNames" },
+                    ].map((o) => (
+                      <button
+                        key={o.v}
+                        type="button"
+                        aria-pressed={groupConfig === o.v}
+                        onClick={() => setGroupConfig(o.v)}
+                        className={cn(
+                          "cursor-pointer px-4 py-1.5 text-[0.8125rem] font-medium",
+                          groupConfig === o.v
+                            ? "bg-accent-soft text-accent"
+                            : "text-text-muted hover:bg-surface-raised",
+                        )}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                  <TextField
-                    size="small"
-                    label="Group name attribute"
+                <Field label="Group name attribute">
+                  <Input
                     value={form.group_name}
                     onChange={(e) => set("group_name", e.target.value)}
-                    fullWidth
                   />
-                  <TextField
-                    size="small"
-                    label="User group membership attribute"
+                </Field>
+                <Field label="User group membership attribute">
+                  <Input
                     value={form.group_member}
                     onChange={(e) => set("group_member", e.target.value)}
-                    fullWidth
                     placeholder="memberOf"
                   />
-                  <TextField
-                    size="small"
-                    label="User name attribute"
+                </Field>
+                <Field label="User name attribute">
+                  <Input
                     value={form.user_username}
                     onChange={(e) => set("user_username", e.target.value)}
-                    fullWidth
                   />
-                  <TextField
-                    size="small"
-                    label="User last name attribute"
+                </Field>
+                <Field label="User last name attribute">
+                  <Input
                     value={form.user_lastname}
                     onChange={(e) => set("user_lastname", e.target.value)}
-                    fullWidth
                   />
+                </Field>
 
-                  {/* User group mapping */}
-                  <Box>
-                    <Stack
-                      direction="row"
-                      sx={{ alignItems: "center", justifyContent: "space-between", mb: 0.75 }}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <SmallHeading>User group mapping</SmallHeading>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditGroupIdx(null);
+                        setGroupDialogOpen(true);
+                      }}
                     >
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        User group mapping
-                      </Typography>
-                      <Button
-                        size="small"
-                        startIcon={<AddIcon />}
-                        onClick={() => {
-                          setEditGroupIdx(null);
-                          setGroupDialogOpen(true);
-                        }}
-                      >
-                        Add
-                      </Button>
-                    </Stack>
-                    {provisionGroups.length === 0 ? (
-                      <Typography variant="caption" color="text.disabled">
-                        No mappings defined.
-                      </Typography>
-                    ) : (
-                      <Table size="small" sx={{ border: "1px solid", borderColor: "divider" }}>
-                        <TableHead>
-                          <TableRow>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              LDAP group pattern
+                      <Plus className="size-4" />
+                      Add
+                    </Button>
+                  </div>
+                  {provisionGroups.length === 0 ? (
+                    <p className="text-xs text-text-muted">No mappings defined.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>LDAP group pattern</TableHead>
+                          <TableHead>User groups</TableHead>
+                          <TableHead>Role</TableHead>
+                          <TableHead className="w-[40px]">
+                            <span className="sr-only">Remove</span>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {provisionGroups.map((g, i) => (
+                          <TableRow
+                            key={g._key}
+                            className="cursor-pointer"
+                            onClick={() => {
+                              setEditGroupIdx(i);
+                              setGroupDialogOpen(true);
+                            }}
+                          >
+                            <TableCell className="max-w-[140px] truncate font-mono text-xs">
+                              {g.name}
                             </TableCell>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              User groups
+                            <TableCell className="text-xs">
+                              {dropdownsLoaded ? (
+                                groupNames(g.user_groups)
+                              ) : (
+                                <Badge variant="neutral">{g.user_groups.length}</Badge>
+                              )}
                             </TableCell>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              Role
+                            <TableCell className="text-xs">
+                              {dropdownsLoaded ? roleLabel(g.roleid) : g.roleid}
                             </TableCell>
-                            <TableCell sx={{ width: 40 }} />
+                            <TableCell onClick={(e) => e.stopPropagation()}>
+                              {removeBtn(`Remove mapping ${g.name}`, () =>
+                                setProvisionGroups((prev) => prev.filter((_, j) => j !== i)),
+                              )}
+                            </TableCell>
                           </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {provisionGroups.map((g, i) => (
-                            <TableRow
-                              key={g._key}
-                              hover
-                              sx={{ cursor: "pointer" }}
-                              onClick={() => {
-                                setEditGroupIdx(i);
-                                setGroupDialogOpen(true);
-                              }}
-                            >
-                              <TableCell
-                                sx={{
-                                  fontSize: "0.75rem",
-                                  fontFamily: "monospace",
-                                  maxWidth: 140,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {g.name}
-                              </TableCell>
-                              <TableCell sx={{ fontSize: "0.75rem" }}>
-                                {dropdownsLoaded ? (
-                                  groupNames(g.user_groups)
-                                ) : (
-                                  <Chip label={g.user_groups.length} size="small" />
-                                )}
-                              </TableCell>
-                              <TableCell sx={{ fontSize: "0.75rem" }}>
-                                {dropdownsLoaded ? roleLabel(g.roleid) : g.roleid}
-                              </TableCell>
-                              <TableCell onClick={(e) => e.stopPropagation()}>
-                                <Tooltip title="Remove">
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() =>
-                                      setProvisionGroups((prev) => prev.filter((_, j) => j !== i))
-                                    }
-                                  >
-                                    <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                                  </IconButton>
-                                </Tooltip>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </Box>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
 
-                  {/* Media type mapping */}
-                  <Box>
-                    <Stack
-                      direction="row"
-                      sx={{ alignItems: "center", justifyContent: "space-between", mb: 0.75 }}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <SmallHeading>Media type mapping</SmallHeading>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditMediaIdx(null);
+                        setMediaDialogOpen(true);
+                      }}
                     >
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        Media type mapping
-                      </Typography>
-                      <Button
-                        size="small"
-                        startIcon={<AddIcon />}
-                        onClick={() => {
-                          setEditMediaIdx(null);
-                          setMediaDialogOpen(true);
-                        }}
-                      >
-                        Add
-                      </Button>
-                    </Stack>
-                    {provisionMedia.length === 0 ? (
-                      <Typography variant="caption" color="text.disabled">
-                        No mappings defined.
-                      </Typography>
-                    ) : (
-                      <Table size="small" sx={{ border: "1px solid", borderColor: "divider" }}>
-                        <TableHead>
-                          <TableRow>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              Name
+                      <Plus className="size-4" />
+                      Add
+                    </Button>
+                  </div>
+                  {provisionMedia.length === 0 ? (
+                    <p className="text-xs text-text-muted">No mappings defined.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Media type</TableHead>
+                          <TableHead>Attribute</TableHead>
+                          <TableHead className="w-[40px]">
+                            <span className="sr-only">Remove</span>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {provisionMedia.map((m, i) => (
+                          <TableRow
+                            key={m._key}
+                            className="cursor-pointer"
+                            onClick={() => {
+                              setEditMediaIdx(i);
+                              setMediaDialogOpen(true);
+                            }}
+                          >
+                            <TableCell className="text-xs">{m.name}</TableCell>
+                            <TableCell className="text-xs">
+                              {dropdownsLoaded ? mediaLabel(m.mediatypeid) : m.mediatypeid}
                             </TableCell>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              Media type
+                            <TableCell className="text-xs">{m.attribute}</TableCell>
+                            <TableCell onClick={(e) => e.stopPropagation()}>
+                              {removeBtn(`Remove mapping ${m.name}`, () =>
+                                setProvisionMedia((prev) => prev.filter((_, j) => j !== i)),
+                              )}
                             </TableCell>
-                            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>
-                              Attribute
-                            </TableCell>
-                            <TableCell sx={{ width: 40 }} />
                           </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {provisionMedia.map((m, i) => (
-                            <TableRow
-                              key={m._key}
-                              hover
-                              sx={{ cursor: "pointer" }}
-                              onClick={() => {
-                                setEditMediaIdx(i);
-                                setMediaDialogOpen(true);
-                              }}
-                            >
-                              <TableCell sx={{ fontSize: "0.75rem" }}>{m.name}</TableCell>
-                              <TableCell sx={{ fontSize: "0.75rem" }}>
-                                {dropdownsLoaded ? mediaLabel(m.mediatypeid) : m.mediatypeid}
-                              </TableCell>
-                              <TableCell sx={{ fontSize: "0.75rem" }}>{m.attribute}</TableCell>
-                              <TableCell onClick={(e) => e.stopPropagation()}>
-                                <Tooltip title="Remove">
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() =>
-                                      setProvisionMedia((prev) => prev.filter((_, j) => j !== i))
-                                    }
-                                  >
-                                    <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                                  </IconButton>
-                                </Tooltip>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </Box>
-                </Stack>
-              </Box>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+              </div>
             )}
 
-            {/* ── Advanced ── */}
-            <Box>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" }}
-              >
-                Advanced configuration
-              </Typography>
-              <Divider sx={{ my: 1 }} />
-              <Stack spacing={1.5}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      size="small"
-                      checked={form.start_tls === "1"}
-                      onChange={(_, v) => set("start_tls", v ? "1" : "0")}
-                    />
-                  }
-                  label={<Typography variant="body2">StartTLS</Typography>}
-                />
-                <TextField
-                  size="small"
-                  label="Search filter"
+            <div className="flex flex-col gap-3 border-t border-border pt-4">
+              <p className="text-sm font-semibold text-text">Advanced configuration</p>
+              <CheckRow
+                label="StartTLS"
+                checked={form.start_tls === "1"}
+                onChange={(v) => set("start_tls", v ? "1" : "0")}
+              />
+              <Field label="Search filter">
+                <Input
                   value={form.search_filter}
                   onChange={(e) => set("search_filter", e.target.value)}
-                  fullWidth
                   placeholder="(%(attr)=%(user))"
                 />
-              </Stack>
-            </Box>
-          </Stack>
+              </Field>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setTestOpen(true)}
+              disabled={!(form.host && form.base_dn && form.search_attribute)}
+            >
+              Test
+            </Button>
+            <Button onClick={() => void onSave()} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : editId ? "Update" : "Add"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="outlined"
-            onClick={() => setTestOpen(true)}
-            disabled={!(form.host && form.base_dn && form.search_attribute)}
-          >
-            Test
-          </Button>
-          <Button variant="contained" onClick={onSave} disabled={saving}>
-            {saving ? <CircularProgress size={14} /> : editId ? "Update" : "Add"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
-      {/* Test credentials dialog */}
-      <Dialog open={testOpen} onClose={() => setTestOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Test LDAP connection</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Dialog open={testOpen} onOpenChange={(v) => !v && setTestOpen(false)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Test LDAP connection</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-text-muted">
             Binds to the LDAP server and attempts to authenticate this user.
-          </Typography>
-          <Stack spacing={2}>
-            <TextField
-              size="small"
-              label="LDAP username"
-              value={testUsername}
-              onChange={(e) => setTestUsername(e.target.value)}
-              fullWidth
-              autoFocus
-            />
-            <TextField
-              size="small"
-              label="Password"
-              type="password"
-              value={testPassword}
-              onChange={(e) => setTestPassword(e.target.value)}
-              fullWidth
-            />
-          </Stack>
+          </p>
+          <div className="flex flex-col gap-4">
+            <Field label="LDAP username">
+              <Input
+                value={testUsername}
+                onChange={(e) => setTestUsername(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <Field label="Password">
+              <Input
+                type="password"
+                value={testPassword}
+                onChange={(e) => setTestPassword(e.target.value)}
+              />
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTestOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onTest()}
+              disabled={testing || !testUsername || !testPassword}
+            >
+              {testing ? <Loader2 className="size-4 animate-spin" /> : "Test"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setTestOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onTest}
-            disabled={testing || !testUsername || !testPassword}
-          >
-            {testing ? <CircularProgress size={14} /> : "Test"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
-      {/* Sub-dialogs */}
       <GroupMappingDialog
         open={groupDialogOpen}
         initial={editGroupIdx !== null ? provisionGroups[editGroupIdx] : undefined}

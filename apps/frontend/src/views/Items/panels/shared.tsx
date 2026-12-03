@@ -1,27 +1,23 @@
 "use client";
-import ClearIcon from "@mui/icons-material/Clear";
+import { AlertTriangle, Info, Loader2, X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Combobox } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
 import {
-  Autocomplete,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Divider,
-  FormControl,
-  FormControlLabel,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from "@mui/material";
-import { useEffect, useState } from "react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import type { Host } from "../../../app/api";
 import { api } from "../../../app/api";
 import { generateId } from "../../../app/utils";
-import { SearchableSelect } from "../../../components/SearchableSelect";
 import { operators } from "../../Triggers/shared";
 import { severities } from "../shared";
 
@@ -49,6 +45,156 @@ export type PanelProps = {
   onSuccess: () => void;
 };
 
+// Label + control + optional hint, the one form-row shape used by every panel.
+export const Field = ({
+  label,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  hint?: string;
+  children: (id: string) => ReactNode;
+  className?: string;
+}) => {
+  const id = useId();
+  return (
+    <div className={className ?? "flex min-w-0 flex-1 flex-col gap-1.5"}>
+      <Label htmlFor={id}>{label}</Label>
+      {children(id)}
+      {hint && <p className="text-xs text-text-muted">{hint}</p>}
+    </div>
+  );
+};
+
+// Info/warning callout, shared by every panel that explains a prerequisite or
+// caveat (agent config flags, required interfaces, etc.) — the same visual
+// pattern as Items/index.tsx's per-item-type ITEM_TYPE_META banners.
+export const Banner = ({ tone, children }: { tone: "info" | "warning"; children: ReactNode }) => (
+  <div
+    className={
+      tone === "info"
+        ? "flex items-start gap-2 rounded-[var(--radius-md)] border border-info/30 bg-info-soft px-3 py-2 text-sm text-info"
+        : "flex items-start gap-2 rounded-[var(--radius-md)] border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
+    }
+  >
+    {tone === "info" ? (
+      <Info className="mt-0.5 size-4 shrink-0" />
+    ) : (
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+    )}
+    <span>{children}</span>
+  </div>
+);
+
+export type KeyValuePair = { _key: string; name: string; value: string };
+
+// Editable name/value row list — request headers and query fields on the
+// HTTP panel, script parameters on the Zabbix Script and Browser panels.
+export const KeyValueListEditor = ({
+  label,
+  namePlaceholder,
+  addLabel,
+  items,
+  onChange,
+}: {
+  label: string;
+  namePlaceholder: string;
+  addLabel: string;
+  items: KeyValuePair[];
+  onChange: (updater: (prev: KeyValuePair[]) => KeyValuePair[]) => void;
+}) => (
+  <div>
+    <p className="mb-1 text-xs text-text-muted">{label}</p>
+    <div className="flex flex-col gap-2">
+      {items.map((item, i) => (
+        <div key={item._key} className="flex items-center gap-2">
+          <Input
+            placeholder={namePlaceholder}
+            value={item.name}
+            className="flex-1"
+            onChange={(e) =>
+              onChange((p) => p.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))
+            }
+          />
+          <Input
+            placeholder="value"
+            value={item.value}
+            className="flex-[2]"
+            onChange={(e) =>
+              onChange((p) => p.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))
+            }
+          />
+          <button
+            type="button"
+            aria-label="Remove"
+            onClick={() => onChange((p) => p.filter((_, j) => j !== i))}
+            className="cursor-pointer rounded p-1 text-text-faint hover:text-danger"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="self-start"
+        onClick={() => onChange((p) => [...p, { _key: generateId(), name: "", value: "" }])}
+      >
+        {addLabel}
+      </Button>
+    </div>
+  </div>
+);
+
+export const TextField = ({
+  label,
+  hint,
+  value,
+  onChange,
+  placeholder,
+  className,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  className?: string;
+}) => (
+  <Field label={label} hint={hint} className={className}>
+    {(id) => (
+      <Input
+        id={id}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    )}
+  </Field>
+);
+
+export const SwitchRow = ({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) => {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Label htmlFor={id} className="cursor-pointer text-sm font-normal">
+        {label}
+      </Label>
+    </div>
+  );
+};
+
 export const HostSelect = ({
   label,
   value,
@@ -62,24 +208,17 @@ export const HostSelect = ({
   hosts: Host[];
   hostsLoading: boolean;
 }) => (
-  <FormControl size="small" fullWidth>
-    <InputLabel>{label}</InputLabel>
-    <SearchableSelect
-      label={label}
+  <div className="flex flex-col gap-1.5">
+    <Label>{label}</Label>
+    <Combobox
+      aria-label={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={hostsLoading}
-      startAdornment={
-        hostsLoading ? <CircularProgress size={14} sx={{ ml: 1, mr: 0.5 }} /> : undefined
-      }
-    >
-      {hosts.map((h) => (
-        <MenuItem key={h.hostid} value={h.host}>
-          {h.host}
-        </MenuItem>
-      ))}
-    </SearchableSelect>
-  </FormControl>
+      onChange={onChange}
+      loading={hostsLoading}
+      placeholder="Select a host…"
+      options={hosts.map((h) => ({ value: h.host, label: h.host }))}
+    />
+  </div>
 );
 
 export const MultiHostSelect = ({
@@ -95,41 +234,18 @@ export const MultiHostSelect = ({
   hosts: Host[];
   hostsLoading: boolean;
 }) => (
-  <Autocomplete
-    multiple
-    disableCloseOnSelect
-    size="small"
-    options={hosts}
-    value={value}
-    onChange={(_, v) => onChange(v)}
-    getOptionLabel={(o) => o.host}
-    isOptionEqualToValue={(o, v) => o.hostid === v.hostid}
-    loading={hostsLoading}
-    renderInput={(params) => (
-      <TextField
-        {...params}
-        slotProps={{
-          input: {
-            ...params.slotProps.input,
-            endAdornment: (
-              <>
-                {hostsLoading && <CircularProgress size={14} />}
-                {params.slotProps.input.endAdornment}
-              </>
-            ),
-          },
-        }}
-        label={label}
-        placeholder={value.length > 0 ? "" : "Select hosts…"}
-      />
-    )}
-    renderValue={(value, getItemProps) =>
-      value.map((opt, index) => {
-        const { key, ...tagProps } = getItemProps({ index });
-        return <Chip key={key} label={opt.host} size="small" {...tagProps} />;
-      })
-    }
-  />
+  <div className="flex flex-col gap-1.5">
+    <Label className="flex items-center gap-2">
+      {label}
+      {hostsLoading && <Loader2 className="size-3.5 animate-spin text-text-faint" />}
+    </Label>
+    <MultiSelect
+      placeholder="Select hosts…"
+      options={hosts.map((h) => ({ value: h.hostid, label: h.host }))}
+      value={value.map((h) => h.hostid)}
+      onChange={(ids) => onChange(hosts.filter((h) => ids.includes(h.hostid)))}
+    />
+  </div>
 );
 
 export const CustomIntervalsEditor = ({
@@ -139,80 +255,70 @@ export const CustomIntervalsEditor = ({
   intervals: CustomInterval[];
   onChange: (v: CustomInterval[]) => void;
 }) => (
-  <Box>
-    <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: "block" }}>
+  <div className="flex flex-col gap-2">
+    <p className="text-xs text-text-muted">
       Custom intervals (override the update interval for specific time windows)
-    </Typography>
-    <Stack spacing={1}>
-      {intervals.map((ci, i) => (
-        <Stack sx={{ alignItems: "flex-start" }} key={ci._key} direction="row" spacing={1}>
-          <TextField
-            select
-            size="small"
-            label="Type"
+    </p>
+    {intervals.map((ci, i) => (
+      <div key={ci._key} className="flex items-start gap-2">
+        <div className="flex w-32 shrink-0 flex-col gap-1.5">
+          <Select
             value={ci.type}
-            sx={{ minWidth: 120 }}
-            onChange={(e) =>
+            onValueChange={(v) =>
               onChange(
                 intervals.map((r, j) =>
-                  j === i
-                    ? { ...r, type: e.target.value as "flexible" | "scheduling", period: "" }
-                    : r,
+                  j === i ? { ...r, type: v as "flexible" | "scheduling", period: "" } : r,
                 ),
               )
             }
           >
-            <MenuItem value="flexible">Flexible</MenuItem>
-            <MenuItem value="scheduling">Scheduling</MenuItem>
-          </TextField>
+            <SelectTrigger aria-label="Interval type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="flexible">Flexible</SelectItem>
+              <SelectItem value="scheduling">Scheduling</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <TextField
+          label={ci.type === "scheduling" ? "Schedule expression" : "Interval"}
+          value={ci.interval}
+          placeholder={ci.type === "scheduling" ? "wd1-5h9" : "50s"}
+          hint={ci.type === "scheduling" ? "e.g. wd1-5h9 = Mon–Fri at 09:00" : "e.g. 50s"}
+          onChange={(v) => onChange(intervals.map((r, j) => (j === i ? { ...r, interval: v } : r)))}
+        />
+        {ci.type === "flexible" && (
           <TextField
-            size="small"
-            label={ci.type === "scheduling" ? "Schedule expression" : "Interval"}
-            value={ci.interval}
-            sx={{ flex: 1 }}
-            placeholder={ci.type === "scheduling" ? "wd1-5h9" : "50s"}
-            helperText={ci.type === "scheduling" ? "e.g. wd1-5h9 = Mon–Fri at 09:00" : "e.g. 50s"}
-            onChange={(e) =>
-              onChange(intervals.map((r, j) => (j === i ? { ...r, interval: e.target.value } : r)))
-            }
+            label="Period"
+            value={ci.period}
+            placeholder="1-7,00:00-24:00"
+            hint="days,HH:MM-HH:MM e.g. 1-5,09:00-18:00"
+            onChange={(v) => onChange(intervals.map((r, j) => (j === i ? { ...r, period: v } : r)))}
           />
-          {ci.type === "flexible" && (
-            <TextField
-              size="small"
-              label="Period"
-              value={ci.period}
-              sx={{ flex: 1.5 }}
-              placeholder="1-7,00:00-24:00"
-              helperText="days,HH:MM-HH:MM e.g. 1-5,09:00-18:00"
-              onChange={(e) =>
-                onChange(intervals.map((r, j) => (j === i ? { ...r, period: e.target.value } : r)))
-              }
-            />
-          )}
-          <IconButton
-            size="small"
-            sx={{ mt: 0.5 }}
-            onClick={() => onChange(intervals.filter((_, j) => j !== i))}
-          >
-            <ClearIcon fontSize="small" />
-          </IconButton>
-        </Stack>
-      ))}
-      <Button
-        size="small"
-        variant="text"
-        sx={{ alignSelf: "flex-start", fontSize: "0.75rem" }}
-        onClick={() =>
-          onChange([
-            ...intervals,
-            { _key: generateId(), type: "flexible", interval: "", period: "" },
-          ])
-        }
-      >
-        + Add custom interval
-      </Button>
-    </Stack>
-  </Box>
+        )}
+        <button
+          type="button"
+          aria-label="Remove custom interval"
+          onClick={() => onChange(intervals.filter((_, j) => j !== i))}
+          className="mt-6 cursor-pointer rounded p-1.5 text-text-faint hover:text-danger"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+    ))}
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="self-start"
+      onClick={() =>
+        onChange([...intervals, { _key: generateId(), type: "flexible", interval: "", period: "" }])
+      }
+    >
+      + Add custom interval
+    </Button>
+  </div>
 );
 
 export const TimeoutSelector = ({
@@ -226,37 +332,35 @@ export const TimeoutSelector = ({
   onModeChange: (m: "global" | "override") => void;
   onValueChange: (v: string) => void;
 }) => (
-  <Stack sx={{ alignItems: "center" }} direction="row" spacing={1}>
-    <Typography variant="body2" color="text.secondary" sx={{ minWidth: 80 }}>
-      Timeout
-    </Typography>
+  <div className="flex flex-wrap items-center gap-2">
+    <span className="min-w-20 text-sm text-text-muted">Timeout</span>
     <Button
-      size="small"
-      variant={mode === "global" ? "contained" : "outlined"}
+      type="button"
+      size="sm"
+      variant={mode === "global" ? "default" : "outline"}
       onClick={() => onModeChange("global")}
-      sx={{ minWidth: 72 }}
     >
       Global
     </Button>
     <Button
-      size="small"
-      variant={mode === "override" ? "contained" : "outlined"}
+      type="button"
+      size="sm"
+      variant={mode === "override" ? "default" : "outline"}
       onClick={() => onModeChange("override")}
-      sx={{ minWidth: 80 }}
     >
       Override
     </Button>
     {mode === "override" && (
-      <TextField
-        size="small"
-        value={value}
-        onChange={(e) => onValueChange(e.target.value)}
-        placeholder="3s"
-        helperText="e.g. 3s, 10s, 30s"
-        sx={{ maxWidth: 140 }}
-      />
+      <div className="w-36">
+        <Input
+          aria-label="Timeout"
+          value={value}
+          onChange={(e) => onValueChange(e.target.value)}
+          placeholder="3s"
+        />
+      </div>
     )}
-  </Stack>
+  </div>
 );
 
 export const CommonFields = ({
@@ -285,57 +389,51 @@ export const CommonFields = ({
   withUnits?: boolean;
 }) => (
   <>
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+    <div className="flex flex-col gap-4 sm:flex-row">
       <TextField
-        size="small"
         label="Update interval *"
         value={delay}
-        onChange={(e) => setDelay(e.target.value)}
+        onChange={setDelay}
         placeholder="1m"
-        helperText="e.g. 30s, 1m, 5m, 1h"
-        fullWidth
+        hint="e.g. 30s, 1m, 5m, 1h"
       />
       {withUnits && setUnits && units !== undefined && (
         <TextField
-          size="small"
           label="Units"
           value={units}
-          onChange={(e) => setUnits(e.target.value)}
+          onChange={setUnits}
           placeholder="%, B, bps, rpm…"
-          helperText="Displayed after the value"
-          fullWidth
+          hint="Displayed after the value"
         />
       )}
-    </Stack>
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+    </div>
+    <div className="flex flex-col gap-4 sm:flex-row">
       <TextField
-        size="small"
         label="History"
         value={history}
-        onChange={(e) => setHistory(e.target.value)}
+        onChange={setHistory}
         placeholder="31d"
-        helperText="Keep raw data for (e.g. 7d, 31d, 0 = don't store)"
-        fullWidth
+        hint="Keep raw data for (e.g. 7d, 31d, 0 = don't store)"
       />
       <TextField
-        size="small"
         label="Trends"
         value={trends}
-        onChange={(e) => setTrends(e.target.value)}
+        onChange={setTrends}
         placeholder="365d"
-        helperText="Keep hourly aggregates for (e.g. 365d, 0 = don't store)"
-        fullWidth
+        hint="Keep hourly aggregates for (e.g. 365d, 0 = don't store)"
       />
-    </Stack>
-    <TextField
-      size="small"
-      label="Description"
-      value={description}
-      onChange={(e) => setDescription(e.target.value)}
-      placeholder="Optional notes about this item"
-      multiline
-      minRows={2}
-    />
+    </div>
+    <Field label="Description">
+      {(id) => (
+        <Textarea
+          id={id}
+          rows={2}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Optional notes about this item"
+        />
+      )}
+    </Field>
   </>
 );
 
@@ -378,86 +476,82 @@ export const TriggerToggleFields = ({
   const isNumeric = NUMERIC_VALUE_TYPES.has(valueType);
   return (
     <>
-      <FormControlLabel
-        control={
-          <Switch
-            checked={createTrigger}
-            onChange={(e) => setCreateTrigger(e.target.checked)}
-            size="small"
-          />
-        }
-        label="Auto-create trigger"
-      />
+      <SwitchRow checked={createTrigger} onChange={setCreateTrigger} label="Auto-create trigger" />
       {createTrigger && (
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+        <div className="flex flex-col gap-4 sm:flex-row">
           {isNumeric ? (
             <>
+              <Field label="Operator" className="flex w-28 shrink-0 flex-col gap-1.5">
+                {(id) => (
+                  <Select value={triggerOperator} onValueChange={setTriggerOperator}>
+                    <SelectTrigger id={id}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {operators.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
               <TextField
-                select
-                size="small"
-                label="Operator"
-                value={triggerOperator}
-                onChange={(e) => setTriggerOperator(e.target.value)}
-                sx={{ minWidth: 90 }}
-              >
-                {operators.map((o) => (
-                  <MenuItem key={o.value} value={o.value}>
-                    {o.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                size="small"
                 label="Threshold"
                 value={triggerThreshold}
-                onChange={(e) => setTriggerThreshold(e.target.value)}
+                onChange={setTriggerThreshold}
                 placeholder="e.g. 90"
-                helperText="Leave blank to alert on no data instead"
-                fullWidth
+                hint="Leave blank to alert on no data instead"
               />
             </>
           ) : (
             <>
+              <Field label="Match type" className="flex w-44 shrink-0 flex-col gap-1.5">
+                {(id) => (
+                  <Select value={triggerMatchType} onValueChange={setTriggerMatchType}>
+                    <SelectTrigger id={id}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MATCH_TYPES.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
               <TextField
-                select
-                size="small"
-                label="Match type"
-                value={triggerMatchType}
-                onChange={(e) => setTriggerMatchType(e.target.value)}
-                sx={{ minWidth: 170 }}
-              >
-                {MATCH_TYPES.map((m) => (
-                  <MenuItem key={m.value} value={m.value}>
-                    {m.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                size="small"
                 label="Pattern"
                 value={triggerPattern}
-                onChange={(e) => setTriggerPattern(e.target.value)}
+                onChange={setTriggerPattern}
                 placeholder="e.g. ERROR"
-                helperText="Leave blank to alert on no data instead"
-                fullWidth
+                hint="Leave blank to alert on no data instead"
               />
             </>
           )}
-          <TextField
-            select
-            size="small"
-            label="Severity"
-            value={triggerPriority}
-            onChange={(e) => setTriggerPriority(Number(e.target.value))}
-            sx={{ minWidth: 130 }}
-          >
-            {severities.map((s) => (
-              <MenuItem key={s.value} value={s.value}>
-                {s.label}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Stack>
+          <Field label="Severity" className="flex w-36 shrink-0 flex-col gap-1.5">
+            {(id) => (
+              <Select
+                value={String(triggerPriority)}
+                onValueChange={(v) => setTriggerPriority(Number(v))}
+              >
+                <SelectTrigger id={id}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {severities.map((s) => (
+                    <SelectItem key={s.value} value={String(s.value)}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+        </div>
       )}
     </>
   );
@@ -469,12 +563,7 @@ export const EnabledSwitch = ({
 }: {
   value: boolean;
   onChange: (v: boolean) => void;
-}) => (
-  <FormControlLabel
-    control={<Switch checked={value} onChange={(_, v) => onChange(v)} size="small" />}
-    label={<Typography variant="body2">Enabled</Typography>}
-  />
-);
+}) => <SwitchRow checked={value} onChange={onChange} label="Enabled" />;
 
 export const TeamTagSwitch = ({
   value,
@@ -482,12 +571,7 @@ export const TeamTagSwitch = ({
 }: {
   value: boolean;
   onChange: (v: boolean) => void;
-}) => (
-  <FormControlLabel
-    control={<Switch checked={value} onChange={(_, v) => onChange(v)} size="small" />}
-    label={<Typography variant="body2">Tag with my team</Typography>}
-  />
-);
+}) => <SwitchRow checked={value} onChange={onChange} label="Tag with my team" />;
 
 export const useCommonItemState = (options?: { defaultTrends?: string }) => {
   const defaultTrends = options?.defaultTrends ?? "365d";
@@ -590,18 +674,7 @@ export const BulkModeToggle = ({
 }: {
   value: boolean;
   onChange: (v: boolean) => void;
-}) => (
-  <FormControlLabel
-    control={
-      <Switch checked={value} onChange={(_, v) => onChange(v)} size="small" color="secondary" />
-    }
-    label={
-      <Typography variant="body2" color={value ? "secondary" : "text.secondary"}>
-        Bulk mode (add to multiple hosts)
-      </Typography>
-    }
-  />
-);
+}) => <SwitchRow checked={value} onChange={onChange} label="Bulk mode (add to multiple hosts)" />;
 
 type InlineItem = { itemid: string; name: string; key_: string; delay: string };
 
@@ -637,48 +710,28 @@ export const InlineItemsList = ({
     return null;
   }
   return (
-    <Box>
-      <Divider sx={{ mb: 1 }} />
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ display: "block", mb: 0.75, fontWeight: 600 }}
-      >
+    <div className="border-t border-border pt-3">
+      <p className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-text-muted">
+        {loading && <Loader2 className="size-3.5 animate-spin" />}
         {loading
           ? "Loading existing items…"
           : `${items.length} existing item${items.length === 1 ? "" : "s"} on this host`}
-      </Typography>
-      {loading && <CircularProgress size={14} />}
+      </p>
       {!loading && items.length > 0 && (
-        <Stack spacing={0.25}>
+        <ul className="flex flex-col gap-0.5">
           {items.map((it) => (
-            <Box key={it.itemid} sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>
-              <Typography
-                variant="caption"
-                sx={{
-                  fontFamily: "monospace",
-                  color: "text.secondary",
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  flex: 1,
-                }}
-              >
+            <li key={it.itemid} className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-text-muted">
                 {it.key_}
-              </Typography>
-              <Typography variant="caption" color="text.disabled" sx={{ flexShrink: 0 }}>
-                {it.name}
-              </Typography>
-            </Box>
+              </span>
+              <span className="shrink-0 text-xs text-text-faint">{it.name}</span>
+            </li>
           ))}
-        </Stack>
+        </ul>
       )}
       {!loading && items.length === 0 && (
-        <Typography variant="caption" color="text.disabled">
-          No items yet on this host.
-        </Typography>
+        <p className="text-xs text-text-faint">No items yet on this host.</p>
       )}
-    </Box>
+    </div>
   );
 };

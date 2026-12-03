@@ -1,47 +1,36 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import CloseIcon from "@mui/icons-material/Close";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import { Loader2, Pencil, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import Link from "next/link";
+import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Stack,
-  Tab,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tabs,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import type { Dispatch, SetStateAction } from "react";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import type { TemplateItem } from "../../app/api/types";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { generateId } from "../../app/utils";
-import { FilterSearchField } from "../../components/FilterBar";
-import { SearchableSelect } from "../../components/SearchableSelect";
 import { ConfirmDelete, type DcTemplate, type TemplateGroup } from "./shared";
 
 type TemplateDetail = {
@@ -54,6 +43,7 @@ type TemplateDetail = {
   linked_templates: Array<{ templateid: string; name: string }>;
   tags: Array<{ tag: string; value: string }>;
   macros: Array<{ macro: string; value: string; description: string }>;
+  hosts?: Array<{ hostid: string; host: string; name: string }>;
 };
 
 const makeEmptyTemplateForm = () => ({
@@ -66,6 +56,36 @@ const makeEmptyTemplateForm = () => ({
   macros: [] as Array<{ _key: string; macro: string; value: string; description: string }>,
 });
 
+const IconBtn = ({
+  label,
+  onClick,
+  danger,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  children: React.ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={
+          danger
+            ? "cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+            : "cursor-pointer rounded p-1 text-text-muted hover:text-text"
+        }
+      >
+        {children}
+      </button>
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+);
+
 const TemplateRow = ({
   t,
   onOpenDetail,
@@ -75,55 +95,45 @@ const TemplateRow = ({
   onOpenDetail: (t: DcTemplate) => void;
   onDeleteRequest: (t: DcTemplate) => void;
 }) => (
-  <TableRow hover>
+  <TableRow>
+    <TableCell className="font-medium">{t.name}</TableCell>
     <TableCell>
-      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-        {t.name}
-      </Typography>
-    </TableCell>
-    <TableCell>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.4 }}>
+      <div className="flex flex-wrap gap-1">
         {t.groups.map((g) => (
-          <Chip
-            key={g.groupid}
-            label={g.name}
-            size="small"
-            variant="outlined"
-            sx={{ height: 16, fontSize: "0.6rem" }}
-          />
+          <Badge key={g.groupid} variant="neutral">
+            {g.name}
+          </Badge>
         ))}
-      </Box>
+      </div>
     </TableCell>
     <TableCell>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.4 }}>
+      <div className="flex flex-wrap gap-1">
         {t.linked_templates.map((lt) => (
-          <Chip
-            key={lt.templateid}
-            label={lt.name}
-            size="small"
-            sx={{ height: 16, fontSize: "0.6rem" }}
-          />
+          <Badge key={lt.templateid} variant="accent">
+            {lt.name}
+          </Badge>
         ))}
-        {t.linked_templates.length === 0 && (
-          <Typography variant="caption" color="text.disabled">
-            —
-          </Typography>
-        )}
-      </Box>
+        {t.linked_templates.length === 0 && <span className="text-text-faint">—</span>}
+      </div>
+    </TableCell>
+    <TableCell className="tabular-nums">
+      {t.host_count ? (
+        t.host_count
+      ) : (
+        <span className="text-text-faint" title="No host uses this template">
+          0
+        </span>
+      )}
     </TableCell>
     <TableCell>
-      <Stack direction="row" spacing={0.5}>
-        <Tooltip title="View / Edit">
-          <IconButton size="small" onClick={() => void onOpenDetail(t)}>
-            <EditOutlinedIcon sx={{ fontSize: 15 }} />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Delete">
-          <IconButton size="small" color="error" onClick={() => onDeleteRequest(t)}>
-            <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-          </IconButton>
-        </Tooltip>
-      </Stack>
+      <div className="flex gap-0.5">
+        <IconBtn label={`View / edit ${t.name}`} onClick={() => void onOpenDetail(t)}>
+          <Pencil className="size-[15px]" />
+        </IconBtn>
+        <IconBtn label={`Delete ${t.name}`} danger onClick={() => onDeleteRequest(t)}>
+          <Trash2 className="size-[15px]" />
+        </IconBtn>
+      </div>
     </TableCell>
   </TableRow>
 );
@@ -140,81 +150,77 @@ type TemplateFormState = {
   macros: MacroEntry[];
 };
 
+const RemoveBtn = ({ onClick }: { onClick: () => void }) => (
+  <button
+    type="button"
+    aria-label="Remove row"
+    onClick={onClick}
+    className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+  >
+    <Trash2 className="size-3.5" />
+  </button>
+);
+
 const TagsEditor = ({
   tags,
   onChange,
-  fieldWidth = 200,
 }: {
   tags: TagEntry[];
   onChange: (updater: (tags: TagEntry[]) => TagEntry[]) => void;
-  fieldWidth?: number;
 }) => (
-  <Box>
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+  <div className="flex flex-col gap-2">
+    <p className="text-sm text-text-muted">
       Template-level tags applied to all problems from this template:
-    </Typography>
+    </p>
     {tags.map((tag, idx) => (
-      <Stack key={tag._key} direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
-        <TextField
-          size="small"
-          label="Name"
+      <div key={tag._key} className="flex items-center gap-2">
+        <Input
+          aria-label="Tag name"
+          placeholder="Name"
           value={tag.tag}
           onChange={(e) =>
             onChange((prev) => prev.map((t, i) => (i === idx ? { ...t, tag: e.target.value } : t)))
           }
-          sx={{ width: fieldWidth }}
         />
-        <TextField
-          size="small"
-          label="Value"
+        <Input
+          aria-label="Tag value"
+          placeholder="Value"
           value={tag.value}
           onChange={(e) =>
             onChange((prev) =>
               prev.map((t, i) => (i === idx ? { ...t, value: e.target.value } : t)),
             )
           }
-          sx={{ width: fieldWidth }}
         />
-        <IconButton
-          size="small"
-          color="error"
-          onClick={() => onChange((prev) => prev.filter((_, i) => i !== idx))}
-        >
-          <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-        </IconButton>
-      </Stack>
+        <RemoveBtn onClick={() => onChange((prev) => prev.filter((_, i) => i !== idx))} />
+      </div>
     ))}
-    <Button
-      size="small"
-      variant="outlined"
-      startIcon={<AddOutlinedIcon />}
-      onClick={() => onChange((prev) => [...prev, { _key: generateId(), tag: "", value: "" }])}
-    >
-      Add tag
-    </Button>
-  </Box>
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onChange((prev) => [...prev, { _key: generateId(), tag: "", value: "" }])}
+      >
+        <Plus className="size-4" />
+        Add tag
+      </Button>
+    </div>
+  </div>
 );
 
 const MacrosEditor = ({
   macros,
   onChange,
-  macroWidth = 180,
-  otherWidth = 180,
 }: {
   macros: MacroEntry[];
   onChange: (updater: (macros: MacroEntry[]) => MacroEntry[]) => void;
-  macroWidth?: number;
-  otherWidth?: number;
 }) => (
-  <Box>
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-      User macros defined at the template level:
-    </Typography>
+  <div className="flex flex-col gap-2">
+    <p className="text-sm text-text-muted">User macros defined at the template level:</p>
     {macros.map((macro, idx) => (
-      <Stack key={macro._key} direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
-        <TextField
-          size="small"
-          label="Macro"
+      <div key={macro._key} className="flex items-center gap-2">
+        <Input
+          aria-label="Macro"
           placeholder="{$MACRO_NAME}"
           value={macro.macro}
           onChange={(e) =>
@@ -222,50 +228,46 @@ const MacrosEditor = ({
               prev.map((m, i) => (i === idx ? { ...m, macro: e.target.value } : m)),
             )
           }
-          sx={{ width: macroWidth }}
         />
-        <TextField
-          size="small"
-          label="Value"
+        <Input
+          aria-label="Value"
+          placeholder="Value"
           value={macro.value}
           onChange={(e) =>
             onChange((prev) =>
               prev.map((m, i) => (i === idx ? { ...m, value: e.target.value } : m)),
             )
           }
-          sx={{ width: otherWidth }}
         />
-        <TextField
-          size="small"
-          label="Description"
+        <Input
+          aria-label="Description"
+          placeholder="Description"
           value={macro.description}
           onChange={(e) =>
             onChange((prev) =>
               prev.map((m, i) => (i === idx ? { ...m, description: e.target.value } : m)),
             )
           }
-          sx={{ width: otherWidth }}
         />
-        <IconButton
-          size="small"
-          color="error"
-          onClick={() => onChange((prev) => prev.filter((_, i) => i !== idx))}
-        >
-          <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-        </IconButton>
-      </Stack>
+        <RemoveBtn onClick={() => onChange((prev) => prev.filter((_, i) => i !== idx))} />
+      </div>
     ))}
-    <Button
-      size="small"
-      variant="outlined"
-      startIcon={<AddOutlinedIcon />}
-      onClick={() =>
-        onChange((prev) => [...prev, { _key: generateId(), macro: "", value: "", description: "" }])
-      }
-    >
-      Add macro
-    </Button>
-  </Box>
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          onChange((prev) => [
+            ...prev,
+            { _key: generateId(), macro: "", value: "", description: "" },
+          ])
+        }
+      >
+        <Plus className="size-4" />
+        Add macro
+      </Button>
+    </div>
+  </div>
 );
 
 const TemplateGroupsAndLinksFields = ({
@@ -288,55 +290,66 @@ const TemplateGroupsAndLinksFields = ({
   groupsRequired?: boolean;
 }) => (
   <>
-    <FormControl size="small" fullWidth>
-      <InputLabel>{groupsRequired ? "Template groups *" : "Template groups"}</InputLabel>
-      <SearchableSelect
-        multiple
-        label={groupsRequired ? "Template groups *" : "Template groups"}
+    <div className="flex flex-col gap-1.5">
+      <Label>{groupsRequired ? "Template groups *" : "Template groups"}</Label>
+      <MultiSelect
+        options={tplGroups.map((g) => ({ value: g.groupid, label: g.name }))}
         value={groupIds}
-        onChange={(e) => onGroupIdsChange(e.target.value as string[])}
-        renderValue={(selected) => (
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-            {(selected as string[]).map((id) => {
-              const g = tplGroups.find((g) => g.groupid === id);
-              return <Chip key={id} label={g?.name ?? id} size="small" sx={{ height: 20 }} />;
-            })}
-          </Box>
-        )}
-      >
-        {tplGroups.map((g) => (
-          <MenuItem key={g.groupid} value={g.groupid}>
-            {g.name}
-          </MenuItem>
-        ))}
-      </SearchableSelect>
-    </FormControl>
-    <FormControl size="small" fullWidth>
-      <InputLabel>Linked templates</InputLabel>
-      <SearchableSelect
-        multiple
-        label="Linked templates"
-        value={templateIds}
-        onChange={(e) => onTemplateIdsChange(e.target.value as string[])}
-        renderValue={(selected) => (
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-            {(selected as string[]).map((id) => {
-              const t = templates.find((t) => t.templateid === id);
-              return <Chip key={id} label={t?.name ?? id} size="small" sx={{ height: 20 }} />;
-            })}
-          </Box>
-        )}
-      >
-        {templates
+        onChange={onGroupIdsChange}
+        placeholder="Select template groups…"
+      />
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <Label>Linked templates</Label>
+      <MultiSelect
+        options={templates
           .filter((t) => t.templateid !== excludeTemplateId)
-          .map((t) => (
-            <MenuItem key={t.templateid} value={t.templateid}>
-              {t.name}
-            </MenuItem>
-          ))}
-      </SearchableSelect>
-    </FormControl>
+          .map((t) => ({ value: t.templateid, label: t.name }))}
+        value={templateIds}
+        onChange={onTemplateIdsChange}
+        placeholder="Select templates to link…"
+      />
+    </div>
   </>
+);
+
+const TemplateBasicFields = ({
+  form,
+  setForm,
+  nameRequired,
+  children,
+}: {
+  form: TemplateFormState;
+  setForm: Dispatch<SetStateAction<TemplateFormState>>;
+  nameRequired: boolean;
+  children: React.ReactNode;
+}) => (
+  <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-1.5">
+      <Label>{nameRequired ? "Template name *" : "Template name"}</Label>
+      <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+      <p className="text-xs text-text-muted">Technical name used in Zabbix API and expressions</p>
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <Label>Visible name</Label>
+      <Input
+        value={form.visible_name}
+        onChange={(e) => setForm((f) => ({ ...f, visible_name: e.target.value }))}
+      />
+      <p className="text-xs text-text-muted">
+        Display name shown in the UI (defaults to template name if empty)
+      </p>
+    </div>
+    {children}
+    <div className="flex flex-col gap-1.5">
+      <Label>Description</Label>
+      <Textarea
+        value={form.description}
+        onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+        rows={3}
+      />
+    </div>
+  </div>
 );
 
 const CreateTemplateDialog = ({
@@ -362,155 +375,90 @@ const CreateTemplateDialog = ({
   saving: boolean;
   onCreate: () => void;
 }) => (
-  <Dialog
-    slotProps={{ paper: { sx: { maxHeight: "90vh" } } }}
-    open={open}
-    onClose={onClose}
-    maxWidth="md"
-    fullWidth
-  >
-    <DialogTitle sx={{ fontWeight: 700, pb: 0 }}>Create template</DialogTitle>
-    <Tabs
-      slotProps={{ indicator: { style: { height: 2 } } }}
-      value={dialogTab}
-      onChange={(_, v) => setDialogTab(v)}
-      sx={{ px: 3, borderBottom: "1px solid", borderColor: "divider", minHeight: 36 }}
-    >
-      <Tab
-        label="Template"
-        sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-      />
-      <Tab
-        label="Tags"
-        sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-      />
-      <Tab
-        label="Macros"
-        sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-      />
-      <Tab
-        label="Value mapping"
-        sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-      />
-    </Tabs>
-    <DialogContent sx={{ minHeight: 300 }}>
-      {dialogTab === 0 && (
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField
-            size="small"
-            label="Template name *"
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            helperText="Technical name used in Zabbix API and expressions"
-          />
-          <TextField
-            size="small"
-            label="Visible name"
-            value={form.visible_name}
-            onChange={(e) => setForm((f) => ({ ...f, visible_name: e.target.value }))}
-            helperText="Display name shown in the UI (defaults to template name if empty)"
-          />
-          <TemplateGroupsAndLinksFields
-            groupIds={form.group_ids}
-            onGroupIdsChange={(ids) => setForm((f) => ({ ...f, group_ids: ids }))}
-            templateIds={form.template_ids}
-            onTemplateIdsChange={(ids) => setForm((f) => ({ ...f, template_ids: ids }))}
-            tplGroups={tplGroups}
-            templates={templates}
-          />
-          <TextField
-            size="small"
-            label="Description"
-            value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            multiline
-            rows={3}
-          />
-        </Stack>
-      )}
-
-      {dialogTab === 1 && (
-        <Box sx={{ mt: 1 }}>
-          <TagsEditor
-            tags={form.tags}
-            onChange={(updater) => setForm((f) => ({ ...f, tags: updater(f.tags) }))}
-            fieldWidth={200}
-          />
-        </Box>
-      )}
-
-      {dialogTab === 2 && (
-        <Box sx={{ mt: 1 }}>
-          <MacrosEditor
-            macros={form.macros}
-            onChange={(updater) => setForm((f) => ({ ...f, macros: updater(f.macros) }))}
-            macroWidth={180}
-            otherWidth={180}
-          />
-        </Box>
-      )}
-
-      {dialogTab === 3 && (
-        <Box sx={{ mt: 2 }}>
-          <Alert severity="info">
-            Value mappings are configured per-item after the template is created. Use the Items view
-            to add value maps to individual items within this template.
-          </Alert>
-        </Box>
-      )}
+  <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>Create template</DialogTitle>
+      </DialogHeader>
+      <Tabs value={String(dialogTab)} onValueChange={(v) => setDialogTab(Number(v))}>
+        <TabsList>
+          <TabsTrigger value="0">Template</TabsTrigger>
+          <TabsTrigger value="1">Tags</TabsTrigger>
+          <TabsTrigger value="2">Macros</TabsTrigger>
+          <TabsTrigger value="3">Value mapping</TabsTrigger>
+        </TabsList>
+        <div className="min-h-[300px] pt-4">
+          <TabsContent value="0">
+            <TemplateBasicFields form={form} setForm={setForm} nameRequired>
+              <TemplateGroupsAndLinksFields
+                groupIds={form.group_ids}
+                onGroupIdsChange={(ids) => setForm((f) => ({ ...f, group_ids: ids }))}
+                templateIds={form.template_ids}
+                onTemplateIdsChange={(ids) => setForm((f) => ({ ...f, template_ids: ids }))}
+                tplGroups={tplGroups}
+                templates={templates}
+              />
+            </TemplateBasicFields>
+          </TabsContent>
+          <TabsContent value="1">
+            <TagsEditor
+              tags={form.tags}
+              onChange={(updater) => setForm((f) => ({ ...f, tags: updater(f.tags) }))}
+            />
+          </TabsContent>
+          <TabsContent value="2">
+            <MacrosEditor
+              macros={form.macros}
+              onChange={(updater) => setForm((f) => ({ ...f, macros: updater(f.macros) }))}
+            />
+          </TabsContent>
+          <TabsContent value="3">
+            <div className="rounded-[var(--radius-md)] border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
+              Value mappings are configured per-item after the template is created. Use the Items
+              view to add value maps to individual items within this template.
+            </div>
+          </TabsContent>
+        </div>
+      </Tabs>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          onClick={onCreate}
+          disabled={saving || !form.name.trim() || form.group_ids.length === 0}
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button
-        variant="contained"
-        onClick={onCreate}
-        disabled={saving || !form.name.trim() || form.group_ids.length === 0}
-      >
-        {saving ? <CircularProgress size={14} /> : "Create"}
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
-const TemplateItemRow = ({
-  item,
-  onEdit,
-  onDeleteRequest,
+const TemplateHostsTab = ({
+  hosts,
 }: {
-  item: TemplateItem;
-  onEdit: (item: TemplateItem) => void;
-  onDeleteRequest: (item: TemplateItem) => void;
-}) => (
-  <TableRow hover>
-    <TableCell>
-      <Typography variant="caption" sx={{ fontWeight: 500 }}>
-        {item.name}
-      </Typography>
-    </TableCell>
-    <TableCell>
-      <Typography variant="caption" sx={{ fontFamily: "monospace", fontSize: "0.68rem" }}>
-        {item.key_}
-      </Typography>
-    </TableCell>
-    <TableCell>
-      <Typography variant="caption">{item.delay}</Typography>
-    </TableCell>
-    <TableCell>
-      <Stack direction="row" spacing={0.3}>
-        <Tooltip title="Edit">
-          <IconButton size="small" onClick={() => onEdit(item)}>
-            <EditOutlinedIcon sx={{ fontSize: 13 }} />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Delete">
-          <IconButton size="small" color="error" onClick={() => onDeleteRequest(item)}>
-            <DeleteOutlineIcon sx={{ fontSize: 13 }} />
-          </IconButton>
-        </Tooltip>
-      </Stack>
-    </TableCell>
-  </TableRow>
-);
+  hosts: Array<{ hostid: string; host: string; name: string }>;
+}) =>
+  hosts.length === 0 ? (
+    <p className="py-6 text-center text-sm text-text-muted">
+      No host uses this template directly. Hosts that get it through another template are not listed
+      here.
+    </p>
+  ) : (
+    <ul className="divide-y divide-border/50">
+      {hosts.map((h) => (
+        <li key={h.hostid}>
+          <Link
+            href={`/hosts?host=${encodeURIComponent(h.host)}`}
+            className="block py-2 text-sm hover:underline"
+          >
+            {h.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 
 const TemplateItemsTab = ({
   tplItems,
@@ -525,59 +473,64 @@ const TemplateItemsTab = ({
   onEditItemRequest: (item: TemplateItem) => void;
   onDeleteItemRequest: (item: TemplateItem) => void;
 }) => (
-  <Box>
-    <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-      <Typography variant="body2" color="text.secondary">
+  <div>
+    <div className="mb-2 flex items-center justify-between">
+      <p className="text-sm text-text-muted">
         Items defined directly on this template (not inherited):
-      </Typography>
-      <Button
-        size="small"
-        variant="outlined"
-        startIcon={<AddOutlinedIcon />}
-        onClick={onAddItemRequest}
-      >
+      </p>
+      <Button variant="outline" size="sm" onClick={onAddItemRequest}>
+        <Plus className="size-4" />
         Add item
       </Button>
-    </Stack>
+    </div>
     {itemsLoading ? (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-        <CircularProgress size={20} />
-      </Box>
+      <div className="flex justify-center py-6">
+        <Loader2 className="size-5 animate-spin text-text-faint" />
+      </div>
     ) : (
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Key</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Interval</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 70 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Key</TableHead>
+            <TableHead>Interval</TableHead>
+            <TableHead className="w-[80px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {tplItems.length === 0 ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={4} className="py-4 text-text-muted">
+                No items found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {tplItems.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4}>
-                  <Typography variant="caption" color="text.disabled">
-                    No items found.
-                  </Typography>
+          ) : (
+            tplItems.map((item) => (
+              <TableRow key={item.itemid}>
+                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell className="font-mono text-xs">{item.key_}</TableCell>
+                <TableCell>{item.delay}</TableCell>
+                <TableCell>
+                  <div className="flex gap-0.5">
+                    <IconBtn label={`Edit ${item.name}`} onClick={() => onEditItemRequest(item)}>
+                      <Pencil className="size-[15px]" />
+                    </IconBtn>
+                    <IconBtn
+                      label={`Delete ${item.name}`}
+                      danger
+                      onClick={() => onDeleteItemRequest(item)}
+                    >
+                      <Trash2 className="size-[15px]" />
+                    </IconBtn>
+                  </div>
                 </TableCell>
               </TableRow>
-            ) : (
-              tplItems.map((item) => (
-                <TemplateItemRow
-                  key={item.itemid}
-                  item={item}
-                  onEdit={onEditItemRequest}
-                  onDeleteRequest={onDeleteItemRequest}
-                />
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+            ))
+          )}
+        </TableBody>
+      </Table>
     )}
-  </Box>
+  </div>
 );
 
 const TemplateDetailDialog = ({
@@ -617,155 +570,101 @@ const TemplateDetailDialog = ({
   onEditItemRequest: (item: TemplateItem) => void;
   onDeleteItemRequest: (item: TemplateItem) => void;
 }) => (
-  <Dialog
-    slotProps={{ paper: { sx: { height: "90vh" } } }}
-    open={open}
-    onClose={onClose}
-    maxWidth="lg"
-    fullWidth
-  >
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          px: 3,
-          py: 1.5,
-          borderBottom: "1px solid",
-          borderColor: "divider",
-          flexShrink: 0,
-        }}
-      >
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-          {detail ? detail.name : "Template detail"}
-        </Typography>
-        <IconButton size="small" onClick={onClose}>
-          <CloseIcon sx={{ fontSize: 18 }} />
-        </IconButton>
-      </Box>
+  <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-4xl">
+      <DialogHeader>
+        <DialogTitle>{detail ? detail.name : "Template detail"}</DialogTitle>
+      </DialogHeader>
 
       {detailLoading && (
-        <Box sx={{ display: "flex", justifyContent: "center", pt: 6 }}>
-          <CircularProgress size={28} />
-        </Box>
+        <div className="flex justify-center py-12">
+          <Loader2 className="size-6 animate-spin text-text-faint" />
+        </div>
       )}
 
       {!detailLoading && detail && (
         <>
-          <Tabs
-            slotProps={{ indicator: { style: { height: 2 } } }}
-            value={detailTab}
-            onChange={(_, v) => setDetailTab(v)}
-            sx={{
-              px: 3,
-              borderBottom: "1px solid",
-              borderColor: "divider",
-              minHeight: 40,
-              mt: 0.5,
-            }}
-          >
-            {["Template", "Tags", "Macros", `Items (${tplItems.length})`].map((label) => (
-              <Tab
-                key={label}
-                label={label}
-                sx={{ fontSize: "0.8rem", textTransform: "none", minHeight: 36, py: 0.5 }}
-              />
-            ))}
+          <Tabs value={String(detailTab)} onValueChange={(v) => setDetailTab(Number(v))}>
+            <TabsList>
+              <TabsTrigger value="0">Template</TabsTrigger>
+              <TabsTrigger value="1">Tags</TabsTrigger>
+              <TabsTrigger value="2">Macros</TabsTrigger>
+              <TabsTrigger value="3">{`Items (${tplItems.length})`}</TabsTrigger>
+              <TabsTrigger value="4">{`Hosts (${detail.hosts?.length ?? 0})`}</TabsTrigger>
+            </TabsList>
+            <div className="min-h-[320px] pt-4">
+              <TabsContent value="0">
+                <TemplateBasicFields form={editForm} setForm={setEditForm} nameRequired={false}>
+                  <TemplateGroupsAndLinksFields
+                    groupIds={editForm.group_ids}
+                    onGroupIdsChange={(ids) => setEditForm((f) => ({ ...f, group_ids: ids }))}
+                    templateIds={editForm.template_ids}
+                    onTemplateIdsChange={(ids) => setEditForm((f) => ({ ...f, template_ids: ids }))}
+                    tplGroups={tplGroups}
+                    templates={templates}
+                    excludeTemplateId={detail.templateid}
+                    groupsRequired={false}
+                  />
+                </TemplateBasicFields>
+              </TabsContent>
+              <TabsContent value="1">
+                <TagsEditor
+                  tags={editForm.tags}
+                  onChange={(updater) => setEditForm((f) => ({ ...f, tags: updater(f.tags) }))}
+                />
+              </TabsContent>
+              <TabsContent value="2">
+                <MacrosEditor
+                  macros={editForm.macros}
+                  onChange={(updater) => setEditForm((f) => ({ ...f, macros: updater(f.macros) }))}
+                />
+              </TabsContent>
+              <TabsContent value="3">
+                <TemplateItemsTab
+                  tplItems={tplItems}
+                  itemsLoading={itemsLoading}
+                  onAddItemRequest={onAddItemRequest}
+                  onEditItemRequest={onEditItemRequest}
+                  onDeleteItemRequest={onDeleteItemRequest}
+                />
+              </TabsContent>
+              <TabsContent value="4">
+                <TemplateHostsTab hosts={detail.hosts ?? []} />
+              </TabsContent>
+            </div>
           </Tabs>
 
-          <Box sx={{ flex: 1, overflow: "auto", px: 3, py: 2 }}>
-            {detailTab === 0 && (
-              <Stack spacing={2}>
-                <TextField
-                  size="small"
-                  label="Template name"
-                  value={editForm.name}
-                  onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                  helperText="Technical name used in Zabbix API and expressions"
-                />
-                <TextField
-                  size="small"
-                  label="Visible name"
-                  value={editForm.visible_name}
-                  onChange={(e) => setEditForm((f) => ({ ...f, visible_name: e.target.value }))}
-                  helperText="Display name (defaults to template name if empty)"
-                />
-                <TemplateGroupsAndLinksFields
-                  groupIds={editForm.group_ids}
-                  onGroupIdsChange={(ids) => setEditForm((f) => ({ ...f, group_ids: ids }))}
-                  templateIds={editForm.template_ids}
-                  onTemplateIdsChange={(ids) => setEditForm((f) => ({ ...f, template_ids: ids }))}
-                  tplGroups={tplGroups}
-                  templates={templates}
-                  excludeTemplateId={detail.templateid}
-                  groupsRequired={false}
-                />
-                <TextField
-                  size="small"
-                  label="Description"
-                  value={editForm.description}
-                  onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-                  multiline
-                  rows={3}
-                />
-              </Stack>
-            )}
-
-            {detailTab === 1 && (
-              <TagsEditor
-                tags={editForm.tags}
-                onChange={(updater) => setEditForm((f) => ({ ...f, tags: updater(f.tags) }))}
-                fieldWidth={180}
-              />
-            )}
-
-            {detailTab === 2 && (
-              <MacrosEditor
-                macros={editForm.macros}
-                onChange={(updater) => setEditForm((f) => ({ ...f, macros: updater(f.macros) }))}
-                macroWidth={160}
-                otherWidth={140}
-              />
-            )}
-
-            {detailTab === 3 && (
-              <TemplateItemsTab
-                tplItems={tplItems}
-                itemsLoading={itemsLoading}
-                onAddItemRequest={onAddItemRequest}
-                onEditItemRequest={onEditItemRequest}
-                onDeleteItemRequest={onDeleteItemRequest}
-              />
-            )}
-          </Box>
-
-          {detailTab !== 3 && (
-            <>
-              <Divider />
-              <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, px: 3, py: 1.5 }}>
-                <Button size="small" onClick={onClose}>
-                  Cancel
-                </Button>
-                <Button
-                  size="small"
-                  variant="contained"
-                  startIcon={<SaveOutlinedIcon />}
-                  onClick={onSave}
-                  disabled={
-                    detailSaving || !editForm.name.trim() || editForm.group_ids.length === 0
-                  }
-                >
-                  {detailSaving ? <CircularProgress size={13} /> : "Save"}
-                </Button>
-              </Box>
-            </>
+          {detailTab < 3 && (
+            <DialogFooter className="border-t border-border pt-4">
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                onClick={onSave}
+                disabled={detailSaving || !editForm.name.trim() || editForm.group_ids.length === 0}
+              >
+                {detailSaving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Save className="size-4" />
+                )}
+                Save
+              </Button>
+            </DialogFooter>
           )}
         </>
       )}
-    </Box>
+    </DialogContent>
   </Dialog>
 );
+
+// How many other templates link to this one (they would lose what it gives them).
+const linkedFrom = (t: DcTemplate, all: DcTemplate[]): number =>
+  all.filter(
+    (o) =>
+      o.templateid !== t.templateid &&
+      o.linked_templates.some((l) => l.templateid === t.templateid),
+  ).length;
 
 export const TemplatesTab = ({
   showToast,
@@ -985,47 +884,48 @@ export const TemplatesTab = ({
         count={filtered.length}
         loading={loading}
       />
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 1.5 }}>
-        <FilterSearchField placeholder="Search…" value={search} onChange={setSearch} />
-        <Tooltip title="Refresh">
-          <IconButton size="small" onClick={() => void load()} disabled={loading}>
-            <RefreshIcon sx={{ fontSize: 18 }} />
-          </IconButton>
+      <div className="mb-3 flex items-center gap-3">
+        <Input
+          placeholder="Search…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1"
+        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Refresh"
+              onClick={() => void load()}
+              disabled={loading}
+              className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+            >
+              <RefreshCw className="size-[18px]" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Refresh</TooltipContent>
         </Tooltip>
-        <Button
-          size="small"
-          variant="contained"
-          color="secondary"
-          startIcon={<AddOutlinedIcon />}
-          onClick={openAdd}
-        >
+        <Button size="sm" onClick={openAdd}>
+          <Plus className="size-4" />
           Add
         </Button>
-      </Stack>
-      <TableContainer
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          maxHeight: 480,
-          overflow: "auto",
-        }}
-      >
-        <Table size="small" stickyHeader>
-          <TableHead>
+      </div>
+      <div className="ov-scrollbar max-h-[480px] overflow-auto">
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Groups</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Linked templates</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Actions</TableCell>
+              <TableHead>Name</TableHead>
+              <TableHead>Groups</TableHead>
+              <TableHead>Linked templates</TableHead>
+              <TableHead className="w-[80px]">Hosts</TableHead>
+              <TableHead className="w-[80px]">Actions</TableHead>
             </TableRow>
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {filtered.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={4}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No templates found.
-                  </Typography>
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={5} className="py-4 text-text-muted">
+                  No templates found.
                 </TableCell>
               </TableRow>
             ) : (
@@ -1040,9 +940,8 @@ export const TemplatesTab = ({
             )}
           </TableBody>
         </Table>
-      </TableContainer>
+      </div>
 
-      {/* Create template — full tabbed dialog */}
       <CreateTemplateDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
@@ -1056,7 +955,6 @@ export const TemplatesTab = ({
         onCreate={() => void onSave()}
       />
 
-      {/* Template detail / edit dialog */}
       <TemplateDetailDialog
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
@@ -1091,158 +989,162 @@ export const TemplatesTab = ({
         onDeleteItemRequest={setItemDeleteTarget}
       />
 
-      {/* Add item to template */}
-      <Dialog open={addItemOpen} onClose={() => setAddItemOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Add item to template</DialogTitle>
+      <Dialog open={addItemOpen} onOpenChange={(v) => !v && setAddItemOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={addItemForm.name}
-              onChange={(e) => setAddItemForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Key *"
-              placeholder="system.cpu.load[percpu,avg1]"
-              value={addItemForm.key_}
-              onChange={(e) => setAddItemForm((f) => ({ ...f, key_: e.target.value }))}
-            />
-            <Stack direction="row" spacing={1}>
-              <TextField
-                size="small"
-                label="Update interval"
-                value={addItemForm.delay}
-                onChange={(e) => setAddItemForm((f) => ({ ...f, delay: e.target.value }))}
-                sx={{ flex: 1 }}
+          <DialogHeader>
+            <DialogTitle>Add item to template</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={addItemForm.name}
+                onChange={(e) => setAddItemForm((f) => ({ ...f, name: e.target.value }))}
               />
-              <TextField
-                size="small"
-                label="History"
-                value={addItemForm.history}
-                onChange={(e) => setAddItemForm((f) => ({ ...f, history: e.target.value }))}
-                sx={{ flex: 1 }}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Key *</Label>
+              <Input
+                placeholder="system.cpu.load[percpu,avg1]"
+                value={addItemForm.key_}
+                onChange={(e) => setAddItemForm((f) => ({ ...f, key_: e.target.value }))}
               />
-              <TextField
-                size="small"
-                label="Trends"
-                value={addItemForm.trends}
-                onChange={(e) => setAddItemForm((f) => ({ ...f, trends: e.target.value }))}
-                sx={{ flex: 1 }}
+            </div>
+            <div className="flex gap-2">
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>Update interval</Label>
+                <Input
+                  value={addItemForm.delay}
+                  onChange={(e) => setAddItemForm((f) => ({ ...f, delay: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>History</Label>
+                <Input
+                  value={addItemForm.history}
+                  onChange={(e) => setAddItemForm((f) => ({ ...f, history: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>Trends</Label>
+                <Input
+                  value={addItemForm.trends}
+                  onChange={(e) => setAddItemForm((f) => ({ ...f, trends: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Units</Label>
+              <Input
+                placeholder="%, MB, rpm…"
+                value={addItemForm.units}
+                onChange={(e) => setAddItemForm((f) => ({ ...f, units: e.target.value }))}
               />
-            </Stack>
-            <TextField
-              size="small"
-              label="Units"
-              placeholder="%, MB, rpm…"
-              value={addItemForm.units}
-              onChange={(e) => setAddItemForm((f) => ({ ...f, units: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Description"
-              value={addItemForm.description}
-              onChange={(e) => setAddItemForm((f) => ({ ...f, description: e.target.value }))}
-              multiline
-              rows={2}
-            />
-          </Stack>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Textarea
+                value={addItemForm.description}
+                onChange={(e) => setAddItemForm((f) => ({ ...f, description: e.target.value }))}
+                rows={2}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddItemOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={addItemSaving || !addItemForm.name.trim() || !addItemForm.key_.trim()}
+              onClick={async () => {
+                if (!detail) {
+                  return;
+                }
+                setAddItemSaving(true);
+                try {
+                  await api.addTemplateItem(detail.templateid, {
+                    name: addItemForm.name.trim(),
+                    key_: addItemForm.key_.trim(),
+                    delay: addItemForm.delay || "1m",
+                    history: addItemForm.history || "7d",
+                    trends: addItemForm.trends || "365d",
+                    units: addItemForm.units || undefined,
+                    description: addItemForm.description || undefined,
+                  });
+                  showToast("Item added.", "success");
+                  setAddItemOpen(false);
+                  void loadTplItems(detail.templateid);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), "error");
+                } finally {
+                  setAddItemSaving(false);
+                }
+              }}
+            >
+              {addItemSaving ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddItemOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={addItemSaving || !addItemForm.name.trim() || !addItemForm.key_.trim()}
-            onClick={async () => {
-              if (!detail) {
-                return;
-              }
-              setAddItemSaving(true);
-              try {
-                await api.addTemplateItem(detail.templateid, {
-                  name: addItemForm.name.trim(),
-                  key_: addItemForm.key_.trim(),
-                  delay: addItemForm.delay || "1m",
-                  history: addItemForm.history || "7d",
-                  trends: addItemForm.trends || "365d",
-                  units: addItemForm.units || undefined,
-                  description: addItemForm.description || undefined,
-                });
-                showToast("Item added.", "success");
-                setAddItemOpen(false);
-                void loadTplItems(detail.templateid);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : String(e), "error");
-              } finally {
-                setAddItemSaving(false);
-              }
-            }}
-          >
-            {addItemSaving ? <CircularProgress size={14} /> : "Add"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
-      {/* Edit item */}
-      <Dialog
-        open={!!editItemTarget}
-        onClose={() => setEditItemTarget(null)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>Edit item</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name"
-              value={editItemForm.name}
-              onChange={(e) => setEditItemForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Key"
-              value={editItemForm.key_}
-              onChange={(e) => setEditItemForm((f) => ({ ...f, key_: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Update interval"
-              value={editItemForm.delay}
-              onChange={(e) => setEditItemForm((f) => ({ ...f, delay: e.target.value }))}
-            />
-          </Stack>
+      <Dialog open={!!editItemTarget} onOpenChange={(v) => !v && setEditItemTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Edit item</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name</Label>
+              <Input
+                value={editItemForm.name}
+                onChange={(e) => setEditItemForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Key</Label>
+              <Input
+                value={editItemForm.key_}
+                onChange={(e) => setEditItemForm((f) => ({ ...f, key_: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Update interval</Label>
+              <Input
+                value={editItemForm.delay}
+                onChange={(e) => setEditItemForm((f) => ({ ...f, delay: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditItemTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!editItemForm.name.trim()}
+              onClick={async () => {
+                if (!(detail && editItemTarget)) {
+                  return;
+                }
+                try {
+                  await api.updateTemplateItem(detail.templateid, editItemTarget.itemid, {
+                    name: editItemForm.name.trim(),
+                    key_: editItemForm.key_.trim() || undefined,
+                    delay: editItemForm.delay.trim() || undefined,
+                  });
+                  showToast("Item updated.", "success");
+                  setEditItemTarget(null);
+                  void loadTplItems(detail.templateid);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), "error");
+                }
+              }}
+            >
+              Save
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditItemTarget(null)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={!editItemForm.name.trim()}
-            onClick={async () => {
-              if (!(detail && editItemTarget)) {
-                return;
-              }
-              try {
-                await api.updateTemplateItem(detail.templateid, editItemTarget.itemid, {
-                  name: editItemForm.name.trim(),
-                  key_: editItemForm.key_.trim() || undefined,
-                  delay: editItemForm.delay.trim() || undefined,
-                });
-                showToast("Item updated.", "success");
-                setEditItemTarget(null);
-                void loadTplItems(detail.templateid);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : String(e), "error");
-              }
-            }}
-          >
-            Save
-          </Button>
-        </DialogActions>
       </Dialog>
 
-      {/* Delete item confirm */}
       <ConfirmDelete
         open={!!itemDeleteTarget}
         name={itemDeleteTarget?.name ?? ""}
@@ -1265,6 +1167,19 @@ export const TemplatesTab = ({
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
+        description={
+          deleteTarget
+            ? `This action cannot be undone. ${
+                deleteTarget.host_count
+                  ? `${deleteTarget.host_count} host${deleteTarget.host_count === 1 ? " uses" : "s use"} this template and will lose`
+                  : "Hosts that use this template lose"
+              } the items, triggers and graphs it provided, along with their collected history.${
+                linkedFrom(deleteTarget, templates) > 0
+                  ? ` ${linkedFrom(deleteTarget, templates)} other template${linkedFrom(deleteTarget, templates) === 1 ? " links" : "s link"} to it.`
+                  : ""
+              }`
+            : undefined
+        }
         onConfirm={onDelete}
         onClose={() => setDeleteTarget(null)}
       />

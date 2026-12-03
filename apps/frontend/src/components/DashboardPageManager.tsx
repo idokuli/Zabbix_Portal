@@ -1,21 +1,24 @@
 "use client";
 
-import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  MenuItem,
-  Select,
-  TextField,
-  Tooltip,
-} from "@mui/material";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, type DashboardPage, type DashboardPageKind, type DashboardScope } from "../app/api";
 import { ConfirmDelete } from "../app/components/ConfirmDelete";
 
@@ -111,84 +114,82 @@ export const DashboardPageManager = ({
     }
   };
 
+  const readOnlyTip = "Read-only across teams";
   return (
     <>
       <Select
-        size="small"
         value={pageOptionValue({ page, team_id: teamId })}
-        onChange={(e) => {
-          const found = pages.find((p) => pageOptionValue(p) === e.target.value);
+        onValueChange={(v) => {
+          const found = pages.find((p) => pageOptionValue(p) === v);
           if (found) {
             onPageChange(found.page, found.team_id);
           }
         }}
-        sx={{
-          fontSize: "0.72rem",
-          height: 28,
-          maxWidth: 170,
-          "& .MuiSelect-select": { py: 0, px: 1, lineHeight: "28px" },
-        }}
       >
-        {pages.map((p) => (
-          <MenuItem
-            key={pageOptionValue(p)}
-            value={pageOptionValue(p)}
-            sx={{ fontSize: "0.78rem" }}
-          >
-            {p.name}
-          </MenuItem>
-        ))}
+        <SelectTrigger aria-label="Dashboard page" className="h-8 max-w-[170px] text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {pages.map((p) => (
+            <SelectItem key={pageOptionValue(p)} value={pageOptionValue(p)}>
+              {p.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
       </Select>
-      <Tooltip title={readOnly ? "Read-only across teams" : "New dashboard"}>
-        <span>
-          <IconButton
-            size="small"
-            disabled={readOnly}
-            onClick={() => {
-              setNameInput("");
-              setDialog("new");
-            }}
-          >
-            <AddIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title={readOnly ? "Read-only across teams" : "Rename dashboard"}>
-        <span>
-          <IconButton
-            size="small"
-            disabled={readOnly || !current || current.is_default}
-            onClick={() => {
-              setNameInput(current?.name ?? "");
-              setDialog("rename");
-            }}
-          >
-            <EditOutlinedIcon sx={{ fontSize: 16 }} />
-          </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title={readOnly ? "Read-only across teams" : "Delete dashboard"}>
-        <span>
-          <IconButton
-            size="small"
-            disabled={readOnly || !current || current.is_default}
-            onClick={() => setConfirmDeleteOpen(true)}
-          >
-            <DeleteOutlineIcon sx={{ fontSize: 16 }} />
-          </IconButton>
-        </span>
-      </Tooltip>
+      {[
+        {
+          label: "New dashboard",
+          icon: <Plus className="size-[18px]" />,
+          disabled: readOnly,
+          onClick: () => {
+            setNameInput("");
+            setDialog("new");
+          },
+        },
+        {
+          label: "Rename dashboard",
+          icon: <Pencil className="size-4" />,
+          disabled: readOnly || !current || current.is_default,
+          onClick: () => {
+            setNameInput(current?.name ?? "");
+            setDialog("rename");
+          },
+        },
+        {
+          label: "Delete dashboard",
+          icon: <Trash2 className="size-4" />,
+          disabled: readOnly || !current || current.is_default,
+          onClick: () => setConfirmDeleteOpen(true),
+        },
+      ].map((b) => (
+        <Tooltip key={b.label}>
+          <TooltipTrigger asChild>
+            <span>
+              <button
+                type="button"
+                aria-label={b.label}
+                disabled={b.disabled}
+                onClick={b.onClick}
+                className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:cursor-default disabled:opacity-40"
+              >
+                {b.icon}
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{readOnly ? readOnlyTip : b.label}</TooltipContent>
+        </Tooltip>
+      ))}
 
-      <Dialog open={dialog !== null} onClose={closeDialog} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontSize: "1rem" }}>
-          {dialog === "new" ? "New dashboard" : "Rename dashboard"}
-        </DialogTitle>
-        <DialogContent>
-          <TextField
+      <Dialog open={dialog !== null} onOpenChange={(v) => !v && closeDialog()}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle>{dialog === "new" ? "New dashboard" : "Rename dashboard"}</DialogTitle>
+          </DialogHeader>
+          <Input
             autoFocus
-            fullWidth
-            size="small"
-            label="Name"
+            aria-label="Name"
+            placeholder="Name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             onKeyDown={(e) => {
@@ -196,15 +197,16 @@ export const DashboardPageManager = ({
                 submitDialog();
               }
             }}
-            sx={{ mt: 1 }}
           />
+          <DialogFooter>
+            <Button variant="outline" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button onClick={submitDialog} disabled={!nameInput.trim() || saving}>
+              {dialog === "new" ? "Create" : "Rename"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button variant="contained" onClick={submitDialog} disabled={!nameInput.trim() || saving}>
-            {dialog === "new" ? "Create" : "Rename"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete

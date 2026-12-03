@@ -1,33 +1,27 @@
 "use client";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
   Select,
-  Skeleton,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useTheme } from "@mui/material/styles";
-import { useCallback, useEffect, useMemo, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { formatDateTimeCompact } from "../../app/datetime";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
 import { SeverityChip } from "./shared";
 
 // ── Problem History tab ───────────────────────────────────────────────
@@ -78,90 +72,69 @@ const TIME_RANGES = [
 const StatusDotLabel = ({
   color,
   label,
-  labelColor,
+  muted,
 }: {
   color: string;
   label: string;
-  labelColor?: string;
+  muted?: boolean;
 }) => (
-  <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
-    <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />
-    <Typography
-      variant="caption"
-      sx={{ fontWeight: 500, whiteSpace: "nowrap", color: labelColor ?? "text.primary" }}
+  <span className="inline-flex items-center gap-1.5">
+    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+    <span
+      className={muted ? "text-xs font-medium text-text-muted" : "text-xs font-medium text-danger"}
     >
       {label}
-    </Typography>
-  </Box>
+    </span>
+  </span>
 );
 
 const ProblemStatusCell = ({ problem }: { problem: HistoryProblem }) =>
   problem.resolved ? (
-    <Tooltip title={`Resolved ${formatAbsTime(problem.r_clock)}`} placement="top">
-      <Box sx={{ display: "inline-flex", cursor: "default" }}>
-        <StatusDotLabel color="success.main" label="Resolved" labelColor="text.secondary" />
-      </Box>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-default">
+          <StatusDotLabel color="var(--ov-success)" label="Resolved" muted />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{`Resolved ${formatAbsTime(problem.r_clock)}`}</TooltipContent>
     </Tooltip>
   ) : (
-    <StatusDotLabel color="error.main" label="Active" labelColor="error.main" />
+    <StatusDotLabel color="var(--ov-danger)" label="Active" />
   );
 
 const ProblemAckCell = ({ problem }: { problem: HistoryProblem }) => {
   if (problem.acknowledged && problem.ack_user) {
     return (
-      <Tooltip title={problem.ack_note ? `"${problem.ack_note}"` : "No note"} placement="top">
-        <Typography
-          variant="caption"
-          sx={{ color: "primary.main", cursor: "default", textDecoration: "underline dotted" }}
-        >
-          {problem.ack_user}
-        </Typography>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-default text-xs text-accent underline decoration-dotted">
+            {problem.ack_user}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{problem.ack_note ? `"${problem.ack_note}"` : "No note"}</TooltipContent>
       </Tooltip>
     );
   }
   if (problem.acknowledged) {
-    return (
-      <Typography variant="caption" color="success.main">
-        ✓
-      </Typography>
-    );
+    return <span className="text-xs text-success">✓</span>;
   }
-  return (
-    <Typography variant="caption" color="text.disabled">
-      —
-    </Typography>
-  );
+  return <span className="text-xs text-text-faint">—</span>;
 };
 
 const HistoryProblemRow = ({ p }: { p: HistoryProblem }) => (
-  <TableRow sx={{ "&:hover": { bgcolor: "action.hover" } }}>
-    <TableCell
-      sx={{
-        fontSize: "0.78rem",
-        fontFamily: "monospace",
-        color: "text.secondary",
-        whiteSpace: "nowrap",
-      }}
-    >
+  <TableRow>
+    <TableCell className="whitespace-nowrap font-mono text-xs text-text-muted">
       {formatAbsTime(p.clock)}
     </TableCell>
-    <TableCell>
-      <Typography noWrap sx={{ fontSize: "0.82rem", fontWeight: 500, maxWidth: 130 }}>
-        {p.hostname}
-      </Typography>
-    </TableCell>
-    <TableCell>
-      <Typography noWrap sx={{ fontSize: "0.82rem", maxWidth: 320 }}>
-        {p.name}
-      </Typography>
-    </TableCell>
+    <TableCell className="max-w-[130px] truncate font-medium">{p.hostname}</TableCell>
+    <TableCell className="max-w-[320px] truncate">{p.name}</TableCell>
     <TableCell>
       <SeverityChip severity={p.severity} />
     </TableCell>
     <TableCell>
       <ProblemStatusCell problem={p} />
     </TableCell>
-    <TableCell sx={{ fontSize: "0.78rem", fontFamily: "monospace", color: "text.secondary" }}>
+    <TableCell className="font-mono text-xs text-text-muted">
       {formatDuration(p.duration_seconds)}
     </TableCell>
     <TableCell>
@@ -174,11 +147,11 @@ const ProblemHistorySkeletonRows = () => (
   <>
     {Array.from({ length: 6 }).map((_, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length anonymous skeleton placeholders, never reordered
-      <TableRow key={i}>
+      <TableRow key={i} className="hover:bg-transparent">
         {[120, 120, 240, 70, 90, 60, 110].map((w, j) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length anonymous skeleton placeholders, never reordered
           <TableCell key={j}>
-            <Skeleton width={w} height={14} />
+            <div className="h-3.5 animate-pulse rounded bg-surface-raised" style={{ width: w }} />
           </TableCell>
         ))}
       </TableRow>
@@ -205,58 +178,56 @@ const ProblemHistoryFilters = ({
   loading: boolean;
   onRefresh: () => void;
 }) => (
-  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center" }}>
-    <Box sx={{ display: "flex", gap: 0.5 }}>
+  <div className="flex flex-wrap items-center gap-3">
+    <div className="flex gap-1">
       {TIME_RANGES.map(({ label, hours: h }) => (
         <Button
           key={label}
-          size="small"
-          variant={hours === h ? "contained" : "outlined"}
+          size="sm"
+          variant={hours === h ? "default" : "outline"}
           onClick={() => setHours(h)}
-          sx={{ minWidth: 42, px: 1, fontSize: "0.75rem", textTransform: "none" }}
+          className="min-w-10 px-2"
         >
           {label}
         </Button>
       ))}
-    </Box>
-    <FilterSearchField
-      placeholder="Filter by problem or host…"
-      value={search}
-      onChange={setSearch}
-    />
-    <FormControl size="small" sx={{ minWidth: 140 }}>
-      <InputLabel sx={filterLabelSx}>Min severity</InputLabel>
-      <Select
-        value={severityMin}
-        label="Min severity"
-        onChange={(e) => setSeverityMin(Number(e.target.value))}
-        sx={filterLabelSx}
-      >
-        <MenuItem value={0} sx={filterLabelSx}>
-          All
-        </MenuItem>
-        <MenuItem value={2} sx={filterLabelSx}>
-          Warning+
-        </MenuItem>
-        <MenuItem value={3} sx={filterLabelSx}>
-          Average+
-        </MenuItem>
-        <MenuItem value={4} sx={filterLabelSx}>
-          High+
-        </MenuItem>
-        <MenuItem value={5} sx={filterLabelSx}>
-          Disaster only
-        </MenuItem>
-      </Select>
-    </FormControl>
-    <Tooltip title="Refresh">
-      <span>
-        <IconButton size="small" onClick={onRefresh} disabled={loading}>
-          <RefreshIcon sx={{ fontSize: 18 }} />
-        </IconButton>
-      </span>
+    </div>
+    <div className="relative min-w-[200px] flex-1">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+      <Input
+        placeholder="Filter by problem or host…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="pl-8"
+      />
+    </div>
+    <Select value={String(severityMin)} onValueChange={(v) => setSeverityMin(Number(v))}>
+      <SelectTrigger aria-label="Minimum severity" className="w-[150px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="0">All severities</SelectItem>
+        <SelectItem value="2">Warning+</SelectItem>
+        <SelectItem value="3">Average+</SelectItem>
+        <SelectItem value="4">High+</SelectItem>
+        <SelectItem value="5">Disaster only</SelectItem>
+      </SelectContent>
+    </Select>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Refresh"
+          onClick={onRefresh}
+          disabled={loading}
+          className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+        >
+          <RefreshCw className="size-[18px]" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>Refresh</TooltipContent>
     </Tooltip>
-  </Box>
+  </div>
 );
 
 const problemHistorySummaryText = (
@@ -280,44 +251,40 @@ const ProblemHistoryTable = ({
   loading,
   problems,
   filtered,
-  isDark,
 }: {
   fetchError: boolean;
   loading: boolean;
   problems: HistoryProblem[];
   filtered: HistoryProblem[];
-  isDark: boolean;
 }) => {
   if (fetchError) {
     return (
-      <Alert severity="warning">Could not load problem history. Check Zabbix connectivity.</Alert>
+      <div className="rounded-[var(--radius-md)] border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
+        Could not load problem history. Check Zabbix connectivity.
+      </div>
     );
   }
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small">
-        <TableHead>
-          <TableRow sx={{ bgcolor: isDark ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.025)" }}>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 145 }}>Started</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 140 }}>Host</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem" }}>Problem</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 90 }}>Severity</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 110 }}>Status</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 80 }}>Duration</TableCell>
-            <TableCell sx={{ fontWeight: 700, fontSize: "0.72rem", width: 130 }}>
-              Ack'd by
-            </TableCell>
+    <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[150px]">Started</TableHead>
+            <TableHead className="w-[140px]">Host</TableHead>
+            <TableHead>Problem</TableHead>
+            <TableHead className="w-[100px]">Severity</TableHead>
+            <TableHead className="w-[110px]">Status</TableHead>
+            <TableHead className="w-[90px]">Duration</TableHead>
+            <TableHead className="w-[130px]">Ack'd by</TableHead>
           </TableRow>
-        </TableHead>
+        </TableHeader>
         <TableBody>
           {loading && problems.length === 0 ? (
             <ProblemHistorySkeletonRows />
           ) : filtered.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={7} align="center" sx={{ py: 5 }}>
-                <Typography variant="body2" color="text.disabled">
-                  No problems found in this window
-                </Typography>
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={7} className="py-10 text-center text-text-muted">
+                No problems found in this window
               </TableCell>
             </TableRow>
           ) : (
@@ -325,7 +292,7 @@ const ProblemHistoryTable = ({
           )}
         </TableBody>
       </Table>
-    </TableContainer>
+    </div>
   );
 };
 
@@ -336,8 +303,6 @@ export const ProblemHistoryTab = () => {
   const [problems, setProblems] = useState<HistoryProblem[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState(false);
-  const { palette } = useTheme();
-  const isDark = palette.mode === "dark";
 
   const load = useCallback(() => {
     setLoading(true);
@@ -366,12 +331,11 @@ export const ProblemHistoryTab = () => {
   const rangeLabel = TIME_RANGES.find((r) => r.hours === hours)?.label ?? `${hours}h`;
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <TabHeader
         title="Problem History"
         description="Browse resolved and active problems with severity and host filters."
       />
-      {/* Filters */}
       <ProblemHistoryFilters
         hours={hours}
         setHours={setHours}
@@ -383,21 +347,19 @@ export const ProblemHistoryTab = () => {
         onRefresh={() => void load()}
       />
 
-      {/* Summary */}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        {loading && <CircularProgress size={13} />}
-        <Typography variant="caption" color="text.secondary">
+      <div className="flex items-center gap-2">
+        {loading && <Loader2 className="size-3.5 animate-spin text-text-faint" />}
+        <span className="text-xs text-text-muted">
           {problemHistorySummaryText(loading, fetchError, filtered, rangeLabel, search)}
-        </Typography>
-      </Box>
+        </span>
+      </div>
 
       <ProblemHistoryTable
         fetchError={fetchError}
         loading={loading}
         problems={problems}
         filtered={filtered}
-        isDark={isDark}
       />
-    </Stack>
+    </div>
   );
 };

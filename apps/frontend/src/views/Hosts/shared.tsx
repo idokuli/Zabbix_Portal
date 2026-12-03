@@ -1,5 +1,6 @@
 "use client";
-import { Box, Tooltip, Typography } from "@mui/material";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import type { HostInterface } from "../../app/api";
 
 export const IFACE_BADGE: Record<string, string> = {
@@ -11,80 +12,68 @@ export const IFACE_BADGE: Record<string, string> = {
 
 export const AVAIL_CONFIG: Record<
   string,
-  { bg: string; border: string; text: string; label: string }
+  { tone: "success" | "danger" | "neutral"; label: string }
 > = {
-  "1": { bg: "#1A7F37", border: "#2EA043", text: "#fff", label: "Available" },
-  "2": { bg: "#A40E26", border: "#D1383D", text: "#fff", label: "Unavailable" },
-  "0": { bg: "#3A414D", border: "#6E7681", text: "#E2E4E8", label: "Unknown" },
+  "1": { tone: "success", label: "Available" },
+  "2": { tone: "danger", label: "Unavailable" },
+  "0": { tone: "neutral", label: "Unknown" },
 };
 
-// State badge — solid fill, high-contrast. Reserved for health/status
-// signals (Availability, Enabled/Disabled). Metadata (proxy, tags) uses the
-// separate outlined chip language instead — two clear tiers, not four.
+const TONE_CLASSES: Record<"success" | "danger" | "neutral", string> = {
+  success: "bg-success-soft text-success",
+  danger: "bg-danger-soft text-danger",
+  neutral: "bg-surface-raised text-text-muted",
+};
+
+// Soft-tinted badge — a protocol/reachability tag, distinct from the plain
+// dot+text pattern used for the Status column (see the G "minimal dot-status
+// list" direction in the design canvas): this one carries a short code (ZBX,
+// SNM, …) that a dot alone couldn't convey.
 export const AvailabilityCell = ({ interfaces }: { interfaces?: HostInterface[] }) => {
   if (!interfaces || interfaces.length === 0) {
-    return (
-      <Typography variant="caption" color="text.secondary">
-        —
-      </Typography>
-    );
+    return <span className="text-xs text-text-muted">—</span>;
   }
   const iface = interfaces.find((i) => i.type === "1") ?? interfaces[0];
   const badge = IFACE_BADGE[iface.type] ?? "N/A";
   const avail = AVAIL_CONFIG[iface.available] ?? AVAIL_CONFIG["0"];
   return (
-    <Tooltip title={avail.label} placement="top">
-      <Box
-        sx={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          px: 1,
-          py: 0.3,
-          border: `1px solid ${avail.border}`,
-          bgcolor: avail.bg,
-          cursor: "default",
-          userSelect: "none",
-        }}
-      >
-        <Typography
-          sx={{ fontSize: "0.65rem", fontWeight: 700, color: avail.text, letterSpacing: "0.06em" }}
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            "inline-flex cursor-default select-none items-center justify-center rounded-[var(--radius-sm)] px-2 py-[3px] font-mono text-[0.65rem] font-bold tracking-wide",
+            TONE_CLASSES[avail.tone],
+          )}
         >
           {badge}
-        </Typography>
-      </Box>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{avail.label}</TooltipContent>
     </Tooltip>
   );
 };
 
+// Plain bold number, right-weighted — matches the G "minimal" table
+// direction (no filled circular badge), still colour-coded by severity.
 export const ProblemsCell = ({ count }: { count?: number }) => {
   if (!count) {
-    return (
-      <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.75rem" }}>
-        —
-      </Typography>
-    );
+    return <span className="text-xs text-text-faint">—</span>;
   }
-  const bg = count >= 5 ? "#D1383D" : "#BC4C00";
   return (
-    <Tooltip title={`${count} active problem${count !== 1 ? "s" : ""}`} placement="top">
-      <Box
-        sx={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          minWidth: 26,
-          height: 22,
-          borderRadius: "11px",
-          bgcolor: bg,
-          px: 0.8,
-          cursor: "default",
-        }}
-      >
-        <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: "#fff" }}>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            "cursor-default text-sm font-extrabold",
+            count >= 5 ? "text-danger" : "text-warning",
+          )}
+        >
           {count}
-        </Typography>
-      </Box>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {count} active problem{count !== 1 ? "s" : ""}
+      </TooltipContent>
     </Tooltip>
   );
 };

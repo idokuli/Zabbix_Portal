@@ -1,253 +1,228 @@
 "use client";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import LockResetOutlinedIcon from "@mui/icons-material/LockResetOutlined";
-import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
-import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
-import {
-  Alert,
-  Avatar,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputAdornment,
-  InputLabel,
-  MenuItem,
-  Select,
-  type SelectChangeEvent,
-  Snackbar,
-  Stack,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import type { Dispatch, SetStateAction } from "react";
+import { KeyRound, Pencil, Plus, RefreshCw, Trash2, Users2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api, type Team, type UserRow } from "../../app/api";
+import type { PortalRole } from "../../app/api/portalRoles";
 import { ConfirmDelete } from "../../app/components/ConfirmDelete";
 import { useAuth } from "../../app/context/AuthContext";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { useSync } from "../../app/context/SyncContext";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
+import { useRoleDirectory } from "../Roles/useRoleDirectory";
+import { CreateUserWizard } from "./CreateUserWizard";
+import { PasswordField, TeamSelect } from "./fields";
 import { RestrictionPicker } from "./RestrictionPicker";
 import { RolePicker } from "./RolePicker";
-import { avatarColor, ROLE_OPTIONS, roleColor, roleLabel, userInitials } from "./shared";
+import {
+  avatarColor,
+  canManageUser,
+  RESTRICTION_OPTIONS,
+  ROLE_OPTIONS,
+  userInitials,
+} from "./shared";
+import { UsersIntro, UsersIntroButton, useUsersIntro } from "./UsersIntro";
+
+const roleColorHex = (r: string) => ROLE_OPTIONS.find((o) => o.value === r)?.color ?? "#7D8590";
 
 const userSourceLabel = (source: UserRow["source"]) =>
   source === "ldap" ? "LDAP" : source === "zabbix" ? "Zabbix" : "Local";
 
-const userSourceColor = (source: UserRow["source"]) =>
-  source === "ldap" ? "info" : source === "zabbix" ? "warning" : ("default" as const);
+// What deleting really does depends on where the account came from; the backend also removes
+// the matching Zabbix user for every source (sync_bot.delete_user).
+const deleteWarning = (u: UserRow): string => {
+  const base =
+    "This cannot be undone. Their matching Zabbix account is deleted too, and they lose all access to the portal.";
+  if (u.source === "ldap") {
+    return `${base} They are recreated automatically the next time they sign in with LDAP, as a new account without the roles and team you set here.`;
+  }
+  return base;
+};
+
+const restrictionLabel = (value: string) =>
+  RESTRICTION_OPTIONS.find((o) => o.value === value)?.label ?? value;
 
 const UserRowItem = ({
   u,
-  idx,
-  isExpanded,
-  onToggle,
+  nameOf,
+  isSelf,
+  canManage,
   onEdit,
   onResetPassword,
   onDeleteRequest,
 }: {
   u: UserRow;
-  idx: number;
-  isExpanded: boolean;
-  onToggle: () => void;
+  nameOf: (role: string) => string;
+  isSelf: boolean;
+  canManage: boolean;
   onEdit: (u: UserRow) => void;
   onResetPassword: (u: UserRow) => void;
   onDeleteRequest: (u: UserRow) => void;
 }) => {
   const displayLabel = u.display_name?.trim() || u.username;
-  const sourceLabel = userSourceLabel(u.source);
-  const sourceColor = userSourceColor(u.source);
   return (
-    <Box>
-      {idx > 0 && <Divider />}
-      {/* Clickable summary row */}
-      <Box
-        onClick={onToggle}
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 2,
-          px: 2.5,
-          py: 1.75,
-          cursor: "pointer",
-          "&:hover": { backgroundColor: "action.hover" },
-          transition: "background 0.15s ease",
-        }}
-      >
-        {/* Avatar */}
-        <Avatar
-          sx={{
-            width: 36,
-            height: 36,
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            bgcolor: avatarColor(u.username),
-            flexShrink: 0,
-          }}
-        >
-          {userInitials(u.display_name?.trim() || u.username)}
-        </Avatar>
+    <AccordionItem
+      value={String(u.id)}
+      className="rounded-none border-x-0 border-b border-t-0 first:border-t"
+    >
+      <AccordionTrigger className="rounded-none px-4 py-3 hover:no-underline">
+        <div className="flex flex-1 items-center gap-3 text-left">
+          <Avatar className="size-9 shrink-0 border-0">
+            <AvatarFallback
+              className="text-xs font-semibold text-white"
+              style={{ backgroundColor: avatarColor(u.username) }}
+            >
+              {userInitials(displayLabel)}
+            </AvatarFallback>
+          </Avatar>
 
-        {/* Identity */}
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-            {displayLabel}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" noWrap>
-            {u.email || "—"}
-          </Typography>
-        </Box>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-text">{displayLabel}</p>
+            <p className="truncate text-xs text-text-muted">
+              {u.email || "—"} · {userSourceLabel(u.source)}
+            </p>
+          </div>
 
-        {/* Roles */}
-        <Box
-          sx={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 0.5,
-            flex: 1,
-            justifyContent: "flex-start",
-          }}
-        >
-          {(u.roles ?? []).map((r) => (
-            <Chip
-              key={r}
-              label={roleLabel(r)}
-              size="small"
-              color={roleColor(r)}
-              variant="outlined"
-              sx={{ height: 20, fontSize: "0.68rem" }}
-            />
-          ))}
-        </Box>
-
-        {/* Team */}
-        <Box sx={{ minWidth: 120, display: { xs: "none", md: "block" } }}>
-          {u.team_name ? (
-            <Chip
-              label={u.team_name}
-              size="small"
-              variant="outlined"
-              sx={{ height: 20, fontSize: "0.68rem", borderColor: "rgba(148,163,184,0.3)" }}
-            />
-          ) : (
-            <Typography variant="caption" color="text.disabled">
-              No team
-            </Typography>
-          )}
-        </Box>
-      </Box>
-
-      {/* Expanded detail */}
-      <Collapse in={isExpanded} unmountOnExit>
-        <Box
-          sx={{
-            px: 3,
-            pb: 1.5,
-            pt: 0,
-            bgcolor: "action.hover",
-            borderTop: "1px solid",
-            borderColor: "divider",
-          }}
-        >
-          <Stack spacing={0.5} sx={{ pt: 1.25, pb: 1 }}>
-            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Typography variant="caption" color="text.disabled" sx={{ minWidth: 90 }}>
-                Login
-              </Typography>
-              <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                {u.username}
-              </Typography>
-            </Box>
-            {u.display_name?.trim() && u.display_name !== u.username && (
-              <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                <Typography variant="caption" color="text.disabled" sx={{ minWidth: 90 }}>
-                  Display name
-                </Typography>
-                <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                  {u.display_name}
-                </Typography>
-              </Box>
+          <div className="hidden flex-1 flex-wrap gap-1 sm:flex">
+            {(u.roles ?? []).map((r) => (
+              <Badge
+                key={r}
+                variant="neutral"
+                className="border-0 normal-case"
+                style={{ backgroundColor: `${roleColorHex(r)}18`, color: roleColorHex(r) }}
+              >
+                {nameOf(r)}
+              </Badge>
+            ))}
+            {(u.restrictions ?? []).length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span>
+                    <Badge variant="warning" className="normal-case">
+                      No write: {(u.restrictions ?? []).map(restrictionLabel).join(", ")}
+                    </Badge>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Restricted from creating, editing or deleting these, even if the role allows it
+                </TooltipContent>
+              </Tooltip>
             )}
-            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Typography variant="caption" color="text.disabled" sx={{ minWidth: 90 }}>
-                Email
-              </Typography>
-              <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                {u.email || "—"}
-              </Typography>
-            </Box>
-            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Typography variant="caption" color="text.disabled" sx={{ minWidth: 90 }}>
-                Source
-              </Typography>
-              <Chip
-                label={sourceLabel}
-                size="small"
-                color={sourceColor}
-                variant="outlined"
-                sx={{ height: 16, fontSize: "0.6rem" }}
-              />
-            </Box>
-          </Stack>
-          {/* Actions */}
-          <Box sx={{ display: "flex", gap: 0.5, pt: 0.5 }}>
-            <Tooltip title="Edit roles & team">
-              <IconButton
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit(u);
-                }}
-                sx={{ color: "primary.main" }}
-              >
-                <EditOutlinedIcon sx={{ fontSize: 17 }} />
-              </IconButton>
+          </div>
+
+          <div className="hidden min-w-[110px] md:block">
+            {u.team_name ? (
+              <Badge variant="neutral">{u.team_name}</Badge>
+            ) : (
+              <span className="text-xs text-text-faint">No team</span>
+            )}
+          </div>
+        </div>
+      </AccordionTrigger>
+      <AccordionContent className="bg-surface-raised/40 px-4">
+        <div className="flex flex-col gap-1 pb-2 pt-1 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="min-w-[90px] text-text-faint">Login</span>
+            <span className="font-medium text-text">{u.username}</span>
+          </div>
+          {u.display_name?.trim() && u.display_name !== u.username && (
+            <div className="flex items-center gap-2">
+              <span className="min-w-[90px] text-text-faint">Display name</span>
+              <span className="font-medium text-text">{u.display_name}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <span className="min-w-[90px] text-text-faint">Email</span>
+            <span className="font-medium text-text">{u.email || "—"}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="min-w-[90px] text-text-faint">Source</span>
+            <Badge variant="neutral">{userSourceLabel(u.source)}</Badge>
+          </div>
+        </div>
+        {canManage ? (
+          <div className="flex flex-wrap items-center gap-1 pb-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Edit roles & team"
+                  onClick={() => onEdit(u)}
+                  className="cursor-pointer rounded p-1.5 text-accent hover:bg-accent-soft"
+                >
+                  <Pencil className="size-[15px]" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Edit roles & team</TooltipContent>
             </Tooltip>
-            <Tooltip title="Reset password">
-              <IconButton
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onResetPassword(u);
-                }}
-                sx={{ color: "warning.main" }}
-              >
-                <LockResetOutlinedIcon sx={{ fontSize: 17 }} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Delete user">
-              <IconButton
-                size="small"
-                aria-label="Delete user"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDeleteRequest(u);
-                }}
-                sx={{ color: "error.main" }}
-              >
-                <DeleteOutlineIcon sx={{ fontSize: 17 }} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </Box>
-      </Collapse>
-    </Box>
+            {u.source === "ldap" ? (
+              <span className="px-1 text-xs text-text-muted">
+                Signs in with LDAP — change the password in your directory
+              </span>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Reset password"
+                    onClick={() => onResetPassword(u)}
+                    className="cursor-pointer rounded p-1.5 text-warning hover:bg-warning-soft"
+                  >
+                    <KeyRound className="size-[15px]" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Reset password</TooltipContent>
+              </Tooltip>
+            )}
+            {isSelf ? (
+              <span className="px-1 text-xs text-text-muted">This is your account</span>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Delete user"
+                    onClick={() => onDeleteRequest(u)}
+                    className="cursor-pointer rounded p-1.5 text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 className="size-[15px]" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Delete user</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        ) : (
+          <p className="pb-1 text-xs text-text-muted">Only root can change this account.</p>
+        )}
+      </AccordionContent>
+    </AccordionItem>
   );
 };
 
@@ -258,6 +233,7 @@ const EditUserDialog = ({
   editRestrictions,
   setEditRestrictions,
   isRoot,
+  customRoles,
   teams,
   editTeamId,
   setEditTeamId,
@@ -266,67 +242,57 @@ const EditUserDialog = ({
 }: {
   editUser: UserRow | null;
   editRoles: string[];
-  setEditRoles: Dispatch<SetStateAction<string[]>>;
+  setEditRoles: React.Dispatch<React.SetStateAction<string[]>>;
   editRestrictions: string[];
-  setEditRestrictions: Dispatch<SetStateAction<string[]>>;
+  setEditRestrictions: React.Dispatch<React.SetStateAction<string[]>>;
   isRoot: boolean;
+  customRoles: PortalRole[];
   teams: Team[];
   editTeamId: number | "";
   setEditTeamId: (id: number | "") => void;
   onClose: () => void;
   onSave: () => void;
 }) => (
-  <Dialog open={!!editUser} onClose={onClose} fullWidth maxWidth="sm">
-    <DialogTitle sx={{ fontWeight: 700 }}>
-      Edit User — {editUser?.display_name?.trim() || editUser?.username}
-    </DialogTitle>
-    <DialogContent sx={{ pt: "16px !important" }}>
-      <Stack spacing={2.5}>
-        <Box>
-          <Typography
-            variant="caption"
-            sx={{ color: "text.secondary", fontWeight: 500, mb: 1, display: "block" }}
-          >
-            Roles — select one or more
-          </Typography>
-          <RolePicker selected={editRoles} onChange={setEditRoles} />
-        </Box>
-        <Box>
-          <Typography
-            variant="caption"
-            sx={{ color: "text.secondary", fontWeight: 500, mb: 1, display: "block" }}
-          >
+  <Dialog open={!!editUser} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>
+          Edit User — {editUser?.display_name?.trim() || editUser?.username}
+        </DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-4">
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-text-muted">Roles — select one or more</p>
+          <RolePicker selected={editRoles} onChange={setEditRoles} customRoles={customRoles} />
+        </div>
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-text-muted">
             Restrictions — removes write access even if the role above allows it
-          </Typography>
+          </p>
           <RestrictionPicker selected={editRestrictions} onChange={setEditRestrictions} />
-        </Box>
+        </div>
         {isRoot && (
-          <FormControl fullWidth size="small">
-            <InputLabel>Team</InputLabel>
-            <Select
+          <div className="flex flex-col gap-1.5">
+            <Label>Team</Label>
+            <TeamSelect
               value={editTeamId}
+              onChange={setEditTeamId}
+              teams={teams}
               label="Team"
-              onChange={(e: SelectChangeEvent<number | "">) =>
-                setEditTeamId(e.target.value as number | "")
-              }
-            >
-              <MenuItem value="">— No team —</MenuItem>
-              {teams.map((t) => (
-                <MenuItem key={t.id} value={t.id}>
-                  {t.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+              noneLabel="— No team —"
+            />
+          </div>
         )}
-      </Stack>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onSave} disabled={editRoles.length === 0}>
+          Save
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onSave} disabled={editRoles.length === 0}>
-        Save
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -347,177 +313,32 @@ const ResetPasswordDialog = ({
   onClose: () => void;
   onSave: () => void;
 }) => (
-  <Dialog open={!!pwUser} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle sx={{ fontWeight: 700 }}>
-      Reset Password — {pwUser?.display_name?.trim() || pwUser?.username}
-    </DialogTitle>
-    <DialogContent sx={{ pt: "16px !important" }}>
-      <TextField
-        slotProps={{
-          input: {
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  aria-label="Toggle password visibility"
-                  onClick={() => setShowNewPw((v) => !v)}
-                >
-                  {showNewPw ? (
-                    <VisibilityOffIcon sx={{ fontSize: 18 }} />
-                  ) : (
-                    <VisibilityIcon sx={{ fontSize: 18 }} />
-                  )}
-                </IconButton>
-              </InputAdornment>
-            ),
-          },
-        }}
-        label="New password"
-        type={showNewPw ? "text" : "password"}
-        value={newPw}
-        onChange={(e) => setNewPw(e.target.value)}
-        fullWidth
-        autoFocus
-      />
-    </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onSave} disabled={!newPw.trim()}>
-        Update
-      </Button>
-    </DialogActions>
-  </Dialog>
-);
-
-const CreateUserDialog = ({
-  open,
-  onClose,
-  newUsername,
-  setNewUsername,
-  newPassword,
-  setNewPassword,
-  showCreatePw,
-  setShowCreatePw,
-  newEmail,
-  setNewEmail,
-  newRoles,
-  setNewRoles,
-  newRestrictions,
-  setNewRestrictions,
-  teams,
-  newTeamId,
-  setNewTeamId,
-  onCreate,
-}: {
-  open: boolean;
-  onClose: () => void;
-  newUsername: string;
-  setNewUsername: (v: string) => void;
-  newPassword: string;
-  setNewPassword: (v: string) => void;
-  showCreatePw: boolean;
-  setShowCreatePw: (fn: (v: boolean) => boolean) => void;
-  newEmail: string;
-  setNewEmail: (v: string) => void;
-  newRoles: string[];
-  setNewRoles: Dispatch<SetStateAction<string[]>>;
-  newRestrictions: string[];
-  setNewRestrictions: Dispatch<SetStateAction<string[]>>;
-  teams: Team[];
-  newTeamId: number | "";
-  setNewTeamId: (id: number | "") => void;
-  onCreate: () => void;
-}) => (
-  <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-    <DialogTitle sx={{ fontWeight: 700 }}>New User</DialogTitle>
-    <DialogContent sx={{ pt: "16px !important" }}>
-      <Stack spacing={2}>
-        <TextField
-          label="Username"
-          value={newUsername}
-          onChange={(e) => setNewUsername(e.target.value)}
-          fullWidth
+  <Dialog open={!!pwUser} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>
+          Reset Password — {pwUser?.display_name?.trim() || pwUser?.username}
+        </DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-1.5">
+        <Label>New password</Label>
+        <PasswordField
+          value={newPw}
+          onChange={setNewPw}
+          show={showNewPw}
+          onToggleShow={() => setShowNewPw((v) => !v)}
           autoFocus
         />
-        <TextField
-          slotProps={{
-            input: {
-              endAdornment: (
-                <InputAdornment position="end">
-                  <IconButton
-                    size="small"
-                    aria-label="Toggle password visibility"
-                    onClick={() => setShowCreatePw((v) => !v)}
-                  >
-                    {showCreatePw ? (
-                      <VisibilityOffIcon sx={{ fontSize: 18 }} />
-                    ) : (
-                      <VisibilityIcon sx={{ fontSize: 18 }} />
-                    )}
-                  </IconButton>
-                </InputAdornment>
-              ),
-            },
-          }}
-          label="Password"
-          type={showCreatePw ? "text" : "password"}
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          fullWidth
-        />
-        <TextField
-          label="Email (optional)"
-          value={newEmail}
-          onChange={(e) => setNewEmail(e.target.value)}
-          fullWidth
-        />
-        <Box>
-          <Typography
-            variant="caption"
-            sx={{ color: "text.secondary", fontWeight: 500, mb: 1, display: "block" }}
-          >
-            Roles — select one or more
-          </Typography>
-          <RolePicker selected={newRoles} onChange={setNewRoles} />
-        </Box>
-        <Box>
-          <Typography
-            variant="caption"
-            sx={{ color: "text.secondary", fontWeight: 500, mb: 1, display: "block" }}
-          >
-            Restrictions — removes write access even if the role above allows it
-          </Typography>
-          <RestrictionPicker selected={newRestrictions} onChange={setNewRestrictions} />
-        </Box>
-        <FormControl fullWidth size="small">
-          <InputLabel>Team (optional)</InputLabel>
-          <Select
-            value={newTeamId}
-            label="Team (optional)"
-            onChange={(e: SelectChangeEvent<number | "">) =>
-              setNewTeamId(e.target.value as number | "")
-            }
-          >
-            <MenuItem value="">— No team —</MenuItem>
-            {teams.map((t) => (
-              <MenuItem key={t.id} value={t.id}>
-                {t.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Stack>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onSave} disabled={!newPw.trim()}>
+          Update
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button
-        variant="contained"
-        onClick={onCreate}
-        disabled={!(newUsername.trim() && newPassword) || newRoles.length === 0}
-      >
-        Create
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -527,6 +348,8 @@ export const Users = () => {
   const { user: currentUser } = useAuth();
   const isRoot = currentUser?.roles?.includes("root") ?? false;
 
+  const intro = useUsersIntro();
+  const { customRoles, nameOf } = useRoleDirectory();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(false);
@@ -534,17 +357,14 @@ export const Users = () => {
   const [filterTeam, setFilterTeam] = useState<number | "">("");
   const [filterRole, setFilterRole] = useState("");
 
-  // ── Edit dialog ────────────────────────────────────────────────────────
   const [editUser, setEditUser] = useState<UserRow | null>(null);
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [editRestrictions, setEditRestrictions] = useState<string[]>([]);
   const [editTeamId, setEditTeamId] = useState<number | "">("");
 
-  // ── Password dialog ────────────────────────────────────────────────────
   const [pwUser, setPwUser] = useState<UserRow | null>(null);
   const [newPw, setNewPw] = useState("");
 
-  // ── Create dialog ──────────────────────────────────────────────────────
   const [createOpen, setCreateOpen] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
@@ -552,27 +372,34 @@ export const Users = () => {
   const [newRoles, setNewRoles] = useState<string[]>([]);
   const [newRestrictions, setNewRestrictions] = useState<string[]>([]);
   const [newTeamId, setNewTeamId] = useState<number | "">("");
+  const [creatingUser, setCreatingUser] = useState(false);
 
-  const [expandedUserId, setExpandedUserId] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<UserRow | null>(null);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showCreatePw, setShowCreatePw] = useState(false);
-  const [snack, setSnack] = useState<{ msg: string; sev: "success" | "error" } | null>(null);
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "success" });
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-    }
-    try {
-      const [usersRes, teamsRes] = await Promise.all([api.listUsers(), api.getTeamsOverview()]);
-      setUsers(usersRes.users);
-      setTeams(teamsRes.teams);
-    } catch (e) {
-      setSnack({ msg: (e as Error).message, sev: "error" });
-    } finally {
-      setLoading(false);
-    }
+  const showToast = useCallback((message: string, severity: "success" | "error") => {
+    setToast({ open: true, message, severity });
   }, []);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
+      }
+      try {
+        const [usersRes, teamsRes] = await Promise.all([api.listUsers(), api.getTeamsOverview()]);
+        setUsers(usersRes.users);
+        setTeams(teamsRes.teams);
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : String(e), "error");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     void load(lastSync > 0);
@@ -602,11 +429,11 @@ export const Users = () => {
         restrictions: editRestrictions,
         team_id: editTeamId !== "" ? editTeamId : null,
       });
-      setSnack({ msg: "User updated.", sev: "success" });
+      showToast("User updated.", "success");
       setEditUser(null);
       void load();
     } catch (e) {
-      setSnack({ msg: (e as Error).message, sev: "error" });
+      showToast(e instanceof Error ? e.message : String(e), "error");
     }
   };
 
@@ -616,22 +443,22 @@ export const Users = () => {
     }
     try {
       await api.changePassword(pwUser.id, newPw.trim());
-      setSnack({ msg: "Password updated.", sev: "success" });
+      showToast("Password updated.", "success");
       setPwUser(null);
       setNewPw("");
     } catch (e) {
-      setSnack({ msg: (e as Error).message, sev: "error" });
+      showToast(e instanceof Error ? e.message : String(e), "error");
     }
   };
 
   const handleDelete = async (u: UserRow) => {
     try {
       await api.deleteUser(u.id);
-      setSnack({ msg: `User '${u.username}' deleted.`, sev: "success" });
+      showToast(`User '${u.username}' deleted.`, "success");
       setConfirmDelete(null);
       void load();
     } catch (e) {
-      setSnack({ msg: (e as Error).message, sev: "error" });
+      showToast(e instanceof Error ? e.message : String(e), "error");
     }
   };
 
@@ -639,6 +466,7 @@ export const Users = () => {
     if (!(newUsername.trim() && newPassword)) {
       return;
     }
+    setCreatingUser(true);
     try {
       await api.createUser({
         username: newUsername.trim(),
@@ -648,7 +476,7 @@ export const Users = () => {
         restrictions: newRestrictions,
         team_id: newTeamId !== "" ? newTeamId : undefined,
       });
-      setSnack({ msg: "User created.", sev: "success" });
+      showToast("User created.", "success");
       setCreateOpen(false);
       setNewUsername("");
       setNewEmail("");
@@ -658,7 +486,9 @@ export const Users = () => {
       setNewTeamId("");
       void load();
     } catch (e) {
-      setSnack({ msg: (e as Error).message, sev: "error" });
+      showToast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setCreatingUser(false);
     }
   };
 
@@ -673,109 +503,99 @@ export const Users = () => {
   });
 
   return (
-    <Stack spacing={3}>
-      {/* Header */}
-      <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="subtitle1">Users</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            {isRoot ? "All users across every team" : "Users in your team"}
-          </Typography>
-        </Box>
-        <Box sx={{ display: "flex", gap: 1 }}>
-          <IconButton size="small" onClick={() => void load()} disabled={loading}>
-            {loading ? <CircularProgress size={16} /> : <RefreshIcon fontSize="small" />}
-          </IconButton>
-          <Button
-            variant="contained"
-            startIcon={<PersonAddOutlinedIcon />}
-            size="small"
-            onClick={() => setCreateOpen(true)}
-          >
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-text">Portal users</p>
+          <p className="mt-0.5 text-sm text-text-muted">
+            {isRoot
+              ? "People who sign in to Overwatch, across every team"
+              : "People in your team who sign in to Overwatch"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {intro.hidden && <UsersIntroButton onClick={intro.show} />}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Refresh"
+                onClick={() => void load()}
+                disabled={loading}
+                className={cn(
+                  "cursor-pointer rounded p-1.5 text-text-muted hover:text-text",
+                  loading && "cursor-default opacity-50",
+                )}
+              >
+                <RefreshCw className={cn("size-[18px]", loading && "animate-spin")} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Refresh</TooltipContent>
+          </Tooltip>
+          <Button size="sm" onClick={() => setCreateOpen(true)} className="normal-case">
+            <Plus className="size-4" />
             New User
           </Button>
-        </Box>
-      </Box>
+        </div>
+      </div>
 
-      {/* Filters */}
-      <Card>
-        <CardContent sx={{ py: "12px !important" }}>
-          <Stack
-            sx={{ alignItems: "center" }}
-            direction={{ xs: "column", sm: "row" }}
-            spacing={1.5}
-          >
-            <FilterSearchField
-              placeholder="Search by name or email…"
-              value={search}
-              onChange={setSearch}
+      {!intro.hidden && <UsersIntro onDismiss={intro.hide} />}
+
+      <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-lg)] border border-border bg-surface p-3">
+        <Input
+          placeholder="Search by name or email…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-xs flex-1"
+        />
+        {isRoot && (
+          <div className="w-[160px]">
+            <TeamSelect
+              value={filterTeam}
+              onChange={setFilterTeam}
+              teams={teams}
+              label="Team"
+              noneLabel="All teams"
             />
-            {isRoot && (
-              <FormControl size="small" sx={{ minWidth: 160 }}>
-                <InputLabel sx={filterLabelSx}>Team</InputLabel>
-                <Select
-                  value={filterTeam}
-                  label="Team"
-                  onChange={(e: SelectChangeEvent<number | "">) =>
-                    setFilterTeam(e.target.value as number | "")
-                  }
-                  sx={filterLabelSx}
-                >
-                  <MenuItem value="" sx={filterLabelSx}>
-                    All teams
-                  </MenuItem>
-                  {teams.map((t) => (
-                    <MenuItem key={t.id} value={t.id} sx={filterLabelSx}>
-                      {t.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            )}
-            <FormControl size="small" sx={{ minWidth: 140 }}>
-              <InputLabel sx={filterLabelSx}>Role</InputLabel>
-              <Select
-                value={filterRole}
-                label="Role"
-                onChange={(e: SelectChangeEvent) => setFilterRole(e.target.value)}
-                sx={filterLabelSx}
-              >
-                <MenuItem value="" sx={filterLabelSx}>
-                  All roles
-                </MenuItem>
-                {ROLE_OPTIONS.map((r) => (
-                  <MenuItem key={r.value} value={r.value} sx={filterLabelSx}>
-                    {r.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Stack>
-        </CardContent>
-      </Card>
+          </div>
+        )}
+        <Select
+          value={filterRole || "__all__"}
+          onValueChange={(v) => setFilterRole(v === "__all__" ? "" : v)}
+        >
+          <SelectTrigger className="w-[140px]">
+            <SelectValue placeholder="Role" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All roles</SelectItem>
+            {ROLE_OPTIONS.map((r) => (
+              <SelectItem key={r.value} value={r.value}>
+                {r.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-      {/* User list */}
-      <Card>
-        <CardContent sx={{ p: "0 !important" }}>
-          {loading && users.length === 0 ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-              <CircularProgress size={32} />
-            </Box>
-          ) : filtered.length === 0 ? (
-            <Box sx={{ textAlign: "center", py: 6 }}>
-              <PeopleOutlinedIcon sx={{ fontSize: 40, color: "text.disabled", mb: 1 }} />
-              <Typography color="text.secondary" variant="body2">
-                No users found
-              </Typography>
-            </Box>
-          ) : (
-            filtered.map((u, idx) => (
+      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+        {loading && users.length === 0 ? (
+          <div className="flex justify-center py-12">
+            <RefreshCw className="size-7 animate-spin text-text-faint" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center gap-1 py-12">
+            <Users2 className="mb-1 size-9 text-text-faint" />
+            <p className="text-sm text-text-muted">No users found</p>
+          </div>
+        ) : (
+          <Accordion type="single" collapsible>
+            {filtered.map((u) => (
               <UserRowItem
                 key={u.id}
                 u={u}
-                idx={idx}
-                isExpanded={expandedUserId === u.id}
-                onToggle={() => setExpandedUserId(expandedUserId === u.id ? null : u.id)}
+                nameOf={nameOf}
+                isSelf={String(u.id) === String(currentUser?.sub)}
+                canManage={canManageUser(isRoot, u.roles)}
                 onEdit={openEdit}
                 onResetPassword={(user) => {
                   setPwUser(user);
@@ -783,12 +603,11 @@ export const Users = () => {
                 }}
                 onDeleteRequest={setConfirmDelete}
               />
-            ))
-          )}
-        </CardContent>
-      </Card>
+            ))}
+          </Accordion>
+        )}
+      </div>
 
-      {/* ── Edit dialog ── */}
       <EditUserDialog
         editUser={editUser}
         editRoles={editRoles}
@@ -796,6 +615,7 @@ export const Users = () => {
         editRestrictions={editRestrictions}
         setEditRestrictions={setEditRestrictions}
         isRoot={isRoot}
+        customRoles={customRoles}
         teams={teams}
         editTeamId={editTeamId}
         setEditTeamId={setEditTeamId}
@@ -803,7 +623,6 @@ export const Users = () => {
         onSave={() => void handleSaveEdit()}
       />
 
-      {/* ── Reset password dialog ── */}
       <ResetPasswordDialog
         pwUser={pwUser}
         newPw={newPw}
@@ -814,8 +633,7 @@ export const Users = () => {
         onSave={() => void handleResetPassword()}
       />
 
-      {/* ── Create user dialog ── */}
-      <CreateUserDialog
+      <CreateUserWizard
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         newUsername={newUsername}
@@ -830,35 +648,24 @@ export const Users = () => {
         setNewRoles={setNewRoles}
         newRestrictions={newRestrictions}
         setNewRestrictions={setNewRestrictions}
+        customRoles={customRoles}
         teams={teams}
         newTeamId={newTeamId}
         setNewTeamId={setNewTeamId}
+        existingUsernames={users.map((u) => u.username)}
+        submitting={creatingUser}
         onCreate={() => void handleCreate()}
       />
 
       <ConfirmDelete
         open={!!confirmDelete}
         name={confirmDelete?.display_name?.trim() || confirmDelete?.username || ""}
+        description={confirmDelete ? deleteWarning(confirmDelete) : undefined}
         onConfirm={() => confirmDelete && void handleDelete(confirmDelete)}
         onClose={() => setConfirmDelete(null)}
       />
 
-      {/* Toast */}
-      <Snackbar
-        open={!!snack}
-        autoHideDuration={3500}
-        onClose={() => setSnack(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          onClose={() => setSnack(null)}
-          severity={snack?.sev ?? "success"}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {snack?.msg}
-        </Alert>
-      </Snackbar>
-    </Stack>
+      <Toast state={toast} onClose={() => setToast((s) => ({ ...s, open: false }))} />
+    </div>
   );
 };

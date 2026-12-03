@@ -1,47 +1,55 @@
 "use client";
-import { Alert, Box, Card, Snackbar, Stack, Tab, Tabs } from "@mui/material";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useCallback, useState } from "react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { AlertsIntro, AlertsIntroButton, useAlertsIntro } from "../../app/components/AlertsIntro";
+import { lastSegment } from "../../app/tabRoute";
 import { ActionsPanel } from "./ActionsPanel";
 import { MediaTypesTab } from "./MediaTypesTab";
 import { NotificationHistoryTab } from "./NotificationHistoryTab";
 import { ScriptsTab } from "./ScriptsTab";
 
-const TABS = [
-  { slug: "trigger-actions", label: "Trigger Actions" },
-  { slug: "service-actions", label: "Service Actions" },
-  { slug: "discovery-actions", label: "Discovery Actions" },
-  { slug: "autoregistration", label: "Autoregistration" },
-  { slug: "internal", label: "Internal" },
-  { slug: "media-types", label: "Media Types" },
-  { slug: "scripts", label: "Scripts" },
-  { slug: "notification-history", label: "Notification History" },
+// Same eight pages and URLs as before, regrouped so they scan as three things: what Zabbix does
+// (actions by event source), how it delivers (media types, scripts) and the portal's own history.
+const GROUPS = [
+  {
+    id: "actions",
+    label: "Actions",
+    tabs: [
+      { slug: "trigger-actions", label: "Trigger" },
+      { slug: "service-actions", label: "Service" },
+      { slug: "discovery-actions", label: "Discovery" },
+      { slug: "autoregistration", label: "Autoregistration" },
+      { slug: "internal", label: "Internal" },
+    ],
+  },
+  {
+    id: "delivery",
+    label: "Delivery",
+    tabs: [
+      { slug: "media-types", label: "Media types" },
+      { slug: "scripts", label: "Scripts" },
+    ],
+  },
+  { id: "history", label: "History", tabs: [{ slug: "notification-history", label: "History" }] },
 ];
 
+const ALL_SLUGS = GROUPS.flatMap((g) => g.tabs.map((t) => t.slug));
+
 const AlertsManagementInner = () => {
-  const searchParams = useSearchParams();
+  const pathname = usePathname();
   const router = useRouter();
 
-  const [tab, setTab] = useState(() => {
-    const i = TABS.findIndex((t) => t.slug === searchParams.get("tab"));
-    return i >= 0 ? i : 0;
-  });
+  const slug = lastSegment(pathname);
+  const tab = ALL_SLUGS.includes(slug) ? slug : (ALL_SLUGS[0] ?? "");
+  const group = GROUPS.find((g) => g.tabs.some((t) => t.slug === tab)) ?? GROUPS[0];
+  const intro = useAlertsIntro();
 
-  useEffect(() => {
-    const i = TABS.findIndex((t) => t.slug === searchParams.get("tab"));
-    setTab(i >= 0 ? i : 0);
-  }, [searchParams]);
+  const go = (next: string) => router.replace(`/alerts/actions/${next}`, { scroll: false });
 
-  const handleTabChange = (_: React.SyntheticEvent, next: number) => {
-    setTab(next);
-    router.replace(`/alerts-management?tab=${TABS[next].slug}`, { scroll: false });
-  };
-
-  const [toast, setToast] = useState({
-    open: false,
-    message: "",
-    severity: "success" as "success" | "error",
-  });
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "success" });
   // Stable identity is load-bearing — see Administration/index.tsx's showToast
   // for why: without useCallback, a failed load() in any tab would recreate
   // showToast, recreate that tab's load(), and re-fire its fetch effect in an
@@ -53,94 +61,102 @@ const AlertsManagementInner = () => {
   );
 
   return (
-    <Stack spacing={3}>
-      <Card>
-        <Tabs
-          value={tab}
-          onChange={handleTabChange}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{
-            borderBottom: 1,
-            borderColor: "divider",
-            px: 1,
-            minHeight: 42,
-            "& .MuiTab-root": {
-              minHeight: 42,
-              fontSize: "0.78rem",
-              textTransform: "none",
-              fontWeight: 500,
-            },
-          }}
-        >
-          {TABS.map((t) => (
-            <Tab key={t.slug} label={t.label} />
-          ))}
-        </Tabs>
+    <div className="flex flex-col gap-5">
+      <div className="rounded-[var(--radius-lg)] border border-border bg-surface p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <Tabs
+              value={group?.id}
+              onValueChange={(id) => go(GROUPS.find((g) => g.id === id)?.tabs[0]?.slug ?? tab)}
+            >
+              <TabsList className="mb-3">
+                {GROUPS.map((g) => (
+                  <TabsTrigger key={g.id} value={g.id}>
+                    {g.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            {group && group.tabs.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {group.tabs.map((t) => (
+                  <button
+                    key={t.slug}
+                    type="button"
+                    aria-pressed={t.slug === tab}
+                    onClick={() => go(t.slug)}
+                    className={cn(
+                      "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      t.slug === tab
+                        ? "border-accent bg-accent-soft text-accent"
+                        : "border-border text-text-muted hover:bg-surface-raised hover:text-text",
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {intro.hidden && <AlertsIntroButton onClick={intro.show} />}
+        </div>
+        {!intro.hidden && <AlertsIntro current="actions" onDismiss={intro.hide} />}
 
-        <Box sx={{ p: 2 }}>
-          {tab === 0 && (
+        <Tabs value={tab}>
+          <TabsContent value="trigger-actions">
             <ActionsPanel
               eventsource={0}
               title="Trigger Actions"
               description="Actions triggered by item threshold violations and trigger state changes."
               showToast={showToast}
             />
-          )}
-          {tab === 1 && (
+          </TabsContent>
+          <TabsContent value="service-actions">
             <ActionsPanel
               eventsource={4}
               title="Service Actions"
               description="Actions triggered by business service status changes."
               showToast={showToast}
             />
-          )}
-          {tab === 2 && (
+          </TabsContent>
+          <TabsContent value="discovery-actions">
             <ActionsPanel
               eventsource={1}
               title="Discovery Actions"
               description="Actions triggered when hosts or services are automatically discovered."
               showToast={showToast}
             />
-          )}
-          {tab === 3 && (
+          </TabsContent>
+          <TabsContent value="autoregistration">
             <ActionsPanel
               eventsource={2}
               title="Autoregistration Actions"
               description="Actions triggered when new Zabbix agents register automatically."
               showToast={showToast}
             />
-          )}
-          {tab === 4 && (
+          </TabsContent>
+          <TabsContent value="internal">
             <ActionsPanel
               eventsource={3}
               title="Internal Actions"
               description="Actions triggered by internal Zabbix events such as item or trigger state changes."
               showToast={showToast}
             />
-          )}
-          {tab === 5 && <MediaTypesTab showToast={showToast} />}
-          {tab === 6 && <ScriptsTab showToast={showToast} />}
-          {tab === 7 && <NotificationHistoryTab />}
-        </Box>
-      </Card>
+          </TabsContent>
+          <TabsContent value="media-types">
+            <MediaTypesTab showToast={showToast} />
+          </TabsContent>
+          <TabsContent value="scripts">
+            <ScriptsTab showToast={showToast} />
+          </TabsContent>
+          <TabsContent value="notification-history">
+            <NotificationHistoryTab />
+          </TabsContent>
+        </Tabs>
+      </div>
 
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3500}
-        onClose={() => setToast({ ...toast, open: false })}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          onClose={() => setToast({ ...toast, open: false })}
-          severity={toast.severity}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
-    </Stack>
+      <Toast state={toast} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+    </div>
   );
 };
 

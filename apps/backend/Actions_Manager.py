@@ -1,5 +1,6 @@
 import logging
 
+from action_builder import build_action_params, parse_action
 from Zabbix_Base import ZabbixBase
 
 logger = logging.getLogger(__name__)
@@ -11,13 +12,12 @@ EVENTSOURCE_LABELS = {
     3: "Internal",
     4: "Service",
 }
+# Zabbix mediatype.type: 0 email, 1 script, 2 SMS, 4 webhook (Teams/Slack etc. are webhooks).
 MEDIATYPE_TYPES = {
     0: "Email",
-    1: "SMS",
-    2: "Script",
+    1: "Script",
+    2: "SMS",
     4: "Webhook",
-    5: "Teams",
-    6: "Slack",
 }
 SCRIPT_EXECUTE_ON = {0: "Agent", 1: "Server", 2: "Proxy or server"}
 SCRIPT_SCOPE = {1: "Action operation", 2: "Manual host", 4: "Manual event"}
@@ -37,55 +37,87 @@ class ActionsManager(ZabbixBase):
             return []
         try:
             params: dict = dict(
-                output=["actionid", "name", "eventsource", "status", "esc_period"],
-                selectFilter="count",
-                selectOperations="count",
-                selectRecoveryOperations="count",
+                output="extend",
+                selectFilter="extend",
+                selectOperations="extend",
+                selectRecoveryOperations="extend",
                 sortfield="name",
             )
             if eventsource is not None:
                 params["filter"] = {"eventsource": eventsource}
             actions = self.zapi.action.get(**params)
-            return [
-                {
-                    "actionid": a["actionid"],
-                    "name": a["name"],
-                    "eventsource": int(a["eventsource"]),
-                    "eventsource_label": EVENTSOURCE_LABELS.get(
-                        int(a["eventsource"]), str(a["eventsource"])
-                    ),
-                    "status": int(a["status"]),
-                    "esc_period": a.get("esc_period", "1h"),
-                    "condition_count": (
-                        int(a["filter"])
-                        if isinstance(a.get("filter"), (int, str))
-                        else len(a["filter"])
-                        if isinstance(a.get("filter"), list)
-                        else len(a.get("filter", {}).get("conditions", []))
-                    ),
-                    "operation_count": int(a["operations"])
-                    if isinstance(a.get("operations"), (int, str))
-                    else len(a.get("operations", [])),
-                }
-                for a in actions
-            ]
+            return [self._action_row(a) for a in actions]
         except Exception as e:
             logger.exception("list_actions failed")
             raise RuntimeError(str(e)) from e
 
-    def create_action(self, name: str, eventsource: int, esc_period: str = "1h") -> str:
+    @staticmethod
+    def _action_row(a: dict) -> dict:
+        raw_filter = a.get("filter")
+        filt: dict = raw_filter if isinstance(raw_filter, dict) else {}
+        return {
+            "actionid": a["actionid"],
+            "name": a["name"],
+            "eventsource": int(a["eventsource"]),
+            "eventsource_label": EVENTSOURCE_LABELS.get(
+                int(a["eventsource"]), str(a["eventsource"])
+            ),
+            "status": int(a["status"]),
+            "esc_period": a.get("esc_period", "1h"),
+            "condition_count": len(filt.get("conditions", [])),
+            "operation_count": len(a.get("operations") or []),
+            # Structured view for the plain-English summary and the builder (trigger actions).
+            "detail": parse_action(a),
+        }
+
+    def create_action(
+        self,
+        name: str,
+        eventsource: int,
+        esc_period: str = "1h",
+        spec: dict | None = None,
+    ) -> str:
+        """Create an action. With `spec` (the builder form) it is created fully configured."""
         if not self.zapi:
             raise RuntimeError(_ZABBIX_NOT_CONNECTED)
         try:
-            result = self.zapi.action.create(
-                name=name,
-                eventsource=eventsource,
-                status=0,
-                esc_period=esc_period,
-                filter={"evaltype": 0, "conditions": []},
-                operations=[],
-            )
+            if spec is not None:
+                params = build_action_params({**spec, "name": name, "esc_period": esc_period})
+                result = self.zapi.action.create(eventsource=eventsource, status=0, **params)
+            else:
+                result = self.zapi.action.create(
+                    name=name,
+                    eventsource=eventsource,
+                    status=0,
+                    esc_period=esc_period,
+                    filter={"evaltype": 0, "conditions": []},
+                    operations=[],
+                )
             return result["actionids"][0]
+        except Exception as e:
+            raise RuntimeError(str(e)) from e
+
+    def update_action(self, actionid: str, name: str, esc_period: str, spec: dict) -> bool:
+        """Re-save an action from the builder form — only if the builder fully understands it."""
+        if not self.zapi:
+            raise RuntimeError(_ZABBIX_NOT_CONNECTED)
+        try:
+            current = self.zapi.action.get(
+                actionids=[actionid],
+                output="extend",
+                selectFilter="extend",
+                selectOperations="extend",
+                selectRecoveryOperations="extend",
+            )
+            if not current:
+                raise RuntimeError("Action not found")
+            detail = parse_action(current[0])
+            if int(current[0]["eventsource"]) != 0 or not detail["simple"]:
+                why = ", ".join(detail["reasons"]) or "it isn't a trigger action"
+                raise RuntimeError(f"This action can't be edited here ({why}). Edit it in Zabbix.")
+            params = build_action_params({**spec, "name": name, "esc_period": esc_period})
+            self.zapi.action.update(actionid=actionid, **params)
+            return True
         except Exception as e:
             raise RuntimeError(str(e)) from e
 
@@ -162,7 +194,7 @@ class ActionsManager(ZabbixBase):
                         "smtp_email": smtp_email or "zabbix@localhost",
                     }
                 )
-            elif mtype == 2:  # script
+            elif mtype == 1:  # script
                 params["exec_path"] = script
             elif mtype == 4:  # webhook
                 params["script"] = webhook_script
@@ -198,7 +230,7 @@ class ActionsManager(ZabbixBase):
                         "smtp_email": smtp_email or "zabbix@localhost",
                     }
                 )
-            elif mtype == 2:
+            elif mtype == 1:
                 params["exec_path"] = script
             elif mtype == 4:
                 params["script"] = webhook_script

@@ -23,6 +23,10 @@ export const reportsApi = {
         value: number;
         hosts: Array<{ hostid: string; host: string }>;
         last_event: Record<string, unknown> | null;
+        /** Times the trigger went into a problem state in the window. */
+        problem_count: number;
+        /** Epoch seconds of the latest of those problem events. */
+        last_fired: number;
       }>;
     }>(`/reports/top-triggers${q.toString() ? `?${q}` : ""}`);
   },
@@ -126,13 +130,20 @@ export const reportsApi = {
       }>;
     }>(`/reports/availability${q.toString() ? `?${q}` : ""}`);
   },
-  getNotificationHistory: (params?: { hours?: number; limit?: number }) => {
+  getNotificationHistory: (params?: {
+    hours?: number;
+    limit?: number;
+    include_commands?: boolean;
+  }) => {
     const q = new URLSearchParams();
     if (params?.hours) {
       q.set("hours", String(params.hours));
     }
     if (params?.limit) {
       q.set("limit", String(params.limit));
+    }
+    if (params?.include_commands) {
+      q.set("include_commands", "true");
     }
     return apiFetch<{
       notifications: Array<{
@@ -145,6 +156,12 @@ export const reportsApi = {
         error: string;
         username: string;
         media_type: string;
+        /** Message body or command text; only returned to Team Lead and above. */
+        message?: string;
+        retries?: number;
+        eventid?: string;
+        /** 0 = message, 1 = remote command. */
+        alerttype?: number;
       }>;
     }>(`/reports/notifications${q.toString() ? `?${q}` : ""}`);
   },

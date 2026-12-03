@@ -685,3 +685,208 @@ def test_update_housekeeping_error(mgr):
     mgr.zapi.settings.update.side_effect = Exception("api error")
     with pytest.raises(RuntimeError):
         mgr.update_housekeeping({})
+
+
+# ── User media ────────────────────────────────────────────────────────────────
+
+
+def test_list_user_media_normalises_sendto_and_defaults(mgr):
+    mgr.zapi.user.get.return_value = [
+        {
+            "userid": "5",
+            "username": "ana",
+            "name": "Ana",
+            "surname": "Lee",
+            "medias": [
+                {"mediatypeid": "1", "sendto": ["ana@x.com"], "active": "0", "severity": "48"},
+                {"mediatypeid": "7", "sendto": "@ana", "active": "1"},
+            ],
+        }
+    ]
+    users = mgr.list_user_media()
+    assert users[0]["display"] == "Ana Lee"
+    first, second = users[0]["medias"]
+    assert first["sendto"] == ["ana@x.com"] and first["severity"] == 48
+    # a string address becomes a one-item list; missing severity/period get Zabbix defaults
+    assert second["sendto"] == ["@ana"] and second["active"] == 1
+    assert second["severity"] == 63 and second["period"] == "1-7,00:00-24:00"
+    assert mgr.zapi.user.get.call_args.kwargs["selectMedias"] == "extend"
+
+
+def test_list_user_media_zapi_none(mgr):
+    mgr.zapi = None
+    assert mgr.list_user_media() == []
+
+
+def test_set_user_media_email_gets_list_other_types_get_string(mgr):
+    mgr.zapi.mediatype.get.return_value = [
+        {"mediatypeid": "1", "type": "0"},  # email
+        {"mediatypeid": "7", "type": "4"},  # webhook (e.g. Rocket.Chat)
+    ]
+    mgr.set_user_media(
+        "5",
+        [
+            {"mediatypeid": "1", "sendto": [" a@x.com ", "b@x.com", ""], "severity": 48},
+            {"mediatypeid": "7", "sendto": ["@ana", "ignored"], "active": 1, "severity": 99},
+        ],
+    )
+    kwargs = mgr.zapi.user.update.call_args.kwargs
+    assert kwargs["userid"] == "5"
+    email, hook = kwargs["medias"]
+    assert email["sendto"] == ["a@x.com", "b@x.com"]
+    assert hook["sendto"] == "@ana"
+    assert hook["active"] == 1
+    assert hook["severity"] == 63  # clamped into the 6-bit mask
+    assert email["period"] == "1-7,00:00-24:00"
+
+
+def test_set_user_media_rejects_unknown_type_and_empty_address(mgr):
+    mgr.zapi.mediatype.get.return_value = [{"mediatypeid": "1", "type": "0"}]
+    with pytest.raises(RuntimeError, match="Unknown media type"):
+        mgr.set_user_media("5", [{"mediatypeid": "9", "sendto": ["x"]}])
+    with pytest.raises(RuntimeError, match="needs an address"):
+        mgr.set_user_media("5", [{"mediatypeid": "1", "sendto": ["  "]}])
+    mgr.zapi.user.update.assert_not_called()
+
+
+def test_set_user_media_empty_list_clears_all(mgr):
+    mgr.zapi.mediatype.get.return_value = []
+    mgr.set_user_media("5", [])
+    assert mgr.zapi.user.update.call_args.kwargs["medias"] == []
+
+
+def test_set_user_media_zapi_none(mgr):
+    mgr.zapi = None
+    with pytest.raises(RuntimeError):
+        mgr.set_user_media("5", [])
+
+
+# ── user group detail and update ──────────────────────────────────────────────
+
+
+def test_get_user_group_shapes_rights_users_and_filters(mgr):
+    mgr.zapi.usergroup.get.return_value = [
+        {
+            "usrgrpid": "7",
+            "name": "Ops",
+            "gui_access": "2",
+            "users_status": "0",
+            "debug_mode": "1",
+            "users": [{"userid": "5", "username": "ana"}],
+            "hostgroup_rights": [{"id": "10", "permission": "3", "name": "Platform"}],
+            "templategroup_rights": [{"id": "20", "permission": "2"}],
+            "tag_filters": [{"groupid": "10", "tag": "env", "value": "prod"}],
+        }
+    ]
+    g = mgr.get_user_group("7")
+    assert g["gui_access"] == 2 and g["debug_mode"] == 1 and g["userids"] == ["5"]
+    assert g["hostgroup_rights"] == [{"id": "10", "permission": 3}]
+    assert g["templategroup_rights"] == [{"id": "20", "permission": 2}]
+    assert g["tag_filters"] == [{"groupid": "10", "tag": "env", "value": "prod"}]
+    kwargs = mgr.zapi.usergroup.get.call_args.kwargs
+    assert kwargs["selectHostGroupRights"] == "extend" and kwargs["output"] == "extend"
+
+
+def test_get_user_group_missing_returns_none_and_errors_raise(mgr):
+    mgr.zapi.usergroup.get.return_value = []
+    assert mgr.get_user_group("1") is None
+    mgr.zapi.usergroup.get.side_effect = Exception("boom")
+    with pytest.raises(RuntimeError):
+        mgr.get_user_group("1")
+
+
+def test_update_user_group_sends_empty_lists_so_removals_take_effect(mgr):
+    assert mgr.update_user_group("7", "Ops", userids=[], hostgroup_rights=[]) is True
+    kwargs = mgr.zapi.usergroup.update.call_args.kwargs
+    assert kwargs["usrgrpid"] == "7" and kwargs["name"] == "Ops"
+    assert kwargs["userids"] == [] and kwargs["hostgroup_rights"] == []
+    assert kwargs["templategroup_rights"] == [] and kwargs["tag_filters"] == []
+
+
+def test_update_user_group_cleans_rows_and_wraps_errors(mgr):
+    mgr.update_user_group(
+        "7",
+        "Ops",
+        hostgroup_rights=[{"id": "10", "permission": 3, "name": "x"}, {"id": "", "permission": 2}],
+        tag_filters=[{"groupid": "10", "tag": "a"}, {"tag": "orphan"}],
+    )
+    kwargs = mgr.zapi.usergroup.update.call_args.kwargs
+    assert kwargs["hostgroup_rights"] == [{"id": "10", "permission": 3}]
+    assert kwargs["tag_filters"] == [{"groupid": "10", "tag": "a", "value": ""}]
+    mgr.zapi.usergroup.update.side_effect = Exception("denied")
+    with pytest.raises(RuntimeError):
+        mgr.update_user_group("7", "Ops")
+
+
+# ── secret macros, proxy state and proxy group edit ───────────────────────────
+
+
+def test_only_secret_macros_are_masked_and_vault_paths_stay_visible(mgr):
+    mgr.zapi.usermacro.get.return_value = [
+        {"globalmacroid": "1", "macro": "{$A}", "value": "plain", "type": "0", "description": ""},
+        {"globalmacroid": "2", "macro": "{$B}", "value": "", "type": "1", "description": ""},
+        {
+            "globalmacroid": "3",
+            "macro": "{$C}",
+            "value": "secret/path",
+            "type": "2",
+            "description": "",
+        },
+    ]
+    by = {m["macro"]: m["value"] for m in mgr.list_global_macros()}
+    assert by["{$A}"] == "plain"
+    assert by["{$B}"] == "••••••"
+    assert by["{$C}"] == "secret/path"
+
+
+def test_update_global_macro_without_a_value_leaves_the_value_alone(mgr):
+    mgr.update_global_macro("5", None, "new description")
+    assert mgr.zapi.usermacro.updateglobal.call_args.kwargs == {
+        "globalmacroid": "5",
+        "description": "new description",
+    }
+    mgr.update_global_macro("5", "", "d")  # an explicit empty value is still a value
+    assert mgr.zapi.usermacro.updateglobal.call_args.kwargs["value"] == ""
+
+
+def _proxy(**kw):
+    return {"proxyid": "1", "name": "p", "hosts": "2", **kw}
+
+
+def test_proxy_state_comes_from_zabbix_when_present(mgr):
+    mgr.zapi.proxy.get.return_value = [
+        _proxy(state="2", lastaccess="0"),
+        _proxy(proxyid="2", state="1"),
+    ]
+    states = [p["state_label"] for p in mgr._fetch_proxies()]
+    assert states == ["Online", "Offline"]
+
+
+def test_proxy_state_is_estimated_from_last_contact_on_older_servers(mgr):
+    import time
+
+    now = int(time.time())
+    mgr.zapi.proxy.get.return_value = [
+        _proxy(proxyid="1", name="a", lastaccess=str(now - 30)),
+        _proxy(proxyid="2", name="b", lastaccess=str(now - 3600)),
+        _proxy(proxyid="3", name="c", lastaccess="0"),
+    ]
+    by = {p["name"]: p["state_label"] for p in mgr._fetch_proxies()}
+    assert by == {"a": "Online", "b": "Offline", "c": "Unknown"}
+
+
+def test_update_proxy_group_sends_every_field_and_wraps_errors(mgr):
+    assert mgr.update_proxy_group("3", "grp", "2m", 2, "d") is True
+    assert mgr.zapi.proxygroup.update.call_args.kwargs == {
+        "proxygroupid": "3",
+        "name": "grp",
+        "failover_delay": "2m",
+        "min_online": 2,
+        "description": "d",
+    }
+    mgr.zapi.proxygroup.update.side_effect = Exception("no")
+    with pytest.raises(RuntimeError):
+        mgr.update_proxy_group("3", "grp")
+    mgr.zapi = None
+    with pytest.raises(RuntimeError):
+        mgr.update_proxy_group("3", "grp")

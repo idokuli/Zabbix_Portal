@@ -1,14 +1,27 @@
 "use client";
-import { Box, Button, CircularProgress, Divider, MenuItem, Stack, TextField } from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "../../../app/api";
 import { valueTypes } from "../shared";
 import {
   CommonFields,
   EnabledSwitch,
+  Field,
   HostSelect,
   InlineItemsList,
   type PanelProps,
+  TextField,
   TriggerToggleFields,
   useCommonItemState,
 } from "./shared";
@@ -45,83 +58,84 @@ const SnmpV3Fields = ({
   setV3Context: (v: string) => void;
 }) => (
   <>
-    <TextField
-      size="small"
-      label="Security name"
-      value={v3SecName}
-      onChange={(e) => setV3SecName(e.target.value)}
-    />
-    <TextField
-      select
-      size="small"
-      label="Security level"
-      value={v3SecLevel}
-      onChange={(e) => setV3SecLevel(Number(e.target.value))}
-    >
-      <MenuItem value={0}>noAuthNoPriv</MenuItem>
-      <MenuItem value={1}>authNoPriv</MenuItem>
-      <MenuItem value={2}>authPriv</MenuItem>
-    </TextField>
+    <TextField label="Security name" value={v3SecName} onChange={setV3SecName} />
+    <Field label="Security level">
+      {(id) => (
+        <Select value={String(v3SecLevel)} onValueChange={(v) => setV3SecLevel(Number(v))}>
+          <SelectTrigger id={id}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="0">noAuthNoPriv</SelectItem>
+            <SelectItem value="1">authNoPriv</SelectItem>
+            <SelectItem value="2">authPriv</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
     {v3SecLevel >= 1 && (
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          select
-          size="small"
-          label="Auth protocol"
-          value={v3AuthProto}
-          onChange={(e) => setV3AuthProto(Number(e.target.value))}
-          fullWidth
-        >
-          <MenuItem value={0}>MD5</MenuItem>
-          <MenuItem value={1}>SHA1</MenuItem>
-          <MenuItem value={2}>SHA224</MenuItem>
-          <MenuItem value={3}>SHA256</MenuItem>
-          <MenuItem value={4}>SHA384</MenuItem>
-          <MenuItem value={5}>SHA512</MenuItem>
-        </TextField>
-        <TextField
-          size="small"
-          label="Auth passphrase"
-          type="password"
-          value={v3AuthPass}
-          onChange={(e) => setV3AuthPass(e.target.value)}
-          fullWidth
-          autoComplete="new-password"
-        />
-      </Stack>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Auth protocol" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={String(v3AuthProto)} onValueChange={(v) => setV3AuthProto(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">MD5</SelectItem>
+                <SelectItem value="1">SHA1</SelectItem>
+                <SelectItem value="2">SHA224</SelectItem>
+                <SelectItem value="3">SHA256</SelectItem>
+                <SelectItem value="4">SHA384</SelectItem>
+                <SelectItem value="5">SHA512</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field label="Auth passphrase" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={v3AuthPass}
+              onChange={(e) => setV3AuthPass(e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
     )}
     {v3SecLevel === 2 && (
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          select
-          size="small"
-          label="Priv protocol"
-          value={v3PrivProto}
-          onChange={(e) => setV3PrivProto(Number(e.target.value))}
-          fullWidth
-        >
-          <MenuItem value={0}>DES</MenuItem>
-          <MenuItem value={1}>AES128</MenuItem>
-          <MenuItem value={2}>AES192</MenuItem>
-          <MenuItem value={3}>AES256</MenuItem>
-        </TextField>
-        <TextField
-          size="small"
-          label="Priv passphrase"
-          type="password"
-          value={v3PrivPass}
-          onChange={(e) => setV3PrivPass(e.target.value)}
-          fullWidth
-          autoComplete="new-password"
-        />
-      </Stack>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Priv protocol" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={String(v3PrivProto)} onValueChange={(v) => setV3PrivProto(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">DES</SelectItem>
+                <SelectItem value="1">AES128</SelectItem>
+                <SelectItem value="2">AES192</SelectItem>
+                <SelectItem value="3">AES256</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field label="Priv passphrase" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={v3PrivPass}
+              onChange={(e) => setV3PrivPass(e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
     )}
-    <TextField
-      size="small"
-      label="Context name (optional)"
-      value={v3Context}
-      onChange={(e) => setV3Context(e.target.value)}
-    />
+    <TextField label="Context name (optional)" value={v3Context} onChange={setV3Context} />
   </>
 );
 
@@ -214,7 +228,7 @@ export const SnmpPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelPr
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -222,54 +236,51 @@ export const SnmpPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelPr
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="OID *"
         value={oid}
-        onChange={(e) => setOid(e.target.value)}
+        onChange={setOid}
         placeholder="e.g. .1.3.6.1.2.1.1.3.0"
-        helperText="The SNMP OID to poll"
+        hint="The SNMP OID to poll"
       />
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          select
-          size="small"
-          label="SNMP version"
-          value={version}
-          onChange={(e) => setVersion(Number(e.target.value))}
-          fullWidth
-        >
-          <MenuItem value={1}>SNMPv1</MenuItem>
-          <MenuItem value={2}>SNMPv2c</MenuItem>
-          <MenuItem value={3}>SNMPv3</MenuItem>
-        </TextField>
-        <TextField
-          select
-          size="small"
-          label="Value type"
-          value={valueType}
-          onChange={(e) => setValueType(Number(e.target.value))}
-          fullWidth
-        >
-          {valueTypes.map((t) => (
-            <MenuItem key={t.value} value={t.value}>
-              {t.label}
-            </MenuItem>
-          ))}
-        </TextField>
-      </Stack>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="SNMP version" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={String(version)} onValueChange={(v) => setVersion(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1">SNMPv1</SelectItem>
+                <SelectItem value="2">SNMPv2c</SelectItem>
+                <SelectItem value="3">SNMPv3</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field label="Value type" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={String(valueType)} onValueChange={(v) => setValueType(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {valueTypes.map((t) => (
+                  <SelectItem key={t.value} value={String(t.value)}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      </div>
       {version < 3 && (
         <TextField
-          size="small"
           label="Community"
           value={community}
-          onChange={(e) => setCommunity(e.target.value)}
+          onChange={setCommunity}
           placeholder="public"
         />
       )}
@@ -291,7 +302,7 @@ export const SnmpPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelPr
           setV3Context={setV3Context}
         />
       )}
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -320,20 +331,20 @@ export const SnmpPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelPr
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };
 
@@ -372,7 +383,7 @@ export const SnmpTrapPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -380,59 +391,56 @@ export const SnmpTrapPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         hosts={hosts}
         hostsLoading={hostsLoading}
       />
+      <TextField label="Item name *" value={itemName} onChange={setItemName} />
       <TextField
-        size="small"
-        label="Item name *"
-        value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
-      />
-      <TextField
-        size="small"
         label="Trap key"
         value={trapKey}
-        onChange={(e) => setTrapKey(e.target.value)}
+        onChange={setTrapKey}
         placeholder="snmptrap.fallback"
-        helperText="Use snmptrap[regex] to match specific traps, or snmptrap.fallback for unmatched"
+        hint="Use snmptrap[regex] to match specific traps, or snmptrap.fallback for unmatched"
       />
-      <TextField
-        select
-        size="small"
-        label="Value type"
-        value={valueType}
-        onChange={(e) => setValueType(Number(e.target.value))}
-      >
-        {valueTypes.map((t) => (
-          <MenuItem key={t.value} value={t.value}>
-            {t.label}
-          </MenuItem>
-        ))}
-      </TextField>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      <Field label="Value type">
+        {(id) => (
+          <Select value={String(valueType)} onValueChange={(v) => setValueType(Number(v))}>
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {valueTypes.map((t) => (
+                <SelectItem key={t.value} value={String(t.value)}>
+                  {t.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
+      <div className="flex flex-col gap-4 sm:flex-row">
         <TextField
-          size="small"
           label="History"
           value={common.history}
-          onChange={(e) => common.setHistory(e.target.value)}
+          onChange={common.setHistory}
           placeholder="31d"
-          fullWidth
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
         <TextField
-          size="small"
           label="Trends"
           value={common.trends}
-          onChange={(e) => common.setTrends(e.target.value)}
+          onChange={common.setTrends}
           placeholder="365d"
-          fullWidth
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
-      </Stack>
-      <TextField
-        size="small"
-        label="Description"
-        value={common.description}
-        onChange={(e) => common.setDescription(e.target.value)}
-        multiline
-        minRows={2}
-      />
+      </div>
+      <Field label="Description">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={common.description}
+            onChange={(e) => common.setDescription(e.target.value)}
+          />
+        )}
+      </Field>
       <EnabledSwitch value={common.enabled} onChange={common.setEnabled} />
       <TriggerToggleFields
         valueType={valueType}
@@ -449,24 +457,19 @@ export const SnmpTrapPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         triggerPriority={common.triggerPriority}
         setTriggerPriority={common.setTriggerPriority}
       />
-      <Box>
-        <Button
-          variant="contained"
-          color="secondary"
-          onClick={onSubmit}
-          disabled={saving || !hostname || !itemName}
-        >
+      <div>
+        <Button onClick={onSubmit} disabled={saving || !hostname || !itemName}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };

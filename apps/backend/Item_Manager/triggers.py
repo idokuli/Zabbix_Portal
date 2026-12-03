@@ -309,9 +309,13 @@ class TriggersMixin:
                     "value",
                     "lastchange",
                 ],
+                selectTags=["tag", "value"],
+                selectDependencies=["triggerid", "description"],
                 expandExpression=True,
                 inherited=False,
             )
+            for t in triggers:
+                t["dependencies"] = [d["description"] for d in t.pop("dependencies", [])]
             return triggers, host_available
         except Exception:
             logger.exception("list_triggers(%r) failed", hostname)
@@ -403,6 +407,8 @@ class TriggersMixin:
             "hostname": hosts[0]["host"] if hosts else "",
             "templateid": t.get("templateid", "0"),
             "host_available": host_avail_map.get(hostid, "0"),
+            "tags": t.get("tags", []),
+            "dependencies": [d["description"] for d in t.get("dependencies", [])],
         }
 
     def list_all_triggers(
@@ -424,6 +430,8 @@ class TriggersMixin:
                 "templateid",
             ],
             selectHosts=["hostid", "host"],
+            selectTags=["tag", "value"],
+            selectDependencies=["triggerid", "description"],
             expandExpression=True,
             limit=fetch_limit,
             sortfield="description",

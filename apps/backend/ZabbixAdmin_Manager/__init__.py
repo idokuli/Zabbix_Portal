@@ -9,12 +9,14 @@ from ZabbixAdmin_Manager.roles import RolesMixin
 from ZabbixAdmin_Manager.system import SystemMixin
 from ZabbixAdmin_Manager.tokens import TokensMixin
 from ZabbixAdmin_Manager.user_groups import UserGroupsMixin
+from ZabbixAdmin_Manager.user_media import UserMediaMixin
 
 logger = logging.getLogger(__name__)
 
 
 class ZabbixAdminManager(
     UserGroupsMixin,
+    UserMediaMixin,
     ProxiesMixin,
     RolesMixin,
     TokensMixin,

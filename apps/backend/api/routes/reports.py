@@ -2,8 +2,9 @@ import time as _time
 import Audit_Log
 from api.deps import team_hostname_filter, zabbix_call
 from fastapi import APIRouter, Depends, HTTPException, Query
-from Auth import get_current_user, require_admin
+from Auth import get_current_user, require_audit
 from api.managers import report_bot
+from permissions import has_permission
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ def reports_top_triggers(
 def reports_audit_log(
     limit: int = Query(200, ge=1, le=1000),
     hours: int = Query(24, ge=1, le=720),
-    _user=Depends(require_admin),
+    _user=Depends(require_audit),
 ):
     time_from = int(_time.time()) - hours * 3600
     with zabbix_call(status=502):
@@ -43,7 +44,7 @@ def reports_audit_log(
 def reports_portal_actions(
     limit: int = Query(200, ge=1, le=1000),
     hours: int = Query(24, ge=1, le=720),
-    _user=Depends(require_admin),
+    _user=Depends(require_audit),
 ):
     """Portal-side write-action log, correctly attributed to the real logged-in user —
     unlike /reports/audit-log, which reflects Zabbix's own audit trail and can only ever
@@ -93,7 +94,18 @@ def reports_availability(
 def reports_notifications(
     hours: int = Query(24, ge=1, le=720),
     limit: int = Query(500, ge=1, le=1000),
-    _user=Depends(get_current_user),
+    include_commands: bool = Query(False),
+    current_user: dict = Depends(get_current_user),
 ):
+    # Message bodies and remote-command rows can hold details beyond the subject line, and
+    # this route is not team-scoped, so only Team Lead+ get them (same bar as the audit log).
+    is_admin = has_permission(current_user, "reports.audit")
+    if include_commands and not is_admin:
+        raise HTTPException(status_code=403, detail="Team lead access required.")
     with zabbix_call(status=502):
-        return {"notifications": report_bot.get_notification_history(hours=hours, limit=limit)}
+        rows = report_bot.get_notification_history(
+            hours=hours, limit=limit, include_commands=include_commands
+        )
+    if not is_admin:
+        rows = [{k: v for k, v in r.items() if k != "message"} for r in rows]
+    return {"notifications": rows}

@@ -1,33 +1,29 @@
 "use client";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Collapse,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Typography,
-} from "@mui/material";
-import { useCallback, useState } from "react";
+} from "@/components/ui/table";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
+import { downloadCsv } from "../../app/csv";
 import { SEVERITIES } from "../../app/severity";
-import { FILTER_BAR_SX, filterLabelSx } from "../../components/FilterBar";
-import { fmtTs, TimeBar } from "./shared";
+import { ExportCsvButton, fmtTs, ReportDetailDrawer, TimeBar } from "./shared";
 import { useReportLoader } from "./useReportLoader";
 
 const SEV_COLORS: Record<number, string> = Object.fromEntries(
@@ -44,11 +40,15 @@ export const TopTriggersTab = () => {
       priority: number;
       severity_label: string;
       lastchange: number;
+      value: number;
+      problem_count: number;
+      last_fired: number;
       hosts: Array<{ host: string }>;
     }>
   >([]);
   const [loading, setLoading] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   const load = useCallback(
     (silent = false) => {
@@ -67,181 +67,153 @@ export const TopTriggersTab = () => {
   );
   useReportLoader(load);
 
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q
+      ? data.filter(
+          (t) =>
+            t.description.toLowerCase().includes(q) ||
+            t.hosts.some((h) => h.host.toLowerCase().includes(q)),
+        )
+      : data;
+  }, [data, search]);
+
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <TabHeader
         title="Top Triggers"
-        description="Most frequently firing triggers ranked by problem count in the selected time window."
+        description="Triggers ranked by how many times they went into a problem state in the selected window. A trigger that fired often but has recovered still counts."
+        count={loading ? undefined : visible.length}
       />
-      <Box sx={FILTER_BAR_SX}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          aria-label="Search triggers"
+          placeholder="Search trigger or host…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-[240px]"
+        />
         <TimeBar hours={hours} onChange={setHours} />
-        <FormControl size="small" sx={{ minWidth: 140 }}>
-          <InputLabel sx={filterLabelSx}>Min severity</InputLabel>
-          <Select
-            label="Min severity"
-            value={severityMin}
-            onChange={(e) => setSeverityMin(Number(e.target.value))}
-            sx={filterLabelSx}
-          >
-            <MenuItem value={0} sx={filterLabelSx}>
-              All
-            </MenuItem>
-            <MenuItem value={2} sx={filterLabelSx}>
-              Low+
-            </MenuItem>
-            <MenuItem value={3} sx={filterLabelSx}>
-              Medium+
-            </MenuItem>
-            <MenuItem value={4} sx={filterLabelSx}>
-              High+
-            </MenuItem>
-            <MenuItem value={5} sx={filterLabelSx}>
-              Critical only
-            </MenuItem>
-          </Select>
-        </FormControl>
+        <Select value={String(severityMin)} onValueChange={(v) => setSeverityMin(Number(v))}>
+          <SelectTrigger className="w-[140px]">
+            <SelectValue placeholder="Min severity" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="0">All</SelectItem>
+            <SelectItem value="2">Low+</SelectItem>
+            <SelectItem value="3">Medium+</SelectItem>
+            <SelectItem value="4">High+</SelectItem>
+            <SelectItem value="5">Critical only</SelectItem>
+          </SelectContent>
+        </Select>
         <Button
-          size="small"
-          variant="outlined"
-          startIcon={<RefreshIcon />}
+          variant="outline"
+          size="sm"
           onClick={() => void load()}
           disabled={loading}
+          className="normal-case"
         >
+          <RefreshCw className="size-4" />
           Refresh
         </Button>
-        {loading && <CircularProgress size={14} />}
-      </Box>
-      <TableContainer
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          maxHeight: 560,
-          overflow: "auto",
-        }}
-      >
-        <Table size="small" stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ width: 32, p: 0 }} />
-              <TableCell sx={{ fontWeight: 700 }}>Trigger</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Host</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Severity</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 140 }}>Last fired</TableCell>
+        <ExportCsvButton
+          disabled={visible.length === 0}
+          onExport={() =>
+            downloadCsv(
+              `top-triggers-last-${hours}h.csv`,
+              ["Trigger", "Host", "Severity", "Problems", "Last fired", "Currently"],
+              visible.map((t) => [
+                t.description,
+                t.hosts.map((h) => h.host).join(", "),
+                t.severity_label,
+                t.problem_count,
+                fmtTs(t.last_fired),
+                t.value === 1 ? "Problem" : "OK",
+              ]),
+            )
+          }
+        />
+        {loading && <Loader2 className="size-4 animate-spin text-text-faint" />}
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Trigger</TableHead>
+            <TableHead>Host</TableHead>
+            <TableHead className="w-[100px]">Severity</TableHead>
+            <TableHead className="w-[90px]">Problems</TableHead>
+            <TableHead className="w-[160px]">Last fired</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.length === 0 && !loading && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={5} className="py-3 text-sm text-text-faint">
+                {data.length === 0
+                  ? "No trigger went into a problem state in this window."
+                  : "No triggers match the search."}
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.length === 0 && !loading && (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No triggers fired in this window.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-            {data.map((t) => (
-              <>
-                <TableRow
-                  key={t.triggerid}
-                  hover
-                  onClick={() => setExpandedId(expandedId === t.triggerid ? null : t.triggerid)}
-                  sx={{ cursor: "pointer" }}
+          )}
+          {visible.map((t) => (
+            <TableRow
+              key={t.triggerid}
+              onClick={() => setSelectedId(t.triggerid)}
+              className="cursor-pointer"
+            >
+              <TableCell className="text-sm text-text">{t.description}</TableCell>
+              <TableCell className="text-sm text-text-muted">
+                {t.hosts.map((h) => h.host).join(", ")}
+              </TableCell>
+              <TableCell>
+                <Badge
+                  variant="neutral"
+                  className="border-0"
+                  style={{
+                    color: SEV_COLORS[t.priority],
+                    backgroundColor: `${SEV_COLORS[t.priority]}18`,
+                  }}
                 >
-                  <TableCell sx={{ width: 32, p: 0, pl: 0.5 }}>
-                    <IconButton size="small" tabIndex={-1}>
-                      {expandedId === t.triggerid ? (
-                        <KeyboardArrowDownIcon sx={{ fontSize: 16 }} />
-                      ) : (
-                        <KeyboardArrowRightIcon sx={{ fontSize: 16 }} />
-                      )}
-                    </IconButton>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{t.description}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {t.hosts.map((h) => h.host).join(", ")}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={t.severity_label}
-                      size="small"
-                      sx={{
-                        height: 18,
-                        fontSize: "0.62rem",
-                        color: SEV_COLORS[t.priority],
-                        bgcolor: `${SEV_COLORS[t.priority]}18`,
-                        border: `1px solid ${SEV_COLORS[t.priority]}40`,
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      {fmtTs(t.lastchange)}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-                <TableRow key={`${t.triggerid}-detail`}>
-                  <TableCell
-                    colSpan={5}
-                    sx={{ p: 0, borderBottom: expandedId === t.triggerid ? undefined : "none" }}
-                  >
-                    <Collapse in={expandedId === t.triggerid} timeout="auto" unmountOnExit>
-                      <Box
-                        sx={{
-                          px: 3,
-                          py: 1.5,
-                          bgcolor: "action.hover",
-                          display: "grid",
-                          gridTemplateColumns: "140px 1fr",
-                          gap: "4px 12px",
-                        }}
-                      >
-                        {[
-                          ["Trigger ID", t.triggerid],
-                          ["Severity", t.severity_label],
-                          ["All hosts", t.hosts.map((h) => h.host).join(", ") || "—"],
-                          ["Last fired", fmtTs(t.lastchange)],
-                        ].map(([label, value]) => (
-                          <>
-                            <Typography
-                              key={`${label}-label`}
-                              variant="caption"
-                              sx={{
-                                color: "text.disabled",
-                                fontWeight: 600,
-                                textTransform: "uppercase",
-                                letterSpacing: "0.05em",
-                                fontSize: "0.6rem",
-                                alignSelf: "center",
-                              }}
-                            >
-                              {label}
-                            </Typography>
-                            <Typography
-                              key={`${label}-value`}
-                              variant="body2"
-                              sx={{ fontSize: "0.78rem" }}
-                            >
-                              {value}
-                            </Typography>
-                          </>
-                        ))}
-                      </Box>
-                    </Collapse>
-                  </TableCell>
-                </TableRow>
-              </>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Stack>
+                  {t.severity_label}
+                </Badge>
+              </TableCell>
+              <TableCell className="text-sm font-semibold tabular-nums text-text">
+                {t.problem_count}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-text-muted">
+                {fmtTs(t.last_fired)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      <ReportDetailDrawer
+        item={data.find((t) => t.triggerid === selectedId) ?? null}
+        onClose={() => setSelectedId(null)}
+        icon={<TriangleAlert className="size-[18px] text-accent" />}
+        title={(t) => t.description}
+        badges={(t) => (
+          <Badge
+            variant="neutral"
+            className="border-0"
+            style={{
+              color: SEV_COLORS[t.priority],
+              backgroundColor: `${SEV_COLORS[t.priority]}18`,
+            }}
+          >
+            {t.severity_label}
+          </Badge>
+        )}
+        rows={(t) => [
+          ["Trigger ID", t.triggerid],
+          ["Severity", t.severity_label],
+          ["All hosts", t.hosts.map((h) => h.host).join(", ") || "—"],
+          ["Problems in window", String(t.problem_count)],
+          ["Last fired", fmtTs(t.last_fired)],
+          ["Right now", t.value === 1 ? "In problem state" : "OK"],
+        ]}
+      />
+    </div>
   );
 };

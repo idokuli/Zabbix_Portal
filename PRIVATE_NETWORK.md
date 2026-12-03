@@ -92,6 +92,12 @@ Per-environment overrides (image tags, replica counts, resource limits) are in `
 
 ---
 
+### Data Prepper image (only if observability is enabled)
+
+In `helm-charts/overwatch/values.yaml` (GitOps repo), set `helm-common.opensearch.image.repository` and `tag` to your mirrored Data Prepper image. The backend's `opentelemetry-*` packages must also be available from your PyPI proxy, and the frontend's `@opentelemetry/*` packages from your npm proxy.
+
+---
+
 ## 6. GitLab CI/CD variables & secrets
 
 Everything in section 3 and 4 above lives in `.gitlab-ci.yml` and can be edited in-repo. The variables below are **secrets** and must be set as real GitLab CI/CD Variables (Settings → CI/CD → Variables) — never commit them to the repo.

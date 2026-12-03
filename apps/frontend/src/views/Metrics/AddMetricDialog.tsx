@@ -1,29 +1,18 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import ShowChartOutlinedIcon from "@mui/icons-material/ShowChartOutlined";
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  IconButton,
-  InputAdornment,
-  InputLabel,
-  List,
-  ListItem,
-  ListItemSecondaryAction,
-  ListItemText,
-  MenuItem,
-  Skeleton,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api, type Host } from "../../app/api";
-import { SearchableSelect } from "../../components/SearchableSelect";
 import type { ItemDef } from "./shared";
 
 export const AddMetricDialog = ({
@@ -77,110 +66,86 @@ export const AddMetricDialog = ({
   );
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Typography sx={{ fontWeight: 700 }}>Add Metric Widget</Typography>
-        <IconButton size="small" onClick={onClose}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-      <Divider />
-      <DialogContent sx={{ p: 0 }}>
-        <Box sx={{ p: 2 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>Host</InputLabel>
-            <SearchableSelect
-              label="Host"
-              value={selectedHost}
-              onChange={(e) => setSelectedHost(e.target.value)}
-            >
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add metric widget</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-1.5">
+          <Label>Host</Label>
+          <Select value={selectedHost || undefined} onValueChange={setSelectedHost}>
+            <SelectTrigger>
+              <SelectValue placeholder="Select a host…" />
+            </SelectTrigger>
+            <SelectContent>
               {hosts.map((h) => (
-                <MenuItem key={h.hostid} value={h.host}>
+                <SelectItem key={h.hostid} value={h.host}>
                   {h.host}
-                </MenuItem>
+                </SelectItem>
               ))}
-            </SearchableSelect>
-          </FormControl>
-        </Box>
-        <Divider />
+            </SelectContent>
+          </Select>
+        </div>
         {selectedHost ? (
           itemsLoading ? (
-            <Box sx={{ p: 2 }}>
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
               {Array.from({ length: 4 }).map((_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-                <Skeleton key={i} variant="text" height={48} sx={{ mb: 0.5 }} />
+                <div key={i} className="h-10 animate-pulse rounded bg-surface-raised" />
               ))}
-            </Box>
+            </div>
           ) : (
-            <>
-              <Box sx={{ p: 2, pb: 1 }}>
-                <TextField
-                  slotProps={{
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <ShowChartOutlinedIcon sx={{ fontSize: 16, color: "text.disabled" }} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  size="small"
-                  fullWidth
+            <div className="flex flex-col gap-3 border-t border-border pt-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+                <Input
                   placeholder="Search items…"
                   value={itemSearch}
                   onChange={(e) => setItemSearch(e.target.value)}
+                  className="pl-8"
                 />
-              </Box>
-              <Divider />
+              </div>
               {filteredItems.length === 0 ? (
-                <Box sx={{ py: 6, textAlign: "center" }}>
-                  <Typography color="text.secondary" variant="body2">
-                    {itemSearch ? "No items match your search" : "No numeric items on this host"}
-                  </Typography>
-                </Box>
+                <p className="py-6 text-center text-sm text-text-muted">
+                  {itemSearch ? "No items match your search" : "No numeric items on this host"}
+                </p>
               ) : (
-                <List dense sx={{ maxHeight: 360, overflowY: "auto" }}>
+                <ul className="ov-scrollbar max-h-[320px] overflow-y-auto rounded-[var(--radius-md)] border border-border">
                   {filteredItems.map((item) => {
                     const added = existingIds.includes(item.itemid);
                     return (
-                      <ListItem key={item.itemid} sx={{ opacity: added ? 0.45 : 1 }}>
-                        <ListItemText
-                          slotProps={{
-                            primary: { sx: { fontSize: "0.82rem", fontWeight: 500 } },
-                            secondary: {
-                              sx: { fontSize: "0.72rem", fontFamily: "monospace" },
-                            },
+                      <li
+                        key={item.itemid}
+                        className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 last:border-0"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm text-text">{item.name}</span>
+                          <span className="block truncate font-mono text-xs text-text-muted">
+                            {item.key_}
+                          </span>
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={added}
+                          onClick={() => {
+                            onAdd(selectedHost, item);
+                            onClose();
                           }}
-                          primary={item.name}
-                          secondary={item.key_}
-                        />
-                        <ListItemSecondaryAction>
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            disabled={added}
-                            onClick={() => {
-                              onAdd(selectedHost, item);
-                              onClose();
-                            }}
-                            sx={{ fontSize: "0.72rem", minWidth: 60 }}
-                          >
-                            {added ? "Added" : "Add"}
-                          </Button>
-                        </ListItemSecondaryAction>
-                      </ListItem>
+                        >
+                          {added ? "Added" : "Add"}
+                        </Button>
+                      </li>
                     );
                   })}
-                </List>
+                </ul>
               )}
-            </>
+            </div>
           )
         ) : (
-          <Box sx={{ py: 6, textAlign: "center" }}>
-            <Typography color="text.secondary" variant="body2">
-              Select a host to see its items
-            </Typography>
-          </Box>
+          <p className="border-t border-border pt-5 text-center text-sm text-text-muted">
+            Select a host to see its items.
+          </p>
         )}
       </DialogContent>
     </Dialog>

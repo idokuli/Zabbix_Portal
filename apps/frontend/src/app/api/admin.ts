@@ -2,6 +2,22 @@ import { apiFetch } from "./fetch";
 // biome-ignore lint/suspicious/noShadowRestrictedNames: Zabbix domain type
 import type { Proxy, ProxyConfig } from "./types";
 
+// One way of reaching a user: a media type plus where to send. `severity` is a bitmask
+// (1 not classified, 2 information, 4 warning, 8 average, 16 high, 32 disaster).
+export type UserMediaEntry = {
+  mediatypeid: string;
+  sendto: string[];
+  active: number; // 0 enabled, 1 disabled
+  severity: number;
+  period: string;
+};
+export type ZabbixUserMedia = {
+  userid: string;
+  username: string;
+  display: string;
+  medias: UserMediaEntry[];
+};
+
 export const adminApi = {
   getAuthSettings: () => apiFetch<Record<string, string>>("/admin/auth"),
   updateAuthSettings: (payload: Record<string, string | number>) =>
@@ -167,6 +183,13 @@ export const adminApi = {
     apiFetch<{ users: Array<{ userid: string; username: string; display: string }> }>(
       "/zabbix-users",
     ),
+  listUserMedia: () => apiFetch<{ users: ZabbixUserMedia[] }>("/zabbix-users/media"),
+  setUserMedia: (userid: string, medias: UserMediaEntry[]) =>
+    apiFetch<{ ok: boolean }>(`/zabbix-users/${encodeURIComponent(userid)}/media`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ medias }),
+    }),
   listUserGroups: () =>
     apiFetch<{
       groups: Array<{
@@ -178,6 +201,8 @@ export const adminApi = {
         users_status_label: string;
         user_count: number;
         users: Array<{ userid: string; username: string }>;
+        /** Set when a portal team or the user sync keeps this group in step. */
+        managed_by?: { kind: "team" | "sync"; name: string } | null;
       }>;
     }>("/user-groups"),
   createUserGroup: (payload: {
@@ -192,6 +217,38 @@ export const adminApi = {
   }) =>
     apiFetch<{ usrgrpid: string }>("/user-groups", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  getUserGroup: (usrgrpid: string) =>
+    apiFetch<{
+      usrgrpid: string;
+      name: string;
+      gui_access: number;
+      users_status: number;
+      debug_mode: number;
+      userids: string[];
+      hostgroup_rights: Array<{ id: string; permission: number }>;
+      templategroup_rights: Array<{ id: string; permission: number }>;
+      tag_filters: Array<{ groupid: string; tag: string; value: string }>;
+      managed_by?: { kind: "team" | "sync"; name: string } | null;
+    }>(`/user-groups/${usrgrpid}`),
+  // Replaces the group's settings: anything left out of the payload (members, rights, filters) is removed.
+  updateUserGroup: (
+    usrgrpid: string,
+    payload: {
+      name: string;
+      gui_access: number;
+      users_status: number;
+      debug_mode: number;
+      userids: string[];
+      hostgroup_rights: Array<{ id: string; permission: number }>;
+      templategroup_rights: Array<{ id: string; permission: number }>;
+      tag_filters: Array<{ groupid: string; tag?: string; value?: string }>;
+    },
+  ) =>
+    apiFetch<{ ok: boolean }>(`/user-groups/${usrgrpid}`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
@@ -289,6 +346,15 @@ export const adminApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  updateProxyGroup: (
+    proxygroupid: string,
+    payload: { name: string; failover_delay: string; min_online: number; description: string },
+  ) =>
+    apiFetch<{ ok: boolean }>(`/proxy_groups/${proxygroupid}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   deleteProxyGroup: (proxygroupid: string) =>
     apiFetch<{ ok: boolean }>(`/proxy_groups/${proxygroupid}`, { method: "DELETE" }),
   listMacros: () =>
@@ -308,7 +374,8 @@ export const adminApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  updateMacro: (globalmacroid: string, payload: { value: string; description?: string }) =>
+  // Leave `value` out to keep the current one (the only way to edit a secret macro's description).
+  updateMacro: (globalmacroid: string, payload: { value?: string; description?: string }) =>
     apiFetch<{ ok: boolean }>(`/macros/${globalmacroid}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

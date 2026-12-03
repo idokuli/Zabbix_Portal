@@ -1,44 +1,35 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import ToggleOffOutlinedIcon from "@mui/icons-material/ToggleOffOutlined";
-import ToggleOnOutlinedIcon from "@mui/icons-material/ToggleOnOutlined";
+import { Loader2, Pencil, Plus, PowerOff, RefreshCw, ToggleRight, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  IconButton,
-  Stack,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
+import type { ZabbixAction } from "../../app/api/actions";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
+import { ActionBuilderDialog } from "./ActionBuilderDialog";
+import { summarizeAction, uiEditable } from "./actionSummary";
 import { ConfirmDelete, StatusChip } from "./shared";
+import { useActionLookups } from "./useActionLookups";
 
-type Action = {
-  actionid: string;
-  name: string;
-  eventsource: number;
-  eventsource_label: string;
-  status: number;
-  esc_period: string;
-  condition_count: number;
-  operation_count: number;
-};
+type Action = ZabbixAction;
 
 export const ActionsPanel = ({
   eventsource,
@@ -58,6 +49,12 @@ export const ActionsPanel = ({
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Action | null>(null);
   const [form, setForm] = useState({ name: "", esc_period: "1h" });
+  // Trigger actions get the full builder (conditions, recipients, escalation); other sources keep
+  // the simple name-only dialog.
+  const isTrigger = eventsource === 0;
+  const { data: lookups, reload: reloadLookups } = useActionLookups(isTrigger);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [builderEditing, setBuilderEditing] = useState<Action | null>(null);
 
   const load = useCallback(
     async (silent = false) => {
@@ -134,126 +131,186 @@ export const ActionsPanel = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
             <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
-              onClick={() => setAddOpen(true)}
+              size="sm"
+              className="normal-case"
+              onClick={() => {
+                if (isTrigger) {
+                  setBuilderEditing(null);
+                  setBuilderOpen(true);
+                } else {
+                  setAddOpen(true);
+                }
+              }}
             >
+              <Plus className="size-4" />
               Add
             </Button>
           </>
         }
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 80 }}>Escalation</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 90 }}>Conditions</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 90 }}>Operations</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 80 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[100px]">Status</TableHead>
+            <TableHead className="w-[80px]">Escalation</TableHead>
+            <TableHead className="w-[90px]">Conditions</TableHead>
+            <TableHead className="w-[90px]">Operations</TableHead>
+            <TableHead className="w-[80px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="py-3 text-sm text-text-faint">
+                No {title.toLowerCase()} found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No {title.toLowerCase()} found.
-                  </Typography>
+          ) : (
+            items.map((a) => (
+              <TableRow key={a.actionid}>
+                <TableCell>
+                  <p className="text-sm font-medium text-text">{a.name}</p>
+                  {isTrigger && (
+                    <p className="mt-0.5 max-w-[520px] text-xs text-text-muted">
+                      {summarizeAction(a.detail, a.esc_period, lookups.lookups)}
+                    </p>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <StatusChip status={a.status} />
+                </TableCell>
+                <TableCell className="text-sm text-text-muted">{a.esc_period}</TableCell>
+                <TableCell className="text-sm text-text-muted">{a.condition_count}</TableCell>
+                <TableCell className="text-sm text-text-muted">{a.operation_count}</TableCell>
+                <TableCell>
+                  <div className="flex gap-0.5">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={a.status === 0 ? `Disable ${a.name}` : `Enable ${a.name}`}
+                          onClick={() => void onToggle(a)}
+                          className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+                        >
+                          {a.status === 0 ? (
+                            <ToggleRight className="size-4 text-success" />
+                          ) : (
+                            <PowerOff className="size-4" />
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{a.status === 0 ? "Disable" : "Enable"}</TooltipContent>
+                    </Tooltip>
+                    {isTrigger && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span>
+                            <button
+                              type="button"
+                              aria-label={`Edit ${a.name}`}
+                              disabled={!uiEditable(a.detail).ok}
+                              onClick={() => {
+                                setBuilderEditing(a);
+                                setBuilderOpen(true);
+                              }}
+                              className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Pencil className="size-[15px]" />
+                            </button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-[260px]">
+                          {uiEditable(a.detail).ok
+                            ? "Edit"
+                            : `Edit this one in Zabbix — it has ${uiEditable(a.detail).why}.`}
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${a.name}`}
+                          onClick={() => setDeleteTarget(a)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
+                    </Tooltip>
+                  </div>
                 </TableCell>
               </TableRow>
-            ) : (
-              items.map((a) => (
-                <TableRow key={a.actionid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {a.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <StatusChip status={a.status} />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {a.esc_period}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {a.condition_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {a.operation_count}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5}>
-                      <Tooltip title={a.status === 0 ? "Disable" : "Enable"}>
-                        <IconButton size="small" onClick={() => onToggle(a)}>
-                          {a.status === 0 ? (
-                            <ToggleOnOutlinedIcon sx={{ fontSize: 16, color: "success.main" }} />
-                          ) : (
-                            <ToggleOffOutlinedIcon sx={{ fontSize: 16 }} />
-                          )}
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => setDeleteTarget(a)}>
-                          <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          Create {title.toLowerCase().replace(" actions", " action")}
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Escalation period"
-              value={form.esc_period}
-              onChange={(e) => setForm((f) => ({ ...f, esc_period: e.target.value }))}
-              helperText="e.g. 1h, 30m"
-            />
-          </Stack>
+            ))
+          )}
+        </TableBody>
+      </Table>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle>Create {title.toLowerCase().replace(" actions", " action")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Escalation period</Label>
+              <Input
+                value={form.esc_period}
+                onChange={(e) => setForm((f) => ({ ...f, esc_period: e.target.value }))}
+              />
+              <p className="text-xs text-text-faint">e.g. 1h, 30m</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void onSave()} disabled={saving || !form.name.trim()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={onSave} disabled={saving || !form.name.trim()}>
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
+      {isTrigger && (
+        <ActionBuilderDialog
+          open={builderOpen}
+          editing={builderEditing}
+          data={lookups}
+          onClose={() => setBuilderOpen(false)}
+          onSaved={() => {
+            void load();
+            void reloadLookups();
+          }}
+          showToast={showToast}
+        />
+      )}
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
-        onConfirm={onDelete}
+        onConfirm={() => void onDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </>

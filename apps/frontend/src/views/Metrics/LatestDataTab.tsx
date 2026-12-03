@@ -1,37 +1,31 @@
 "use client";
 
-import RefreshIcon from "@mui/icons-material/Refresh";
-import WifiOffIcon from "@mui/icons-material/WifiOff";
+import { Loader2, RefreshCw, Search, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
   Select,
-  Skeleton,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useRef, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api, type Host } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { formatDateTime, formatTime } from "../../app/datetime";
-import { FilterSearchField, filterLabelSx } from "../../components/FilterBar";
-import { SearchableSelect } from "../../components/SearchableSelect";
 import { parseDelaySecs } from "../Items/shared";
 
 // ── Latest Data tab ───────────────────────────────────────────────────
@@ -95,31 +89,25 @@ const LastValueCell = ({
   hasValue: boolean;
   isStale: boolean;
 }) => (
-  <TableCell sx={{ maxWidth: 260 }}>
-    <Tooltip
-      title={
-        hasValue && !isStale
+  <TableCell className="max-w-[260px]">
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <p
+          className={cn(
+            "max-w-[240px] truncate font-mono text-[0.8125rem]",
+            !isStale && hasValue ? "text-text" : "text-text-faint",
+          )}
+        >
+          {isStale ? "—" : item.lastvalue || "—"}
+        </p>
+      </TooltipTrigger>
+      <TooltipContent>
+        {hasValue && !isStale
           ? item.lastvalue
           : isStale
             ? "Value is stale — host may be unreachable"
-            : "No data collected yet"
-      }
-      placement="top"
-    >
-      <Typography
-        variant="body2"
-        sx={{
-          fontFamily: "monospace",
-          fontSize: "0.8rem",
-          color: isStale ? "text.disabled" : hasValue ? "text.primary" : "text.disabled",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          maxWidth: 240,
-        }}
-      >
-        {isStale ? "—" : item.lastvalue || "—"}
-      </Typography>
+            : "No data collected yet"}
+      </TooltipContent>
     </Tooltip>
   </TableCell>
 );
@@ -127,21 +115,11 @@ const LastValueCell = ({
 const ItemStatusCell = ({ isStale, isEnabled }: { isStale: boolean; isEnabled: boolean }) => (
   <TableCell>
     {isStale ? (
-      <Chip
-        label="No data"
-        size="small"
-        color="error"
-        variant="outlined"
-        sx={{ height: 18, fontSize: "0.65rem" }}
-      />
+      <Badge variant="danger">No data</Badge>
     ) : (
-      <Chip
-        label={isEnabled ? "Enabled" : "Disabled"}
-        size="small"
-        variant="outlined"
-        color={isEnabled ? "success" : "default"}
-        sx={{ height: 18, fontSize: "0.65rem" }}
-      />
+      <Badge variant={isEnabled ? "success" : "neutral"}>
+        {isEnabled ? "Enabled" : "Disabled"}
+      </Badge>
     )}
   </TableCell>
 );
@@ -151,80 +129,47 @@ const LatestItemRow = ({ item }: { item: LatestItem }) => {
   const hasValue = !!item.lastvalue;
   const isStale = isLatestItemStale(item);
   return (
-    <TableRow hover sx={{ opacity: isEnabled ? 1 : 0.55 }}>
+    <TableRow className={isEnabled ? undefined : "opacity-60"}>
       <TableCell>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-          <Typography variant="body2" sx={{ fontWeight: 500 }}>
-            {item.name}
-          </Typography>
-          {item.templateid === "0" && (
-            <Chip
-              label="custom"
-              size="small"
-              color="primary"
-              variant="outlined"
-              sx={{ height: 14, fontSize: "0.55rem", fontWeight: 700, px: 0.25 }}
-            />
-          )}
-        </Box>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{item.name}</span>
+          {item.templateid === "0" && <Badge variant="accent">custom</Badge>}
+        </div>
       </TableCell>
-      <TableCell sx={{ maxWidth: 220 }}>
-        <Tooltip title={item.key_} placement="top">
-          <Typography
-            variant="body2"
-            sx={{
-              fontFamily: "monospace",
-              fontSize: "0.72rem",
-              color: "text.secondary",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {item.key_}
-          </Typography>
+      <TableCell className="max-w-[220px]">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <p className="truncate font-mono text-xs text-text-muted">{item.key_}</p>
+          </TooltipTrigger>
+          <TooltipContent>{item.key_}</TooltipContent>
         </Tooltip>
       </TableCell>
-      <TableCell>
-        <Typography
-          variant="body2"
-          sx={{ whiteSpace: "nowrap", color: "text.secondary", fontSize: "0.75rem" }}
-        >
-          {VALUE_TYPE_LABELS[item.value_type] ?? item.value_type}
-        </Typography>
+      <TableCell className="whitespace-nowrap text-xs text-text-muted">
+        {VALUE_TYPE_LABELS[item.value_type] ?? item.value_type}
       </TableCell>
-      <TableCell>
-        <Typography
-          variant="body2"
-          sx={{ whiteSpace: "nowrap", color: "text.secondary", fontSize: "0.75rem" }}
-        >
-          {item.delay || "—"}
-        </Typography>
+      <TableCell className="whitespace-nowrap text-xs text-text-muted">
+        {item.delay || "—"}
       </TableCell>
       <LastValueCell item={item} hasValue={hasValue} isStale={isStale} />
-      <TableCell sx={{ whiteSpace: "nowrap" }}>
-        <Tooltip title={formatDateTime(item.lastclock, "Never collected")} placement="top">
-          <Typography
-            variant="body2"
-            sx={{ fontSize: "0.75rem", color: isStale ? "warning.main" : "text.secondary" }}
-          >
-            {formatLastCheck(item.lastclock)}
-          </Typography>
+      <TableCell className="whitespace-nowrap">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className={cn("text-xs", isStale ? "text-warning" : "text-text-muted")}>
+              {formatLastCheck(item.lastclock)}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{formatDateTime(item.lastclock, "Never collected")}</TooltipContent>
         </Tooltip>
       </TableCell>
       <ItemStatusCell isStale={isStale} isEnabled={isEnabled} />
       <TableCell>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.4 }}>
+        <div className="flex flex-wrap gap-1">
           {(item.tags ?? []).map((t: { tag: string; value: string }) => (
-            <Chip
-              key={`${t.tag}:${t.value}`}
-              label={t.value ? `${t.tag}: ${t.value}` : t.tag}
-              size="small"
-              variant="outlined"
-              sx={{ height: 16, fontSize: "0.6rem" }}
-            />
+            <Badge key={`${t.tag}:${t.value}`} variant="neutral">
+              {t.value ? `${t.tag}: ${t.value}` : t.tag}
+            </Badge>
           ))}
-        </Box>
+        </div>
       </TableCell>
     </TableRow>
   );
@@ -234,11 +179,11 @@ const LatestDataSkeletonRows = () => (
   <>
     {Array.from({ length: 8 }).map((_, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-      <TableRow key={i}>
+      <TableRow key={i} className="hover:bg-transparent">
         {Array.from({ length: 8 }).map((__, j) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
           <TableCell key={j}>
-            <Skeleton variant="text" />
+            <div className="h-4 animate-pulse rounded bg-surface-raised" />
           </TableCell>
         ))}
       </TableRow>
@@ -255,16 +200,14 @@ const SummaryChips = ({
   filtered: LatestItem[];
   enabledCount: number;
 }) => (
-  <Stack sx={{ flexWrap: "wrap" }} direction="row" spacing={1}>
-    <Chip label={`${items.length} total items`} size="small" variant="outlined" />
-    <Chip label={`${enabledCount} enabled`} size="small" color="success" variant="outlined" />
+  <div className="flex flex-wrap gap-2">
+    <Badge variant="neutral">{items.length} total items</Badge>
+    <Badge variant="success">{enabledCount} enabled</Badge>
     {items.length - enabledCount > 0 && (
-      <Chip label={`${items.length - enabledCount} disabled`} size="small" variant="outlined" />
+      <Badge variant="neutral">{items.length - enabledCount} disabled</Badge>
     )}
-    {filtered.length !== items.length && (
-      <Chip label={`${filtered.length} shown`} size="small" color="primary" variant="outlined" />
-    )}
-  </Stack>
+    {filtered.length !== items.length && <Badge variant="accent">{filtered.length} shown</Badge>}
+  </div>
 );
 
 const HostUnreachableBanner = ({ host }: { host: Host | undefined }) => {
@@ -277,15 +220,14 @@ const HostUnreachableBanner = ({ host }: { host: Host | undefined }) => {
     return null;
   }
   return (
-    <Alert
-      severity="warning"
-      icon={<WifiOffIcon fontSize="inherit" />}
-      sx={{ py: 0.5, fontSize: "0.82rem" }}
-    >
-      <strong>Host agent unreachable.</strong> Zabbix cannot collect data from this host. Items
-      showing a <strong>No data</strong> chip have not reported within their expected polling
-      interval — values below are stale.
-    </Alert>
+    <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
+      <WifiOff className="mt-0.5 size-4 shrink-0" />
+      <span>
+        <strong>Host agent unreachable.</strong> Zabbix cannot collect data from this host. Items
+        showing a <strong>No data</strong> badge have not reported within their expected polling
+        interval — values below are stale.
+      </span>
+    </div>
   );
 };
 
@@ -337,76 +279,74 @@ const LatestDataControls = ({
   onRefresh: () => void;
   lastRefreshed: Date | null;
 }) => (
-  <Stack sx={{ alignItems: "center" }} direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-    <FilterSearchField
-      placeholder="Search name, key, or value…"
-      value={search}
-      onChange={setSearch}
-    />
+  <div className="flex flex-wrap items-center gap-3">
+    <div className="relative min-w-[220px] flex-1">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+      <Input
+        placeholder="Search name, key, or value…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="pl-8"
+      />
+    </div>
 
-    <FormControl size="small" sx={{ minWidth: 240 }}>
-      <InputLabel sx={filterLabelSx}>Host</InputLabel>
-      <SearchableSelect
-        label="Host"
-        value={selectedHost}
-        onChange={(e) => setSelectedHost(e.target.value)}
-        disabled={hostsLoading}
-        sx={filterLabelSx}
-      >
+    <Select
+      value={selectedHost || undefined}
+      onValueChange={setSelectedHost}
+      disabled={hostsLoading}
+    >
+      <SelectTrigger aria-label="Host" className="w-[240px]">
+        <SelectValue placeholder="Select a host…" />
+      </SelectTrigger>
+      <SelectContent>
         {hosts.map((h) => (
-          <MenuItem key={h.hostid} value={h.host} sx={filterLabelSx}>
+          <SelectItem key={h.hostid} value={h.host}>
             {h.host}
-          </MenuItem>
+          </SelectItem>
         ))}
-      </SearchableSelect>
-    </FormControl>
+      </SelectContent>
+    </Select>
 
-    <FormControl size="small" sx={{ minWidth: 130 }}>
-      <InputLabel sx={filterLabelSx}>Status</InputLabel>
-      <Select
-        label="Status"
-        value={statusFilter}
-        onChange={(e) => setStatusFilter(e.target.value as StatusFilterValue)}
-        sx={filterLabelSx}
-      >
-        <MenuItem value="all" sx={filterLabelSx}>
-          All
-        </MenuItem>
-        <MenuItem value="enabled" sx={filterLabelSx}>
-          Enabled
-        </MenuItem>
-        <MenuItem value="disabled" sx={filterLabelSx}>
-          Disabled
-        </MenuItem>
-      </Select>
-    </FormControl>
+    <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilterValue)}>
+      <SelectTrigger aria-label="Status" className="w-[140px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All items</SelectItem>
+        <SelectItem value="enabled">Enabled</SelectItem>
+        <SelectItem value="disabled">Disabled</SelectItem>
+      </SelectContent>
+    </Select>
 
-    <Tooltip title={autoRefresh ? "Auto-refresh on (10s)" : "Auto-refresh off"}>
-      <IconButton
-        size="small"
-        color={autoRefresh ? "primary" : "default"}
-        onClick={() => setAutoRefresh((v) => !v)}
-      >
-        <RefreshIcon sx={{ fontSize: 18 }} />
-      </IconButton>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Toggle auto-refresh"
+          aria-pressed={autoRefresh}
+          onClick={() => setAutoRefresh((v) => !v)}
+          className={cn(
+            "cursor-pointer rounded p-1.5",
+            autoRefresh ? "bg-accent-soft text-accent" : "text-text-muted hover:text-text",
+          )}
+        >
+          <RefreshCw className="size-[18px]" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{autoRefresh ? "Auto-refresh on (10s)" : "Auto-refresh off"}</TooltipContent>
     </Tooltip>
 
-    <Button
-      size="small"
-      variant="outlined"
-      startIcon={loading ? <CircularProgress size={14} /> : <RefreshIcon />}
-      onClick={onRefresh}
-      disabled={loading || !selectedHost}
-    >
+    <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading || !selectedHost}>
+      {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
       Refresh
     </Button>
 
     {lastRefreshed && (
-      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+      <span className="whitespace-nowrap text-xs text-text-muted">
         Updated {formatTime(lastRefreshed)}
-      </Typography>
+      </span>
     )}
-  </Stack>
+  </div>
 );
 
 export const LatestDataTab = () => {
@@ -489,12 +429,11 @@ export const LatestDataTab = () => {
   const enabledCount = items.filter((i) => i.status === "0").length;
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <TabHeader
         title="Latest Data"
         description="See the most recent collected value for every item on monitored hosts."
       />
-      {/* ── Controls ── */}
       <LatestDataControls
         search={search}
         setSearch={setSearch}
@@ -515,71 +454,41 @@ export const LatestDataTab = () => {
         lastRefreshed={lastRefreshed}
       />
 
-      {/* ── Summary chips ── */}
       {selectedHost && !loading && items.length > 0 && (
         <SummaryChips items={items} filtered={filtered} enabledCount={enabledCount} />
       )}
 
-      {/* ── Empty states ── */}
       {!selectedHost && (
-        <Alert severity="info" sx={{ py: 0.5 }}>
+        <div className="rounded-[var(--radius-md)] border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
           Select a host above to see its monitoring items and their latest collected values.
-        </Alert>
+        </div>
       )}
 
-      {/* Host unreachable banner */}
       {selectedHost && (
         <HostUnreachableBanner host={hosts.find((hh) => hh.host === selectedHost)} />
       )}
 
-      {/* ── Table ── */}
       {selectedHost && (
-        <TableContainer
-          component={Paper}
-          variant="outlined"
-          sx={{ maxHeight: 600, overflow: "auto" }}
-        >
-          <Table size="small" stickyHeader>
-            <TableHead>
+        <div className="ov-scrollbar max-h-[600px] overflow-auto rounded-[var(--radius-lg)] border border-border bg-surface">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  sx={{ fontWeight: 700, bgcolor: "background.paper", whiteSpace: "nowrap" }}
-                >
-                  Name
-                </TableCell>
-                <TableCell sx={{ fontWeight: 700, bgcolor: "background.paper", maxWidth: 220 }}>
-                  Key
-                </TableCell>
-                <TableCell
-                  sx={{ fontWeight: 700, bgcolor: "background.paper", whiteSpace: "nowrap" }}
-                >
-                  Type
-                </TableCell>
-                <TableCell
-                  sx={{ fontWeight: 700, bgcolor: "background.paper", whiteSpace: "nowrap" }}
-                >
-                  Interval
-                </TableCell>
-                <TableCell
-                  sx={{ fontWeight: 700, bgcolor: "background.paper", whiteSpace: "nowrap" }}
-                >
-                  Last value
-                </TableCell>
-                <TableCell
-                  sx={{ fontWeight: 700, bgcolor: "background.paper", whiteSpace: "nowrap" }}
-                >
-                  Last check
-                </TableCell>
-                <TableCell sx={{ fontWeight: 700, bgcolor: "background.paper" }}>Status</TableCell>
-                <TableCell sx={{ fontWeight: 700, bgcolor: "background.paper" }}>Tags</TableCell>
+                <TableHead>Name</TableHead>
+                <TableHead>Key</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Interval</TableHead>
+                <TableHead>Last value</TableHead>
+                <TableHead>Last check</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Tags</TableHead>
               </TableRow>
-            </TableHead>
+            </TableHeader>
             <TableBody>
               {loading ? (
                 <LatestDataSkeletonRows />
               ) : filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={8} className="py-8 text-center text-text-muted">
                     {items.length === 0
                       ? "No items found on this host."
                       : "No items match the current filters."}
@@ -590,8 +499,8 @@ export const LatestDataTab = () => {
               )}
             </TableBody>
           </Table>
-        </TableContainer>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 };

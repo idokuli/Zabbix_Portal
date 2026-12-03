@@ -1,34 +1,46 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import ToggleOffOutlinedIcon from "@mui/icons-material/ToggleOffOutlined";
-import ToggleOnOutlinedIcon from "@mui/icons-material/ToggleOnOutlined";
 import {
-  Button,
-  CircularProgress,
+  FileCode,
+  Link2,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Package,
+  Pencil,
+  Plus,
+  PowerOff,
+  RefreshCw,
+  ToggleRight,
+  Trash2,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
@@ -43,6 +55,14 @@ type MediaType = {
   type_label: string;
   status: number;
   description: string;
+};
+
+// Zabbix mediatype.type: 0 email, 1 script, 2 SMS, 4 webhook.
+const TYPE_ICONS: Record<number, typeof Mail> = {
+  0: Mail,
+  1: FileCode,
+  2: MessageSquare,
+  4: Link2,
 };
 
 export const MediaTypesTab = ({
@@ -178,14 +198,53 @@ export const MediaTypesTab = ({
     }
   };
 
-  const TYPE_ICONS: Record<number, string> = {
-    0: "📧",
-    1: "💬",
-    2: "📜",
-    4: "🔗",
-    5: "💼",
-    6: "💬",
-  };
+  const typeFieldsFor = (
+    type: number,
+    values: typeof form,
+    setValues: React.Dispatch<React.SetStateAction<typeof form>>,
+  ) => (
+    <>
+      {type === 0 && (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <Label>SMTP server</Label>
+            <Input
+              value={values.smtp_server}
+              onChange={(e) => setValues((f) => ({ ...f, smtp_server: e.target.value }))}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>SMTP email (from)</Label>
+            <Input
+              value={values.smtp_email}
+              onChange={(e) => setValues((f) => ({ ...f, smtp_email: e.target.value }))}
+            />
+          </div>
+        </>
+      )}
+      {type === 1 && (
+        <div className="flex flex-col gap-1.5">
+          <Label>Script path</Label>
+          <Input
+            value={values.script}
+            onChange={(e) => setValues((f) => ({ ...f, script: e.target.value }))}
+            placeholder="/usr/local/bin/notify.sh"
+          />
+        </div>
+      )}
+      {type === 4 && (
+        <div className="flex flex-col gap-1.5">
+          <Label>Webhook script</Label>
+          <Textarea
+            value={values.webhook_script}
+            onChange={(e) => setValues((f) => ({ ...f, webhook_script: e.target.value }))}
+            rows={3}
+            placeholder="var params = JSON.parse(value); ..."
+          />
+        </div>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -196,253 +255,220 @@ export const MediaTypesTab = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
-              onClick={() => setAddOpen(true)}
-            >
+            <Button size="sm" className="normal-case" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" />
               Add
             </Button>
           </>
         }
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 110 }}>Type</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Description</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 80 }}>Actions</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[110px]">Type</TableHead>
+            <TableHead className="w-[100px]">Status</TableHead>
+            <TableHead>Description</TableHead>
+            <TableHead className="w-[90px]">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={5} className="py-3 text-sm text-text-faint">
+                No media types found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No media types found.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((m) => (
-                <TableRow key={m.mediatypeid} hover>
+          ) : (
+            items.map((m) => {
+              const TypeIcon = TYPE_ICONS[m.type] ?? Package;
+              return (
+                <TableRow key={m.mediatypeid}>
+                  <TableCell className="text-sm font-medium text-text">{m.name}</TableCell>
                   <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {m.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">
-                      {TYPE_ICONS[m.type] ?? "📦"} {m.type_label}
-                    </Typography>
+                    <div className="flex items-center gap-1.5 text-sm text-text-muted">
+                      <TypeIcon className="size-[15px] text-text-faint" />
+                      {m.type_label}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <StatusChip status={m.status} />
                   </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      noWrap
-                      sx={{ maxWidth: 240, display: "block" }}
-                    >
-                      {m.description || "—"}
-                    </Typography>
+                  <TableCell className="max-w-[240px] truncate text-xs text-text-muted">
+                    {m.description || "—"}
                   </TableCell>
                   <TableCell>
-                    <Stack direction="row" spacing={0.5}>
-                      <Tooltip title={m.status === 0 ? "Disable" : "Enable"}>
-                        <IconButton size="small" onClick={() => onToggle(m)}>
-                          {m.status === 0 ? (
-                            <ToggleOnOutlinedIcon sx={{ fontSize: 16, color: "success.main" }} />
-                          ) : (
-                            <ToggleOffOutlinedIcon sx={{ fontSize: 16 }} />
-                          )}
-                        </IconButton>
+                    <div className="flex gap-0.5">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={m.status === 0 ? `Disable ${m.name}` : `Enable ${m.name}`}
+                            onClick={() => void onToggle(m)}
+                            className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+                          >
+                            {m.status === 0 ? (
+                              <ToggleRight className="size-4 text-success" />
+                            ) : (
+                              <PowerOff className="size-4" />
+                            )}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{m.status === 0 ? "Disable" : "Enable"}</TooltipContent>
                       </Tooltip>
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => openEdit(m)}>
-                          <EditOutlinedIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${m.name}`}
+                            onClick={() => openEdit(m)}
+                            className="cursor-pointer rounded p-1 text-text-muted hover:text-text"
+                          >
+                            <Pencil className="size-[15px]" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Edit</TooltipContent>
                       </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => setDeleteTarget(m)}>
-                          <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${m.name}`}
+                            onClick={() => setDeleteTarget(m)}
+                            className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                          >
+                            <Trash2 className="size-[15px]" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Delete</TooltipContent>
                       </Tooltip>
-                    </Stack>
+                    </div>
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create media type</DialogTitle>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Type *</InputLabel>
+          <DialogHeader>
+            <DialogTitle>Create media type</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Type *</Label>
               <Select
-                label="Type *"
-                value={form.type}
-                onChange={(e) => setForm((f) => ({ ...f, type: Number(e.target.value) }))}
+                value={String(form.type)}
+                onValueChange={(v) => setForm((f) => ({ ...f, type: Number(v) }))}
               >
-                <MenuItem value={0}>Email</MenuItem>
-                <MenuItem value={2}>Script</MenuItem>
-                <MenuItem value={4}>Webhook</MenuItem>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Email</SelectItem>
+                  <SelectItem value="1">Script</SelectItem>
+                  <SelectItem value="4">Webhook</SelectItem>
+                </SelectContent>
               </Select>
-            </FormControl>
-            {form.type === 0 && (
-              <>
-                <TextField
-                  size="small"
-                  label="SMTP server"
-                  value={form.smtp_server}
-                  onChange={(e) => setForm((f) => ({ ...f, smtp_server: e.target.value }))}
-                />
-                <TextField
-                  size="small"
-                  label="SMTP email (from)"
-                  value={form.smtp_email}
-                  onChange={(e) => setForm((f) => ({ ...f, smtp_email: e.target.value }))}
-                />
-              </>
-            )}
-            {form.type === 2 && (
-              <TextField
-                size="small"
-                label="Script path"
-                value={form.script}
-                onChange={(e) => setForm((f) => ({ ...f, script: e.target.value }))}
-                placeholder="/usr/local/bin/notify.sh"
+            </div>
+            {typeFieldsFor(form.type, form, setForm)}
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Input
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               />
-            )}
-            {form.type === 4 && (
-              <TextField
-                size="small"
-                label="Webhook script"
-                value={form.webhook_script}
-                onChange={(e) => setForm((f) => ({ ...f, webhook_script: e.target.value }))}
-                multiline
-                rows={3}
-                placeholder="var params = JSON.parse(value); ..."
-              />
-            )}
-            <TextField
-              size="small"
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            />
-          </Stack>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void onSave()} disabled={saving || !form.name.trim()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={onSave} disabled={saving || !form.name.trim()}>
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
-      <Dialog open={!!editTarget} onClose={() => setEditTarget(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Edit media type — {editTarget?.name}</DialogTitle>
+      <Dialog open={!!editTarget} onOpenChange={(v) => !v && setEditTarget(null)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={editForm.name}
-              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Type *</InputLabel>
+          <DialogHeader>
+            <DialogTitle>Edit media type — {editTarget?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={editForm.name}
+                onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Type *</Label>
               <Select
-                label="Type *"
-                value={editForm.type}
-                onChange={(e) => setEditForm((f) => ({ ...f, type: Number(e.target.value) }))}
+                value={String(editForm.type)}
+                onValueChange={(v) => setEditForm((f) => ({ ...f, type: Number(v) }))}
               >
-                <MenuItem value={0}>Email</MenuItem>
-                <MenuItem value={2}>Script</MenuItem>
-                <MenuItem value={4}>Webhook</MenuItem>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Email</SelectItem>
+                  <SelectItem value="1">Script</SelectItem>
+                  <SelectItem value="4">Webhook</SelectItem>
+                </SelectContent>
               </Select>
-            </FormControl>
-            {editForm.type === 0 && (
-              <>
-                <TextField
-                  size="small"
-                  label="SMTP server"
-                  value={editForm.smtp_server}
-                  onChange={(e) => setEditForm((f) => ({ ...f, smtp_server: e.target.value }))}
-                />
-                <TextField
-                  size="small"
-                  label="SMTP email (from)"
-                  value={editForm.smtp_email}
-                  onChange={(e) => setEditForm((f) => ({ ...f, smtp_email: e.target.value }))}
-                />
-              </>
-            )}
-            {editForm.type === 2 && (
-              <TextField
-                size="small"
-                label="Script path"
-                value={editForm.script}
-                onChange={(e) => setEditForm((f) => ({ ...f, script: e.target.value }))}
-                placeholder="/usr/local/bin/notify.sh"
+            </div>
+            {typeFieldsFor(editForm.type, editForm, setEditForm)}
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Input
+                value={editForm.description}
+                onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
               />
-            )}
-            {editForm.type === 4 && (
-              <TextField
-                size="small"
-                label="Webhook script"
-                value={editForm.webhook_script}
-                onChange={(e) => setEditForm((f) => ({ ...f, webhook_script: e.target.value }))}
-                multiline
-                rows={3}
-                placeholder="var params = JSON.parse(value); ..."
-              />
-            )}
-            <TextField
-              size="small"
-              label="Description"
-              value={editForm.description}
-              onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-            />
-          </Stack>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onEditSave()}
+              disabled={editSaving || !editForm.name.trim()}
+            >
+              {editSaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditTarget(null)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onEditSave}
-            disabled={editSaving || !editForm.name.trim()}
-          >
-            {editSaving ? <CircularProgress size={14} /> : "Save"}
-          </Button>
-        </DialogActions>
       </Dialog>
 
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
-        onConfirm={onDelete}
+        onConfirm={() => void onDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </>

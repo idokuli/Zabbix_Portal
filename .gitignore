@@ -20,6 +20,9 @@ __pycache__/
 # Test coverage
 coverage/
 .coverage
+# macOS sync-conflict copies (".coverage 2", ".coverage 3") slip past the plain pattern above;
+# the space keeps .coveragerc (a real config) tracked.
+.coverage *
 coverage.xml
 htmlcov/
 .nyc_output/

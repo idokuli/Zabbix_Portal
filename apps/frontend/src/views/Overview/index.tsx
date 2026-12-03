@@ -1,37 +1,29 @@
 "use client";
-import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
-import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
-import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
-import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
-import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
-import LaunchOutlinedIcon from "@mui/icons-material/LaunchOutlined";
-import RouterOutlinedIcon from "@mui/icons-material/RouterOutlined";
-import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
-import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import {
-  Box,
-  Button,
-  Chip,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
-  Skeleton,
-  Typography,
-} from "@mui/material";
+  CheckCircle2,
+  Clock,
+  Database,
+  Download,
+  ExternalLink,
+  LayoutDashboard,
+  Router,
+  Server,
+  SlidersHorizontal,
+  UsersRound,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { type AlertEvent, api, type Problem, type Team } from "../../app/api";
 import { EmptyState } from "../../app/components/EmptyState";
-import { useAuth } from "../../app/context/AuthContext";
+import { useCan } from "../../app/context/AuthContext";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { useSync } from "../../app/context/SyncContext";
 import { formatDateTime } from "../../app/datetime";
 import { SEVERITIES, severityOf } from "../../app/severity";
-import { monoFontFamily } from "../../app/theme";
 import { AlertEventRow } from "./AlertEventRow";
 import { StatusRow } from "./StatusRow";
 
@@ -58,61 +50,35 @@ const fmtAge = (seconds: number): string => {
 // ── Severity band — NOC-style counters, worst first ───────────────────
 
 const SeverityBand = ({ problems, loading }: { problems: Problem[]; loading: boolean }) => (
-  <Paper
-    sx={{
-      mb: 2,
-      display: "flex",
-      alignItems: "stretch",
-      overflow: "hidden",
-      "& > a:not(:first-of-type)": { borderLeft: "1px solid", borderLeftColor: "divider" },
-    }}
-  >
+  <div className="mb-4 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
     {[...SEVERITIES].reverse().map((sev) => {
       const count = problems.filter((p) => p.severity === sev.value).length;
       const lit = !loading && count > 0;
       return (
-        <Box
+        <Link
           key={sev.value}
-          component={Link}
-          href="/metrics?tab=problems"
-          sx={{
-            flex: 1,
-            minWidth: 0,
-            px: 1.75,
-            py: 1.25,
-            textDecoration: "none",
-            backgroundColor: lit ? sev.bg : "transparent",
-            "&:hover": { backgroundColor: lit ? sev.bg : "action.hover" },
-            transition: "background-color 0.15s ease",
-          }}
+          href="/problems"
+          className="min-w-0 rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-3 transition-colors hover:bg-surface-raised"
         >
-          <Typography
-            sx={{
-              fontFamily: monoFontFamily,
-              fontSize: "1.375rem",
-              lineHeight: 1.2,
-              fontWeight: 600,
-              color: lit ? sev.color : "text.disabled",
-            }}
+          <p
+            className={cn(
+              "text-xl font-semibold leading-tight tabular-nums",
+              lit ? "text-text" : "text-text-faint",
+            )}
           >
             {loading ? "–" : count}
-          </Typography>
-          <Typography
-            noWrap
-            sx={{
-              fontSize: "0.625rem",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.08em",
-              color: lit ? "text.primary" : "text.secondary",
-            }}
-          >
+          </p>
+          <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-text-muted">
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: lit ? sev.color : "var(--ov-border-strong)" }}
+            />
             {sev.label}
-          </Typography>
-        </Box>
+          </p>
+        </Link>
       );
     })}
-  </Paper>
+  </div>
 );
 
 // ── Estate ticker — one mono readout line instead of stat cards ───────
@@ -128,42 +94,15 @@ const TickerItem = ({
   href: string;
   tone?: string;
 }) => (
-  <Box
-    component={Link}
+  <Link
     href={href}
-    sx={{
-      display: "flex",
-      alignItems: "baseline",
-      gap: 0.75,
-      px: 1.75,
-      py: 0.9,
-      textDecoration: "none",
-      whiteSpace: "nowrap",
-      "&:hover": { bgcolor: "action.hover" },
-    }}
+    className="flex items-baseline gap-1.5 whitespace-nowrap px-3.5 py-2.5 hover:bg-surface-raised"
   >
-    <Typography
-      sx={{
-        fontSize: "0.625rem",
-        fontWeight: 600,
-        textTransform: "uppercase",
-        letterSpacing: "0.08em",
-        color: "text.secondary",
-      }}
-    >
-      {label}
-    </Typography>
-    <Typography
-      sx={{
-        fontFamily: monoFontFamily,
-        fontSize: "0.8125rem",
-        fontWeight: 600,
-        color: tone ?? "text.primary",
-      }}
-    >
+    <span className="text-xs font-semibold text-text-muted">{label}</span>
+    <span className={cn("font-mono text-[0.8125rem] font-semibold", tone ?? "text-text")}>
       {value}
-    </Typography>
-  </Box>
+    </span>
+  </Link>
 );
 
 const tickerItems = (
@@ -177,13 +116,13 @@ const tickerItems = (
     label: "Offline",
     value: String(offlineCount),
     href: "/hosts",
-    tone: offlineCount > 0 ? "warning.main" : undefined,
+    tone: offlineCount > 0 ? "text-warning" : undefined,
   },
   {
     label: "Alert events",
     value: String(alertEvents.length),
-    href: "/metrics?tab=alert-rules",
-    tone: alertEvents.length > 0 ? "warning.main" : undefined,
+    href: "/alerts/rules",
+    tone: alertEvents.length > 0 ? "text-warning" : undefined,
   },
   { label: "Teams", value: String(stats?.totalTeams ?? 0), href: "/teams" },
   { label: "Members", value: String(stats?.totalUsers ?? 0), href: "/teams" },
@@ -191,13 +130,13 @@ const tickerItems = (
     label: "API",
     value: health?.ok ? "UP" : "DOWN",
     href: "/",
-    tone: health?.ok ? "success.main" : "error.main",
+    tone: health?.ok ? "text-success" : "text-danger",
   },
   {
     label: "Zabbix",
     value: health?.zabbix ? "UP" : "DOWN",
     href: "/",
-    tone: health?.zabbix ? "success.main" : "error.main",
+    tone: health?.zabbix ? "text-success" : "text-danger",
   },
 ];
 
@@ -214,24 +153,15 @@ const EstateTicker = ({
   health: Health;
   loading: boolean;
 }) => (
-  <Paper
-    sx={{
-      mb: 2,
-      display: "flex",
-      alignItems: "center",
-      flexWrap: "wrap",
-      overflow: "hidden",
-      "& > a:not(:first-of-type)": { borderLeft: "1px solid", borderLeftColor: "divider" },
-    }}
-  >
+  <div className="mb-4 flex flex-wrap items-center overflow-hidden rounded-[var(--radius-lg)] border border-border [&>a:not(:first-child)]:border-l [&>a:not(:first-child)]:border-border">
     {loading ? (
-      <Skeleton variant="text" sx={{ mx: 2, my: 0.5, flex: 1, maxWidth: 420 }} />
+      <div className="mx-3.5 my-2 h-4 max-w-[420px] flex-1 animate-pulse rounded bg-surface-raised" />
     ) : (
       tickerItems(stats, offlineCount, alertEvents, health).map((item) => (
         <TickerItem key={item.label} {...item} />
       ))
     )}
-  </Paper>
+  </div>
 );
 
 // ── Problem feed (master) ─────────────────────────────────────────────
@@ -247,58 +177,29 @@ const FeedRow = ({
 }) => {
   const sev = severityOf(problem.severity);
   return (
-    <Box
-      component="button"
+    <button
       type="button"
       onClick={onSelect}
-      sx={{
-        all: "unset",
-        boxSizing: "border-box",
-        display: "flex",
-        alignItems: "center",
-        gap: 1.5,
-        width: "100%",
-        px: 2,
-        py: 1.1,
-        cursor: "pointer",
-        borderBottom: "1px solid",
-        borderColor: "divider",
-        bgcolor: selected ? "action.selected" : "transparent",
-        "&:hover": { bgcolor: selected ? "action.selected" : "action.hover" },
-      }}
+      className={cn(
+        "flex w-full cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border border-border bg-surface px-4 py-2.5 text-left transition-colors hover:bg-surface-raised",
+        selected && "border-border-strong bg-surface-raised",
+      )}
     >
-      <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: sev.color, flexShrink: 0 }} />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-          {problem.name}
-        </Typography>
-        <Typography
-          sx={{
-            fontFamily: monoFontFamily,
-            fontSize: "0.6875rem",
-            color: "text.secondary",
-            fontVariantNumeric: "tabular-nums",
-          }}
-          noWrap
-        >
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sev.color }} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-text">{problem.name}</p>
+        <p className="truncate font-mono text-[0.6875rem] tabular-nums text-text-muted">
           {problem.hostname} · {fmtAge(problem.age_seconds)}
           {problem.acknowledged ? " · ack" : ""}
-        </Typography>
-      </Box>
-      <Typography
-        variant="caption"
-        sx={{
-          color: sev.color,
-          fontWeight: 700,
-          flexShrink: 0,
-          whiteSpace: "nowrap",
-          minWidth: 64,
-          textAlign: "right",
-        }}
+        </p>
+      </div>
+      <span
+        className="min-w-16 shrink-0 whitespace-nowrap text-right text-xs font-bold"
+        style={{ color: sev.color }}
       >
         {sev.label}
-      </Typography>
-    </Box>
+      </span>
+    </button>
   );
 };
 
@@ -313,118 +214,73 @@ const InspectorField = ({
   label: string;
   children: ReactNode;
 }) => (
-  <Box sx={{ display: "flex", alignItems: "flex-start", gap: icon ? 0.875 : 0 }}>
-    {icon && (
-      <Box sx={{ display: "flex", color: "text.disabled", mt: "2px", "& svg": { fontSize: 15 } }}>
-        {icon}
-      </Box>
-    )}
-    <Box>
-      <Typography
-        sx={{
-          fontSize: "0.625rem",
-          fontWeight: 600,
-          textTransform: "uppercase",
-          letterSpacing: "0.08em",
-          color: "text.secondary",
-          mb: 0.25,
-        }}
-      >
-        {label}
-      </Typography>
+  <div className={cn("flex items-start", icon && "gap-2")}>
+    {icon && <span className="mt-0.5 flex text-text-faint [&_svg]:size-[15px]">{icon}</span>}
+    <div>
+      <p className="mb-0.5 text-xs font-semibold text-text-muted">{label}</p>
       {children}
-    </Box>
-  </Box>
+    </div>
+  </div>
 );
 
 const ProblemInspector = ({ problem }: { problem: Problem }) => {
   const sev = severityOf(problem.severity);
   return (
-    <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 2 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Box sx={{ width: 9, height: 9, borderRadius: "50%", bgcolor: sev.color }} />
-        <Typography variant="caption" sx={{ fontWeight: 700, color: sev.color }}>
+    <div className="flex flex-col gap-4 p-4">
+      <div className="flex items-center gap-2">
+        <span className="size-[9px] rounded-full" style={{ backgroundColor: sev.color }} />
+        <span className="text-xs font-bold" style={{ color: sev.color }}>
           {sev.label.toUpperCase()}
-        </Typography>
-        {problem.acknowledged && (
-          <Chip label="acknowledged" size="small" variant="outlined" color="success" />
-        )}
-      </Box>
+        </span>
+        {problem.acknowledged && <Badge variant="success">acknowledged</Badge>}
+      </div>
 
-      <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.5 }}>
-        {problem.name}
-      </Typography>
+      <p className="text-sm font-semibold leading-relaxed text-text">{problem.name}</p>
 
-      <Box
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          bgcolor: "action.hover",
-          px: 1.75,
-          py: 1.5,
-          display: "flex",
-          flexDirection: "column",
-          gap: 1.5,
-        }}
-      >
-        <InspectorField icon={<ComputerOutlinedIcon />} label="Host">
-          <Typography sx={{ fontFamily: monoFontFamily, fontSize: "0.8125rem" }}>
-            {problem.hostname}
-          </Typography>
+      <div className="flex flex-col gap-3 border border-border bg-surface-raised/60 px-3.5 py-3">
+        <InspectorField icon={<Server />} label="Host">
+          <p className="font-mono text-sm text-text">{problem.hostname}</p>
         </InspectorField>
 
-        <InspectorField icon={<AccessTimeOutlinedIcon />} label="Started">
-          <Typography
-            sx={{
-              fontFamily: monoFontFamily,
-              fontSize: "0.8125rem",
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
+        <InspectorField icon={<Clock />} label="Started">
+          <p className="font-mono text-sm tabular-nums text-text">
             {formatDateTime(problem.clock)} · {fmtAge(problem.age_seconds)} ago
-          </Typography>
+          </p>
         </InspectorField>
 
         {problem.groups.length > 0 && (
           <InspectorField label="Host groups">
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.25 }}>
+            <div className="mt-1 flex flex-wrap gap-1">
               {problem.groups.map((g) => (
-                <Chip key={g} label={g} size="small" variant="outlined" />
+                <Badge key={g} variant="neutral">
+                  {g}
+                </Badge>
               ))}
-            </Box>
+            </div>
           </InspectorField>
         )}
 
         {problem.acknowledged && problem.ack_user && (
-          <InspectorField icon={<CheckCircleOutlineIcon />} label="Acknowledged by">
-            <Typography variant="body2" sx={{ fontWeight: 600, color: "success.main" }}>
+          <InspectorField icon={<CheckCircle2 />} label="Acknowledged by">
+            <p className="text-sm font-semibold text-success">
               {problem.ack_user}
               {problem.ack_note && (
-                <Typography
-                  component="span"
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ ml: 0.75, fontWeight: 400 }}
-                >
+                <span className="ml-1.5 text-xs font-normal text-text-muted">
                   — {problem.ack_note}
-                </Typography>
+                </span>
               )}
-            </Typography>
+            </p>
           </InspectorField>
         )}
-      </Box>
+      </div>
 
-      <Button
-        component={Link}
-        href={`/metrics?tab=problems&host=${encodeURIComponent(problem.hostname)}`}
-        variant="outlined"
-        size="small"
-        startIcon={<LaunchOutlinedIcon sx={{ fontSize: 14 }} />}
-        sx={{ alignSelf: "flex-start" }}
-      >
-        Open in problems
+      <Button variant="outline" size="sm" asChild className="w-fit normal-case">
+        <Link href={`/problems?host=${encodeURIComponent(problem.hostname)}`}>
+          <ExternalLink className="size-3.5" />
+          Open in problems
+        </Link>
       </Button>
-    </Box>
+    </div>
   );
 };
 
@@ -440,33 +296,15 @@ const InspectorHome = ({
   loading: boolean;
 }) => {
   const actions: Array<{ icon: ReactNode; label: string; href: string; external?: boolean }> = [
-    { icon: <StorageOutlinedIcon sx={{ fontSize: 16 }} />, label: "Manage hosts", href: "/hosts" },
-    {
-      icon: <DashboardOutlinedIcon sx={{ fontSize: 16 }} />,
-      label: "Dashboard",
-      href: "/dashboard",
-    },
-    {
-      icon: <TuneOutlinedIcon sx={{ fontSize: 16 }} />,
-      label: "Items & triggers",
-      href: "/items",
-    },
-    {
-      icon: <RouterOutlinedIcon sx={{ fontSize: 16 }} />,
-      label: "Live metrics",
-      href: "/metrics",
-    },
+    { icon: <Database className="size-4" />, label: "Manage hosts", href: "/hosts" },
+    { icon: <LayoutDashboard className="size-4" />, label: "Dashboard", href: "/dashboard" },
+    { icon: <SlidersHorizontal className="size-4" />, label: "Items & triggers", href: "/items" },
+    { icon: <Router className="size-4" />, label: "Live metrics", href: "/problems" },
     ...(isAdmin
-      ? [
-          {
-            icon: <GroupsOutlinedIcon sx={{ fontSize: 16 }} />,
-            label: "Manage teams",
-            href: "/teams",
-          },
-        ]
+      ? [{ icon: <UsersRound className="size-4" />, label: "Manage teams", href: "/teams" }]
       : []),
     {
-      icon: <DownloadOutlinedIcon sx={{ fontSize: 16 }} />,
+      icon: <Download className="size-4" />,
       label: "Export inventory",
       href: "/api/hosts/download",
       external: true,
@@ -476,68 +314,52 @@ const InspectorHome = ({
   return (
     <>
       <SectionLabel>System status</SectionLabel>
-      <Box sx={{ px: 2, py: 1.5, display: "flex", flexDirection: "column", gap: 1.25 }}>
+      <div className="flex flex-col gap-3 px-4 py-3">
         <StatusRow label="Backend API" ok={health?.ok ?? false} loading={loading} />
         <StatusRow label="Zabbix" ok={health?.zabbix ?? false} loading={loading} />
         <StatusRow label="Database" ok={health?.ok ?? false} loading={loading} />
-      </Box>
+      </div>
 
       <SectionLabel>Recent alerts</SectionLabel>
-      <Box sx={{ px: 2, py: 1 }}>
+      <div className="px-4 py-2">
         {alertEvents.length === 0 ? (
-          <Typography variant="caption" color="text.disabled">
-            Custom rules have not fired recently.
-          </Typography>
+          <p className="text-xs text-text-faint">Custom rules have not fired recently.</p>
         ) : (
           alertEvents.slice(0, 4).map((e) => <AlertEventRow key={e.id} event={e} />)
         )}
-      </Box>
+      </div>
 
       <SectionLabel>Quick actions</SectionLabel>
-      <List dense disablePadding sx={{ py: 0.5 }}>
-        {actions.map((a) => (
-          <ListItemButton
-            key={a.label}
-            component={a.external ? "a" : Link}
-            href={a.href}
-            sx={{ px: 2, py: 0.6 }}
-          >
-            <ListItemIcon sx={{ minWidth: 30, color: "text.secondary" }}>{a.icon}</ListItemIcon>
-            <ListItemText
-              slotProps={{ primary: { sx: { fontSize: "0.8125rem" }, color: "text.primary" } }}
-              primary={a.label}
-            />
-          </ListItemButton>
-        ))}
-      </List>
+      <div className="py-1">
+        {actions.map((a) => {
+          const Wrapper = a.external ? "a" : Link;
+          return (
+            <Wrapper
+              key={a.label}
+              href={a.href}
+              className="flex items-center gap-2.5 px-4 py-1.5 text-sm text-text hover:bg-surface-raised"
+            >
+              <span className="text-text-muted">{a.icon}</span>
+              {a.label}
+            </Wrapper>
+          );
+        })}
+      </div>
     </>
   );
 };
 
 const SectionLabel = ({ children }: { children: ReactNode }) => (
-  <Typography
-    sx={{
-      px: 2,
-      pt: 1.5,
-      pb: 0.75,
-      fontSize: "0.625rem",
-      fontWeight: 700,
-      textTransform: "uppercase",
-      letterSpacing: "0.1em",
-      color: "text.secondary",
-      borderBottom: "1px solid",
-      borderColor: "divider",
-    }}
-  >
+  <p className="border-b border-border px-4 pb-2 pt-4 text-xs font-semibold text-text-muted">
     {children}
-  </Typography>
+  </p>
 );
 
 // ── Page ──────────────────────────────────────────────────────────────
 
 export const Overview = () => {
   const tick = useRefreshTick();
-  const { user } = useAuth();
+  const can = useCan();
   const { lastSync } = useSync();
 
   const [stats, setStats] = useState<Stats | null>(null);
@@ -594,14 +416,13 @@ export const Overview = () => {
   }, [tick]);
 
   const offlineCount = stats ? stats.totalHosts - stats.onlineHosts : 0;
-  const roles = user?.roles ?? [];
-  const isAdmin = roles.includes("root") || roles.includes("team_lead");
+  const isAdmin = can("teams.manage");
 
   const sorted = [...problems].sort((a, b) => b.severity - a.severity || b.clock - a.clock);
   const selected = sorted.find((p) => p.eventid === selectedId) ?? null;
 
   return (
-    <Box>
+    <div>
       <SeverityBand problems={problems} loading={loading} />
       <EstateTicker
         stats={stats}
@@ -612,43 +433,31 @@ export const Overview = () => {
       />
 
       {/* Operations workspace: problem feed (master) · inspector (detail) */}
-      <Paper
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 340px" },
-          alignItems: "stretch",
-          overflow: "hidden",
-        }}
-      >
-        <Box
-          sx={{
-            borderRight: { md: "1px solid" },
-            borderColor: { md: "divider" },
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 420,
-          }}
-        >
-          <SectionLabel>
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-h-[420px] flex-col">
+          <p className="mb-2.5 text-xs font-semibold text-text-muted">
             Problem feed{!loading && problems.length > 0 ? ` — ${problems.length}` : ""}
-          </SectionLabel>
+          </p>
           {loading ? (
-            <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+            <div className="flex flex-col gap-2">
               {Array.from({ length: 5 }).map((_, n) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length skeletons
-                <Skeleton key={n} variant="rectangular" height={44} />
+                <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length skeletons
+                  key={n}
+                  className="h-11 animate-pulse rounded-[var(--radius-md)] bg-surface-raised"
+                />
               ))}
-            </Box>
+            </div>
           ) : sorted.length === 0 ? (
-            <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div className="flex flex-1 items-center justify-center rounded-[var(--radius-lg)] border border-border bg-surface">
               <EmptyState
-                icon={<CheckCircleOutlineIcon sx={{ fontSize: 22 }} />}
+                icon={<CheckCircle2 className="size-[22px]" />}
                 title="No active problems"
                 description="All monitored hosts are healthy"
               />
-            </Box>
+            </div>
           ) : (
-            <Box sx={{ flex: 1, overflowY: "auto", maxHeight: 520 }}>
+            <div className="flex max-h-[520px] flex-1 flex-col gap-2 overflow-y-auto">
               {sorted.map((p) => (
                 <FeedRow
                   key={p.eventid}
@@ -657,11 +466,11 @@ export const Overview = () => {
                   onSelect={() => setSelectedId((cur) => (cur === p.eventid ? null : p.eventid))}
                 />
               ))}
-            </Box>
+            </div>
           )}
-        </Box>
+        </div>
 
-        <Box sx={{ minWidth: 0 }}>
+        <div className="min-w-0 overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
           {selected ? (
             <>
               <SectionLabel>Inspector</SectionLabel>
@@ -675,8 +484,8 @@ export const Overview = () => {
               loading={loading}
             />
           )}
-        </Box>
-      </Paper>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 };

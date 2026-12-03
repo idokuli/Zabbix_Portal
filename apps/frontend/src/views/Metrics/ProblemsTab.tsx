@@ -1,49 +1,41 @@
 "use client";
-import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
-import CloseIcon from "@mui/icons-material/Close";
-import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
-import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import SearchIcon from "@mui/icons-material/Search";
-import TimerOutlinedIcon from "@mui/icons-material/TimerOutlined";
-import {
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControl,
-  IconButton,
-  InputAdornment,
-  InputLabel,
-  ListItemText,
-  MenuItem,
-  OutlinedInput,
-  Paper,
-  Select,
-  type SelectChangeEvent,
-  Skeleton,
-  Stack,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { FileEdit, RefreshCw, Search, Server, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerFooter,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+} from "@/components/ui/detail-drawer";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api, type Host, type HostGroup, type Problem } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useAuth } from "../../app/context/AuthContext";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { formatDateTime, formatTime } from "../../app/datetime";
-import { monoFontFamily } from "../../app/theme";
-import { SearchableSelect } from "../../components/SearchableSelect";
 import { formatAge, SEVERITY_CONFIG } from "./shared";
 
 // ── Problems tab ──────────────────────────────────────────────────────
@@ -122,418 +114,285 @@ const AckCell = ({
   onAckRequest,
   hideAckedAfterMinutes,
   nowTick,
-  canUnacknowledge,
-  unacknowledging,
-  onUnackRequest,
 }: {
   p: Problem;
   acknowledging: Set<string>;
   onAckRequest: (p: Problem) => void;
   hideAckedAfterMinutes: number | null;
   nowTick: number;
-  canUnacknowledge: boolean;
-  unacknowledging: Set<string>;
-  onUnackRequest: (p: Problem) => void;
 }) =>
   p.acknowledged ? (
-    <Stack sx={{ alignItems: "center" }} direction="row" spacing={0.5}>
-      <Tooltip
-        title={
-          p.ack_user ? (
-            <Box>
-              <Typography variant="caption" sx={{ display: "block", fontWeight: 700 }}>
-                Acknowledged by {p.ack_user}
-              </Typography>
-              {p.ack_time && (
-                <Typography variant="caption" sx={{ display: "block" }}>
-                  {formatDateTime(p.ack_time)}
-                </Typography>
-              )}
-              {p.ack_note && (
-                <Typography
-                  variant="caption"
-                  sx={{ display: "block", fontStyle: "italic", mt: 0.25 }}
-                >
-                  "{p.ack_note}"
-                </Typography>
-              )}
-            </Box>
-          ) : (
-            "Acknowledged"
-          )
-        }
-      >
-        <Chip
-          label={p.ack_user ? `Ack'd by ${p.ack_user}` : "Ack'd"}
-          size="small"
-          color="success"
-          variant="outlined"
-          sx={{ height: 20, fontSize: "0.68rem" }}
-        />
+    <div className="flex items-center gap-1.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span>
+            <Badge variant="success">{p.ack_user ? `Ack'd by ${p.ack_user}` : "Ack'd"}</Badge>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p className="font-semibold">Acknowledged{p.ack_user ? ` by ${p.ack_user}` : ""}</p>
+          {p.ack_time && <p>{formatDateTime(p.ack_time)}</p>}
+          {p.ack_note && <p className="italic">"{p.ack_note}"</p>}
+        </TooltipContent>
       </Tooltip>
       {(() => {
         const countdown = ackHideCountdown(p, hideAckedAfterMinutes, nowTick);
         return countdown ? (
-          <Tooltip title="Time until this acknowledged problem is hidden from the list">
-            <Typography
-              variant="caption"
-              sx={{
-                color: "text.disabled",
-                whiteSpace: "nowrap",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              hides in {countdown}
-            </Typography>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="whitespace-nowrap font-mono text-[0.6875rem] tabular-nums text-text-faint">
+                hides in {countdown}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              Time until this acknowledged problem is hidden from the list
+            </TooltipContent>
           </Tooltip>
         ) : null;
       })()}
-      {canUnacknowledge && (
-        <Tooltip title="Unacknowledge this problem (Team Lead+)">
-          <span>
-            <Button
-              size="small"
-              variant="text"
-              color="warning"
-              onClick={(e) => {
-                e.stopPropagation();
-                onUnackRequest(p);
-              }}
-              disabled={unacknowledging.has(p.eventid)}
-              sx={{ fontSize: "0.68rem", height: 20, minWidth: 40, px: 0.75 }}
-            >
-              {unacknowledging.has(p.eventid) ? "…" : "Unack"}
-            </Button>
-          </span>
-        </Tooltip>
-      )}
-    </Stack>
+    </div>
   ) : (
-    <Tooltip title="Acknowledge this problem">
-      <span>
+    <Tooltip>
+      <TooltipTrigger asChild>
         <Button
-          size="small"
-          variant="outlined"
+          size="sm"
+          variant="outline"
           onClick={(e) => {
             e.stopPropagation();
             onAckRequest(p);
           }}
           disabled={acknowledging.has(p.eventid)}
-          sx={{ fontSize: "0.68rem", height: 20, minWidth: 50, px: 1 }}
+          className="h-6 min-w-[50px] px-2 text-[0.68rem] normal-case"
         >
           {acknowledging.has(p.eventid) ? "…" : "Ack"}
         </Button>
-      </span>
+      </TooltipTrigger>
+      <TooltipContent>Acknowledge this problem</TooltipContent>
     </Tooltip>
   );
 
-const DetailField = ({
-  icon,
-  label,
-  children,
-}: {
-  icon: ReactNode;
-  label: string;
-  children: ReactNode;
-}) => (
-  <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.875 }}>
-    <Box sx={{ display: "flex", color: "text.disabled", mt: "3px", "& svg": { fontSize: 15 } }}>
-      {icon}
-    </Box>
-    <Box>
-      <Typography
-        variant="caption"
-        sx={{
-          display: "block",
-          color: "text.disabled",
-          textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          fontSize: "0.625rem",
-          fontWeight: 600,
-        }}
-      >
-        {label}
-      </Typography>
-      {children}
-    </Box>
-  </Box>
-);
-
-const ProblemDetailPanel = ({ p, isExpanded }: { p: Problem; isExpanded: boolean }) => (
-  <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-    <Box sx={{ px: 3, py: 0.5 }}>
-      <Box sx={{ border: "1px solid", borderColor: "divider", bgcolor: "action.hover" }}>
-        <Box sx={{ px: 2, py: 0.875, borderBottom: "1px solid", borderColor: "divider" }}>
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 700,
-              color: "text.secondary",
-              textTransform: "uppercase",
-              letterSpacing: "0.08em",
-              fontSize: "0.625rem",
-            }}
-          >
-            Problem details
-          </Typography>
-        </Box>
-        <Box sx={{ display: "flex", gap: 4, flexWrap: "wrap", px: 2, py: 1.5 }}>
-          <DetailField icon={<ComputerOutlinedIcon />} label="Host">
-            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: "0.8125rem" }}>
-              {p.hostname}
-            </Typography>
-          </DetailField>
-          <DetailField icon={<AccessTimeOutlinedIcon />} label="Started">
-            <Typography
-              variant="body2"
-              sx={{ fontSize: "0.8125rem", fontVariantNumeric: "tabular-nums" }}
-            >
-              {formatDateTime(p.clock)}
-            </Typography>
-          </DetailField>
-          <DetailField icon={<TimerOutlinedIcon />} label="Duration">
-            <Typography
-              variant="body2"
-              sx={{ fontSize: "0.8125rem", fontVariantNumeric: "tabular-nums" }}
-            >
-              {formatAge(p.age_seconds)}
-            </Typography>
-          </DetailField>
-          {p.acknowledged && (
-            <DetailField icon={<CheckCircleOutlineIcon />} label="Acknowledged by">
-              <Typography
-                variant="body2"
-                sx={{ fontSize: "0.8125rem", fontWeight: 600, color: "success.main" }}
-              >
-                {p.ack_user || "Unknown"}
-                {p.ack_time && (
-                  <Typography
-                    component="span"
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ ml: 0.75, fontWeight: 400 }}
-                  >
-                    · {formatDateTime(p.ack_time)}
-                  </Typography>
-                )}
-              </Typography>
-            </DetailField>
-          )}
-        </Box>
-        {p.ack_note && (
-          <Box
-            sx={{
-              mx: 2,
-              mb: 1.5,
-              px: 1.5,
-              py: 0.75,
-              bgcolor: "background.paper",
-              border: "1px solid",
-              borderColor: "divider",
-            }}
-          >
-            <Typography
-              variant="caption"
-              sx={{
-                color: "text.disabled",
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                fontSize: "0.625rem",
-                fontWeight: 600,
-              }}
-            >
-              Note
-            </Typography>
-            <Typography variant="body2" sx={{ fontSize: "0.82rem", fontStyle: "italic", mt: 0.25 }}>
-              "{p.ack_note}"
-            </Typography>
-          </Box>
-        )}
-        {p.acknowledged && !p.ack_note && (
-          <Typography
-            variant="caption"
-            color="text.disabled"
-            sx={{ display: "block", px: 2, pb: 1.5 }}
-          >
-            No note was added.
-          </Typography>
-        )}
-        {p.notes && p.notes.length > 0 && (
-          <Box sx={{ mx: 2, mb: 1.5, display: "flex", flexDirection: "column", gap: 0.75 }}>
-            <Typography
-              variant="caption"
-              sx={{
-                color: "text.disabled",
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                fontSize: "0.625rem",
-                fontWeight: 600,
-              }}
-            >
-              Notes ({p.notes.length})
-            </Typography>
-            {p.notes.map((n, i) => (
-              <Box
-                // biome-ignore lint/suspicious/noArrayIndexKey: notes are append-only, stable order
-                key={i}
-                sx={{
-                  px: 1.5,
-                  py: 0.75,
-                  bgcolor: "background.paper",
-                  border: "1px solid",
-                  borderColor: "divider",
-                }}
-              >
-                <Typography variant="body2" sx={{ fontSize: "0.82rem" }}>
-                  {n.note}
-                </Typography>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ display: "block", mt: 0.25 }}
-                >
-                  {n.username} · {formatDateTime(n.created_at)}
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-        )}
-      </Box>
-    </Box>
-  </Collapse>
-);
-
-// Record-list row: severity dot + expand chevron lead the line, the problem
-// name carries primary weight, host/time/duration form a muted mono meta
-// line underneath — same reading pattern as Overview's problem feed, not a
-// spreadsheet grid.
-const ProblemRow = ({
-  p,
-  isExpanded,
-  onToggle,
+// The "view details" slide-out for a single problem — built on the same
+// DetailDrawer shell as Hosts' HostDetailDrawer, for the layout consistency
+// the user asked for. Ack stays available both inline on the row (the
+// highest-frequency action here, triage workflows want it one-click without
+// opening anything) and here in the footer; Unacknowledge and Add note are
+// deliberately footer-only since they're rarer and each already opens its
+// own confirmation dialog, matching how Hosts' Edit/Delete hand off to a
+// dialog rather than acting inline.
+const ProblemDetailDrawer = ({
+  problem,
+  onClose,
   acknowledging,
   onAckRequest,
   onNoteRequest,
-  hideAckedAfterMinutes,
-  nowTick,
   canUnacknowledge,
   unacknowledging,
   onUnackRequest,
 }: {
-  p: Problem;
-  isExpanded: boolean;
-  onToggle: () => void;
+  problem: Problem | null;
+  onClose: () => void;
   acknowledging: Set<string>;
   onAckRequest: (p: Problem) => void;
   onNoteRequest: (p: Problem) => void;
-  hideAckedAfterMinutes: number | null;
-  nowTick: number;
   canUnacknowledge: boolean;
   unacknowledging: Set<string>;
   onUnackRequest: (p: Problem) => void;
 }) => {
+  const sev = problem
+    ? (SEVERITY_CONFIG.find((s) => s.severity === problem.severity) ?? SEVERITY_CONFIG[0])
+    : SEVERITY_CONFIG[0];
+  return (
+    <DetailDrawer open={!!problem} onOpenChange={(v) => !v && onClose()}>
+      {problem && (
+        <>
+          <DetailDrawerHeader
+            icon={
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: sev.color }}
+              />
+            }
+            title={problem.name}
+            badges={
+              <span className="shrink-0 text-xs font-bold" style={{ color: sev.color }}>
+                {sev.label}
+              </span>
+            }
+            meta={
+              <>
+                <span className="flex items-center gap-1 text-xs text-text-muted">
+                  <Server className="size-3.5" />
+                  {problem.hostname}
+                </span>
+                <span className="font-mono text-xs tabular-nums text-text-muted">
+                  {formatDateTime(problem.clock)} · {formatAge(problem.age_seconds)} ago
+                </span>
+              </>
+            }
+            onClose={onClose}
+          />
+
+          <DetailDrawerBody>
+            <DetailDrawerSection label="Status">
+              {problem.acknowledged ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="success">
+                    {problem.ack_user ? `Ack'd by ${problem.ack_user}` : "Ack'd"}
+                  </Badge>
+                  {problem.ack_time && (
+                    <span className="text-xs text-text-muted">
+                      {formatDateTime(problem.ack_time)}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <Badge variant="warning">Unacknowledged</Badge>
+              )}
+            </DetailDrawerSection>
+
+            <DetailDrawerSection label={problem.acknowledged ? "Acknowledgement note" : "Note"}>
+              {problem.ack_note ? (
+                <p className="text-sm italic text-text">"{problem.ack_note}"</p>
+              ) : (
+                <p className="text-xs text-text-faint">
+                  {problem.acknowledged ? "No note was added." : "Not yet acknowledged."}
+                </p>
+              )}
+            </DetailDrawerSection>
+
+            {problem.notes && problem.notes.length > 0 && (
+              <DetailDrawerSection label={`Notes (${problem.notes.length})`}>
+                <div className="flex flex-col gap-1.5">
+                  {problem.notes.map((n, i) => (
+                    <div
+                      // biome-ignore lint/suspicious/noArrayIndexKey: notes are append-only, stable order
+                      key={i}
+                      className="rounded-[var(--radius-sm)] border border-border bg-surface-raised/60 px-2.5 py-1.5"
+                    >
+                      <p className="text-sm">{n.note}</p>
+                      <p className="mt-0.5 text-xs text-text-muted">
+                        {n.username} · {formatDateTime(n.created_at)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </DetailDrawerSection>
+            )}
+          </DetailDrawerBody>
+
+          <DetailDrawerFooter>
+            {problem.acknowledged ? (
+              canUnacknowledge && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onUnackRequest(problem)}
+                  disabled={unacknowledging.has(problem.eventid)}
+                >
+                  Unacknowledge
+                </Button>
+              )
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onAckRequest(problem)}
+                disabled={acknowledging.has(problem.eventid)}
+              >
+                Acknowledge
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto gap-1.5"
+              onClick={() => onNoteRequest(problem)}
+            >
+              <FileEdit className="size-3.5" />
+              Add note
+            </Button>
+          </DetailDrawerFooter>
+        </>
+      )}
+    </DetailDrawer>
+  );
+};
+
+// Record-list row: severity dot leads the line, the problem name carries
+// primary weight, host/time/duration form a muted mono meta line underneath
+// — same reading pattern as Overview's problem feed, not a spreadsheet grid.
+// Clicking the row (outside the Ack button) opens the same DetailDrawer used
+// by Hosts; Ack itself stays a one-click inline action since it's the
+// highest-frequency thing done here.
+const ProblemRow = ({
+  p,
+  onOpenDrawer,
+  acknowledging,
+  onAckRequest,
+  hideAckedAfterMinutes,
+  nowTick,
+}: {
+  p: Problem;
+  onOpenDrawer: (p: Problem) => void;
+  acknowledging: Set<string>;
+  onAckRequest: (p: Problem) => void;
+  hideAckedAfterMinutes: number | null;
+  nowTick: number;
+}) => {
   const sev = SEVERITY_CONFIG.find((s) => s.severity === p.severity) ?? SEVERITY_CONFIG[0];
   return (
-    <>
-      <Box
-        onClick={onToggle}
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 1.25,
-          px: 2,
-          py: 1.1,
-          cursor: "pointer",
-          borderBottom: "1px solid",
-          borderColor: "divider",
-          "&:hover": { backgroundColor: "action.hover" },
-        }}
+    // biome-ignore lint/a11y/useSemanticElements: contains a real interactive Ack button — can't be a <button> itself (invalid nested button, breaks hydration)
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpenDrawer(p)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpenDrawer(p);
+        }
+      }}
+      className="flex cursor-pointer items-center gap-3 border-b border-border px-4 py-2.5 transition-colors hover:bg-surface-raised/50"
+    >
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sev.color }} />
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-text">{p.name}</p>
+        <p className="truncate font-mono text-[0.6875rem] tabular-nums text-text-muted">
+          {p.hostname} · {formatTime(p.clock)} · {formatAge(p.age_seconds)}
+        </p>
+      </div>
+
+      <span
+        className="min-w-16 shrink-0 whitespace-nowrap text-right text-xs font-bold"
+        style={{ color: sev.color }}
       >
-        {isExpanded ? (
-          <KeyboardArrowDownIcon sx={{ fontSize: 16, color: "text.disabled", flexShrink: 0 }} />
-        ) : (
-          <KeyboardArrowRightIcon sx={{ fontSize: 16, color: "text.disabled", flexShrink: 0 }} />
-        )}
-        <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: sev.color, flexShrink: 0 }} />
+        {sev.label}
+      </span>
 
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-            {p.name}
-          </Typography>
-          <Typography
-            sx={{
-              fontFamily: monoFontFamily,
-              fontSize: "0.6875rem",
-              color: "text.secondary",
-              fontVariantNumeric: "tabular-nums",
-            }}
-            noWrap
-          >
-            {p.hostname} · {formatTime(p.clock)} · {formatAge(p.age_seconds)}
-          </Typography>
-        </Box>
-
-        <Typography
-          variant="caption"
-          sx={{
-            color: sev.color,
-            fontWeight: 700,
-            flexShrink: 0,
-            whiteSpace: "nowrap",
-            minWidth: 64,
-            textAlign: "right",
-          }}
-        >
-          {sev.label}
-        </Typography>
-
-        <Stack
-          direction="row"
-          spacing={0.75}
-          onClick={(e) => e.stopPropagation()}
-          sx={{ alignItems: "center", flexShrink: 0 }}
-        >
-          {p.notes && p.notes.length > 0 && (
-            <Tooltip title={`${p.notes.length} note${p.notes.length !== 1 ? "s" : ""}`}>
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.375,
-                  color: "text.disabled",
-                }}
-              >
-                <EditNoteOutlinedIcon sx={{ fontSize: 15 }} />
-                <Typography variant="caption" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                  {p.notes.length}
-                </Typography>
-              </Box>
-            </Tooltip>
-          )}
-          <Tooltip title="Add note">
-            <IconButton
-              size="small"
-              onClick={() => onNoteRequest(p)}
-              sx={{ color: "text.disabled" }}
-            >
-              <EditNoteOutlinedIcon sx={{ fontSize: 16 }} />
-            </IconButton>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {p.notes && p.notes.length > 0 && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex items-center gap-1 text-text-faint">
+                <FileEdit className="size-[15px]" />
+                <span className="text-xs tabular-nums">{p.notes.length}</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {p.notes.length} note{p.notes.length !== 1 ? "s" : ""}
+            </TooltipContent>
           </Tooltip>
-          <AckCell
-            p={p}
-            acknowledging={acknowledging}
-            onAckRequest={onAckRequest}
-            hideAckedAfterMinutes={hideAckedAfterMinutes}
-            nowTick={nowTick}
-            canUnacknowledge={canUnacknowledge}
-            unacknowledging={unacknowledging}
-            onUnackRequest={onUnackRequest}
-          />
-        </Stack>
-      </Box>
-
-      <ProblemDetailPanel p={p} isExpanded={isExpanded} />
-    </>
+        )}
+        <AckCell
+          p={p}
+          acknowledging={acknowledging}
+          onAckRequest={onAckRequest}
+          hideAckedAfterMinutes={hideAckedAfterMinutes}
+          nowTick={nowTick}
+        />
+      </div>
+    </div>
   );
 };
 
@@ -551,7 +410,6 @@ const ProblemActionDialog = ({
   onSubmit,
   busy,
   submitLabel,
-  submitColor = "primary",
   noteRequired = false,
 }: {
   target: Problem | null;
@@ -565,63 +423,53 @@ const ProblemActionDialog = ({
   onSubmit: () => void;
   busy: boolean;
   submitLabel: string;
-  submitColor?: "primary" | "success" | "warning";
   noteRequired?: boolean;
 }) => (
-  <Dialog open={target !== null} onClose={onClose} maxWidth="sm" fullWidth>
-    <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
+  <Dialog open={target !== null} onOpenChange={(v) => !v && onClose()}>
     <DialogContent>
-      <Stack spacing={2} sx={{ pt: 0.5 }}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-3">
         {target && (
-          <Box sx={{ bgcolor: "action.hover", p: 1.5 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {target.name}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
+          <div className="rounded-[var(--radius-sm)] bg-surface-raised/60 p-3">
+            <p className="text-sm font-semibold text-text">{target.name}</p>
+            <p className="text-xs text-text-muted">
               {target.hostname} · {target.severity_name}
-            </Typography>
-          </Box>
+            </p>
+          </div>
         )}
-        <Typography variant="body2" color="text.secondary">
-          {description}
-        </Typography>
-        <TextField
-          size="small"
-          multiline
-          minRows={2}
-          fullWidth
-          label={noteLabel}
-          placeholder={notePlaceholder}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </Stack>
+        <p className="text-sm text-text-muted">{description}</p>
+        <div className="flex flex-col gap-1.5">
+          <Label>{noteLabel}</Label>
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={notePlaceholder}
+            rows={2}
+          />
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onSubmit} disabled={busy || (noteRequired && !note.trim())}>
+          {submitLabel}
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button
-        variant="contained"
-        color={submitColor}
-        disabled={busy || (noteRequired && !note.trim())}
-        onClick={onSubmit}
-      >
-        {submitLabel}
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
 const ProblemsSkeletonRows = () => (
   <>
     {Array.from({ length: 4 }).map((_, i) => (
-      <Box
-        // biome-ignore lint/suspicious/noArrayIndexKey: skeleton rows
-        key={i}
-        sx={{ px: 2, py: 1.1, borderBottom: "1px solid", borderColor: "divider" }}
-      >
-        <Skeleton variant="text" width="40%" height={20} />
-        <Skeleton variant="text" width="25%" height={16} />
-      </Box>
+      // biome-ignore lint/suspicious/noArrayIndexKey: skeleton rows
+      <div key={i} className="border-b border-border px-4 py-2.5">
+        <div className="mb-1.5 h-3.5 w-2/5 animate-pulse rounded bg-surface-raised" />
+        <div className="h-3 w-1/4 animate-pulse rounded bg-surface-raised" />
+      </div>
     ))}
   </>
 );
@@ -717,135 +565,97 @@ const ProblemsHeaderRow = ({
   setHideAckedAfterMinutes: (v: number | null) => void;
   onRefresh: () => void;
 }) => (
-  <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2, flexWrap: "wrap" }}>
+  <div className="mb-4 flex flex-wrap items-center gap-3">
     {!loading && (
-      <Chip
-        label={
-          filtered.length !== problems.length
-            ? `${filtered.length} / ${problems.length} problems`
-            : `${problems.length} problems`
-        }
-        size="small"
-        sx={{ height: 20, fontSize: "0.6875rem" }}
-      />
+      <Badge variant="neutral">
+        {filtered.length !== problems.length
+          ? `${filtered.length} / ${problems.length} problems`
+          : `${problems.length} problems`}
+      </Badge>
     )}
-    <TextField
-      slotProps={{
-        input: {
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchIcon sx={{ fontSize: 16, color: "text.disabled" }} />
-            </InputAdornment>
-          ),
-          endAdornment: search ? (
-            <InputAdornment position="end">
-              <IconButton size="small" onClick={() => setSearch("")}>
-                <CloseIcon sx={{ fontSize: 14 }} />
-              </IconButton>
-            </InputAdornment>
-          ) : undefined,
-        },
-      }}
-      size="small"
-      placeholder="Search problem or host…"
-      value={search}
-      onChange={(e) => setSearch(e.target.value)}
-      sx={{ flex: 1, minWidth: 180 }}
-    />
-    <FormControl size="small" sx={{ minWidth: 180 }}>
-      <InputLabel shrink sx={{ fontSize: "0.78rem" }}>
-        Filter by group
-      </InputLabel>
-      <Select<string[]>
-        multiple
+    <div className="relative min-w-[180px] flex-1">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-faint" />
+      <Input
+        placeholder="Search problem or host…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="pl-8 pr-8"
+      />
+      {search && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => setSearch("")}
+          className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-text-faint hover:text-text-muted"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+    <div className="w-[180px]">
+      <MultiSelect
+        placeholder="Filter by group"
         value={selectedGroups}
-        onChange={(e: SelectChangeEvent<string[]>) =>
-          setSelectedGroups(
-            typeof e.target.value === "string" ? e.target.value.split(",") : e.target.value,
-          )
-        }
-        input={<OutlinedInput label="Filter by group" sx={{ fontSize: "0.78rem" }} />}
-        renderValue={(selected) =>
-          selected.length === 0 ? "All groups" : `${selected.length} selected`
-        }
-        displayEmpty
-        sx={{ fontSize: "0.78rem" }}
-      >
-        {hostGroups.map((g) => (
-          <MenuItem key={g.groupid} value={g.name} sx={{ fontSize: "0.78rem", py: 0.25 }}>
-            <Checkbox checked={selectedGroups.includes(g.name)} size="small" />
-            <ListItemText
-              slotProps={{ primary: { sx: { fontSize: "0.78rem" } } }}
-              primary={g.name}
-            />
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-    <FormControl size="small" sx={{ minWidth: 180 }}>
-      <InputLabel sx={{ fontSize: "0.78rem" }}>Filter by host</InputLabel>
-      <SearchableSelect
-        label="Filter by host"
-        value={visibleHosts.some((h) => h.host === hostFilter) ? hostFilter : ""}
-        onChange={(e) => setHostFilter(e.target.value)}
-        sx={{ fontSize: "0.78rem" }}
-      >
-        <MenuItem value="" sx={{ fontSize: "0.78rem" }}>
-          All hosts
-        </MenuItem>
+        onChange={setSelectedGroups}
+        options={hostGroups.map((g) => ({ value: g.name, label: g.name }))}
+      />
+    </div>
+    <Select
+      value={visibleHosts.some((h) => h.host === hostFilter) ? hostFilter : "__all__"}
+      onValueChange={(v) => setHostFilter(v === "__all__" ? "" : v)}
+    >
+      <SelectTrigger className="w-[180px]">
+        <SelectValue placeholder="Filter by host" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__all__">All hosts</SelectItem>
         {visibleHosts.map((h) => (
-          <MenuItem key={h.hostid} value={h.host} sx={{ fontSize: "0.78rem" }}>
+          <SelectItem key={h.hostid} value={h.host}>
             {h.host}
-          </MenuItem>
+          </SelectItem>
         ))}
-      </SearchableSelect>
-    </FormControl>
-    <FormControl size="small" sx={{ minWidth: 150 }}>
-      <InputLabel sx={{ fontSize: "0.78rem" }}>Sort by</InputLabel>
-      <Select
-        value={sortBy}
-        label="Sort by"
-        onChange={(e: SelectChangeEvent) => setSortBy(e.target.value as ProblemSortBy)}
-        sx={{ fontSize: "0.78rem" }}
-      >
-        <MenuItem value="default" sx={{ fontSize: "0.78rem" }}>
-          Severity (default)
-        </MenuItem>
-        <MenuItem value="newest" sx={{ fontSize: "0.78rem" }}>
-          Newest first
-        </MenuItem>
-        <MenuItem value="oldest" sx={{ fontSize: "0.78rem" }}>
-          Oldest first
-        </MenuItem>
-      </Select>
-    </FormControl>
-    <FormControl size="small" sx={{ minWidth: 170 }}>
-      <InputLabel sx={{ fontSize: "0.78rem" }}>Hide acked after</InputLabel>
-      <Select
-        value={hideAckedAfterMinutes === null ? "" : String(hideAckedAfterMinutes)}
-        label="Hide acked after"
-        onChange={(e: SelectChangeEvent) =>
-          setHideAckedAfterMinutes(e.target.value === "" ? null : Number(e.target.value))
-        }
-        sx={{ fontSize: "0.78rem" }}
-      >
+      </SelectContent>
+    </Select>
+    <Select value={sortBy} onValueChange={(v) => setSortBy(v as ProblemSortBy)}>
+      <SelectTrigger className="w-[150px]">
+        <SelectValue placeholder="Sort by" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="default">Severity (default)</SelectItem>
+        <SelectItem value="newest">Newest first</SelectItem>
+        <SelectItem value="oldest">Oldest first</SelectItem>
+      </SelectContent>
+    </Select>
+    <Select
+      value={hideAckedAfterMinutes === null ? "__never__" : String(hideAckedAfterMinutes)}
+      onValueChange={(v) => setHideAckedAfterMinutes(v === "__never__" ? null : Number(v))}
+    >
+      <SelectTrigger className="w-[170px]">
+        <SelectValue placeholder="Hide acked after" />
+      </SelectTrigger>
+      <SelectContent>
         {HIDE_ACKED_OPTIONS.map((opt) => (
-          <MenuItem
-            key={opt.label}
-            value={opt.value === null ? "" : String(opt.value)}
-            sx={{ fontSize: "0.78rem" }}
-          >
+          <SelectItem key={opt.label} value={opt.value === null ? "__never__" : String(opt.value)}>
             {opt.label}
-          </MenuItem>
+          </SelectItem>
         ))}
-      </Select>
-    </FormControl>
-    <Tooltip title="Refresh">
-      <IconButton size="small" onClick={onRefresh} disabled={loading}>
-        <RefreshIcon sx={{ fontSize: 18 }} />
-      </IconButton>
+      </SelectContent>
+    </Select>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Refresh"
+          onClick={onRefresh}
+          disabled={loading}
+          className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+        >
+          <RefreshCw className={cn("size-[18px]", loading && "animate-spin")} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>Refresh</TooltipContent>
     </Tooltip>
-  </Box>
+  </div>
 );
 
 const SeverityFilterChips = ({
@@ -873,45 +683,46 @@ const SeverityFilterChips = ({
   search: string;
   onClearFilters: () => void;
 }) => (
-  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mb: 2 }}>
+  <div className="mb-4 flex flex-wrap gap-1.5">
     {loading
       ? SEVERITY_CONFIG.map((s) => (
-          <Skeleton key={s.severity} variant="rounded" width={90} height={26} />
+          <div
+            key={s.severity}
+            className="h-[26px] w-[90px] animate-pulse rounded-full bg-surface-raised"
+          />
         ))
       : severityCounts
           .filter((s) => s.count > 0)
           .map((s) => {
             const active = selectedSeverities.includes(s.severity);
             return (
-              <Chip
+              <button
                 key={s.severity}
-                label={`${s.label} (${s.count})`}
-                size="small"
+                type="button"
                 onClick={() => toggleSeverity(s.severity)}
-                sx={{
-                  fontWeight: 500,
-                  fontSize: "0.72rem",
-                  cursor: "pointer",
-                  color: active ? s.color : "text.secondary",
+                className="cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors"
+                style={{
+                  color: active ? s.color : "var(--ov-text-muted)",
                   backgroundColor: active ? s.bg : "transparent",
-                  border: "1px solid",
-                  borderColor: active ? `${s.color}80` : "divider",
-                  transition: "all 0.15s",
+                  borderColor: active ? `${s.color}80` : "var(--ov-border)",
                 }}
-              />
+              >
+                {s.label} ({s.count})
+              </button>
             );
           })}
     {!loading &&
       (selectedSeverities.length > 0 || hostFilter || selectedGroups.length > 0 || search) && (
-        <Chip
-          label="Clear filters"
-          size="small"
-          variant="outlined"
-          onDelete={onClearFilters}
-          sx={{ fontSize: "0.72rem" }}
-        />
+        <button
+          type="button"
+          onClick={onClearFilters}
+          className="flex cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-text-muted hover:border-border-strong hover:text-text"
+        >
+          Clear filters
+          <X className="size-3" />
+        </button>
       )}
-  </Box>
+  </div>
 );
 
 export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
@@ -926,7 +737,7 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [acknowledging, setAcknowledging] = useState<Set<string>>(new Set());
-  const [expandedProblemId, setExpandedProblemId] = useState<string | null>(null);
+  const [selectedProblem, setSelectedProblem] = useState<Problem | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Sort + "hide acknowledged after" preferences — persisted per-browser, like theme.
@@ -1113,17 +924,13 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
   }));
 
   return (
-    <Box>
+    <div>
       <TabHeader
         title="Active Problems"
         description="View all current unresolved problems, with severity, duration, and acknowledgement status."
       />
-      {loadError && (
-        <Typography variant="body2" color="error" sx={{ mb: 1.5 }}>
-          {loadError}
-        </Typography>
-      )}
-      {/* Header row */}
+      {loadError && <p className="mb-3 text-sm text-danger">{loadError}</p>}
+
       <ProblemsHeaderRow
         loading={loading}
         filtered={filtered}
@@ -1143,7 +950,6 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         onRefresh={() => void loadProblems()}
       />
 
-      {/* Severity filter chips */}
       <SeverityFilterChips
         loading={loading}
         severityCounts={severityCounts}
@@ -1160,76 +966,71 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         }}
       />
 
-      {/* Problems list */}
-      <Paper variant="outlined">
-        <Box
-          sx={{
-            px: 2,
-            py: 1,
-            borderBottom: "1px solid",
-            borderColor: "divider",
-          }}
-        >
-          <Typography
-            sx={{
-              fontSize: "0.625rem",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.1em",
-              color: "text.secondary",
-            }}
-          >
+      <div className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+        <div className="border-b border-border px-4 py-2">
+          <p className="text-xs font-semibold text-text-muted">
             {loading
               ? "Loading…"
               : `Active problems — ${filtered.length}${filtered.length !== problems.length ? ` of ${problems.length}` : ""}`}
-          </Typography>
-        </Box>
+          </p>
+        </div>
         {loading ? (
           <ProblemsSkeletonRows />
         ) : filtered.length === 0 ? (
-          <Box sx={{ py: 4, textAlign: "center" }}>
-            <Typography variant="body2" color="text.secondary">
+          <div className="py-8 text-center">
+            <p className="text-sm text-text-muted">
               {problems.length === 0 ? "No active problems" : "No problems match filters"}
-            </Typography>
-          </Box>
+            </p>
+          </div>
         ) : (
           sorted.map((p) => (
             <ProblemRow
               key={p.eventid}
               p={p}
-              isExpanded={expandedProblemId === p.eventid}
-              onToggle={() =>
-                setExpandedProblemId(expandedProblemId === p.eventid ? null : p.eventid)
-              }
+              onOpenDrawer={setSelectedProblem}
               acknowledging={acknowledging}
               onAckRequest={(problem) => {
+                setSelectedProblem(null);
                 setAckTarget(problem);
                 setAckNote("");
               }}
-              onNoteRequest={(problem) => {
-                setNoteTarget(problem);
-                setNoteText("");
-              }}
               hideAckedAfterMinutes={hideAckedAfterMinutes}
               nowTick={nowTick}
-              canUnacknowledge={canUnacknowledge}
-              unacknowledging={unacknowledging}
-              onUnackRequest={(problem) => {
-                setUnackTarget(problem);
-                setUnackNote("");
-              }}
             />
           ))
         )}
-      </Paper>
+      </div>
+
+      <ProblemDetailDrawer
+        problem={selectedProblem}
+        onClose={() => setSelectedProblem(null)}
+        acknowledging={acknowledging}
+        onAckRequest={(problem) => {
+          setSelectedProblem(null);
+          setAckTarget(problem);
+          setAckNote("");
+        }}
+        onNoteRequest={(problem) => {
+          setSelectedProblem(null);
+          setNoteTarget(problem);
+          setNoteText("");
+        }}
+        canUnacknowledge={canUnacknowledge}
+        unacknowledging={unacknowledging}
+        onUnackRequest={(problem) => {
+          setSelectedProblem(null);
+          setUnackTarget(problem);
+          setUnackNote("");
+        }}
+      />
 
       <ProblemActionDialog
         target={ackTarget}
         title="Acknowledge problem"
         description={
           <>
-            Acknowledging as <strong>{authUser?.username ?? "you"}</strong>. Add an optional note
-            explaining what was done.
+            Acknowledging as <strong className="text-text">{authUser?.username ?? "you"}</strong>.
+            Add an optional note explaining what was done.
           </>
         }
         note={ackNote}
@@ -1240,7 +1041,6 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         onSubmit={() => ackTarget && handleAcknowledge(ackTarget, ackNote)}
         busy={ackTarget ? acknowledging.has(ackTarget.eventid) : false}
         submitLabel="Acknowledge"
-        submitColor="success"
       />
 
       <ProblemActionDialog
@@ -1248,8 +1048,8 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         title="Add note"
         description={
           <>
-            Leave a note as <strong>{authUser?.username ?? "you"}</strong> without changing the
-            acknowledgement status.
+            Leave a note as <strong className="text-text">{authUser?.username ?? "you"}</strong>{" "}
+            without changing the acknowledgement status.
           </>
         }
         note={noteText}
@@ -1268,8 +1068,9 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         title="Unacknowledge problem"
         description={
           <>
-            Reopening as <strong>{authUser?.username ?? "you"}</strong>. This clears the
-            acknowledgement so the problem re-enters the alert workflow. Add an optional reason.
+            Reopening as <strong className="text-text">{authUser?.username ?? "you"}</strong>. This
+            clears the acknowledgement so the problem re-enters the alert workflow. Add an optional
+            reason.
           </>
         }
         note={unackNote}
@@ -1280,8 +1081,7 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
         onSubmit={() => unackTarget && handleUnacknowledge(unackTarget, unackNote.trim())}
         busy={unackTarget ? unacknowledging.has(unackTarget.eventid) : false}
         submitLabel="Unacknowledge"
-        submitColor="warning"
       />
-    </Box>
+    </div>
   );
 };

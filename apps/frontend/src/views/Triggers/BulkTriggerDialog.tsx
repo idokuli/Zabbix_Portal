@@ -1,20 +1,24 @@
 "use client";
-import {
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Host } from "../../app/api";
 import { api } from "../../app/api";
-import { MultiHostSelect } from "../Items/panels/shared";
+import { Field, MultiHostSelect, TextField } from "../Items/panels/shared";
 import type { BulkResult } from "../Items/shared";
 import { BulkResults } from "../Items/shared";
 
@@ -102,10 +106,12 @@ export const BulkTriggerDialog = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>Bulk add trigger</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Bulk add trigger</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
           <MultiHostSelect
             label="Hosts *"
             value={selectedHosts}
@@ -114,82 +120,85 @@ export const BulkTriggerDialog = ({
             hostsLoading={false}
           />
           <TextField
-            size="small"
             label="Trigger name *"
             value={triggerName}
-            onChange={(e) => setTriggerName(e.target.value)}
+            onChange={setTriggerName}
             placeholder="e.g. High CPU on {HOST.HOST}"
-            helperText="Use {HOST.HOST} as a placeholder for the host name"
+            hint="Use {HOST.HOST} as a placeholder for the host name"
           />
           <TextField
-            size="small"
             label="Item key *"
             value={itemKey}
-            onChange={(e) => setItemKey(e.target.value)}
+            onChange={setItemKey}
             placeholder="e.g. system.cpu.util[,user]"
-            helperText="Must exist on every selected host"
+            hint="Must exist on every selected host"
           />
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+          <div className="flex flex-col gap-4 sm:flex-row">
+            <Field label="Operator" className="flex min-w-0 flex-1 flex-col gap-1.5">
+              {(id) => (
+                <Select value={operator} onValueChange={setOperator}>
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OPERATORS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
             <TextField
-              select
-              size="small"
-              label="Operator"
-              value={operator}
-              onChange={(e) => setOperator(e.target.value)}
-              fullWidth
-            >
-              {OPERATORS.map((o) => (
-                <MenuItem key={o.value} value={o.value}>
-                  {o.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              size="small"
               label="Threshold *"
               value={threshold}
-              onChange={(e) => setThreshold(e.target.value)}
+              onChange={setThreshold}
               placeholder="e.g. 90"
-              type="number"
-              fullWidth
+              className="flex min-w-0 flex-1 flex-col gap-1.5"
             />
-          </Stack>
-          <TextField
-            select
-            size="small"
-            label="Severity"
-            value={priority}
-            onChange={(e) => setPriority(Number(e.target.value))}
-          >
-            {PRIORITIES.map((p) => (
-              <MenuItem key={p.value} value={p.value}>
-                {p.label}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Typography variant="caption" color="text.secondary">
+          </div>
+          <Field label="Severity" className="flex flex-col gap-1.5">
+            {(id) => (
+              <Select value={String(priority)} onValueChange={(v) => setPriority(Number(v))}>
+                <SelectTrigger id={id}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRIORITIES.map((p) => (
+                    <SelectItem key={p.value} value={String(p.value)}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          <p className="text-xs text-text-muted">
             Creates the trigger expression:{" "}
-            <code>
+            <code className="font-mono text-text">
               {`last(/${"{HOST.HOST}"}/${itemKey || "item.key"})`} {operator} {threshold || "N"}
             </code>{" "}
             on each selected host.
-          </Typography>
+          </p>
           {results.length > 0 && <BulkResults results={results} label="Bulk trigger add" />}
-        </Stack>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose}>
+            Close
+          </Button>
+          <Button onClick={onSubmit} disabled={isDisabled}>
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Adding…
+              </>
+            ) : (
+              "Add to all hosts"
+            )}
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={handleClose}>Close</Button>
-        <Button variant="contained" onClick={onSubmit} disabled={isDisabled}>
-          {saving ? (
-            <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
-              Adding…
-            </>
-          ) : (
-            "Add to all hosts"
-          )}
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };

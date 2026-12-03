@@ -1,24 +1,62 @@
 import { apiFetch } from "./fetch";
 
+// The trigger-action builder's form. `steps` are escalation steps: the first notifies
+// straight away, later ones after the action's `esc_period` if the problem is unresolved.
+export type ActionCondition = {
+  type: "severity" | "hostgroup" | "host";
+  operator: number; // 0 equals, 1 not equals, 5 >= and 6 <= (severity)
+  value: string;
+};
+export type ActionStep = { user_ids: string[]; group_ids: string[]; mediatypeid: string };
+export type ActionBuilderForm = {
+  name: string;
+  esc_period: string;
+  conditions: ActionCondition[];
+  steps: ActionStep[];
+  recovery_message: boolean;
+};
+export type ActionDetail = {
+  conditions: ActionCondition[];
+  steps: Array<ActionStep & { step_from: number; step_to: number }>;
+  recovery_message: boolean;
+  /** false when the action has parts the builder can't represent (it stays read-only here). */
+  simple: boolean;
+  reasons: string[];
+};
+export type ZabbixAction = {
+  actionid: string;
+  name: string;
+  eventsource: number;
+  eventsource_label: string;
+  status: number;
+  esc_period: string;
+  condition_count: number;
+  operation_count: number;
+  detail: ActionDetail;
+};
+
 export const actionsApi = {
   listActions: (eventsource?: number) =>
-    apiFetch<{
-      actions: Array<{
-        actionid: string;
-        name: string;
-        eventsource: number;
-        eventsource_label: string;
-        status: number;
-        esc_period: string;
-        condition_count: number;
-        operation_count: number;
-      }>;
-    }>(`/actions${eventsource != null ? `?eventsource=${eventsource}` : ""}`),
+    apiFetch<{ actions: ZabbixAction[] }>(
+      `/actions${eventsource != null ? `?eventsource=${eventsource}` : ""}`,
+    ),
   createAction: (payload: { name: string; eventsource: number; esc_period?: string }) =>
     apiFetch<{ actionid: string }>("/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+    }),
+  createBuiltAction: (form: ActionBuilderForm) =>
+    apiFetch<{ actionid: string }>("/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...form, eventsource: 0 }),
+    }),
+  updateBuiltAction: (actionid: string, form: ActionBuilderForm) =>
+    apiFetch<{ ok: boolean }>(`/actions/${actionid}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
     }),
   deleteAction: (actionid: string) =>
     apiFetch<{ ok: boolean }>(`/actions/${actionid}`, { method: "DELETE" }),

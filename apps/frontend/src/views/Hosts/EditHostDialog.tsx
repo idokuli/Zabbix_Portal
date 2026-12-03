@@ -1,20 +1,23 @@
 "use client";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MultiSelect } from "@/components/ui/multi-select";
+import {
   Select,
-  Stack,
-  TextField,
-} from "@mui/material";
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Host } from "../../app/api";
 
 type EditForm = {
@@ -44,87 +47,84 @@ export const EditHostDialog = ({
   editSaving: boolean;
   onSave: () => void;
 }) => (
-  <Dialog open={!!editHost} onClose={onClose} maxWidth="sm" fullWidth>
-    <DialogTitle sx={{ fontWeight: 700 }}>Edit host — {editHost?.host}</DialogTitle>
+  <Dialog open={!!editHost} onOpenChange={(v) => !v && onClose()}>
     <DialogContent>
-      <Stack spacing={2} sx={{ mt: 1 }}>
-        <TextField
-          size="small"
-          label="Display name"
-          value={editForm.name}
-          onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-          fullWidth
-          helperText="Shown in Zabbix UI. Leave matching hostname to keep it simple."
-        />
-        <TextField
-          size="small"
-          label="IP address"
-          value={editForm.ip}
-          onChange={(e) => setEditForm((f) => ({ ...f, ip: e.target.value }))}
-          fullWidth
-        />
-        <FormControl size="small" fullWidth>
-          <InputLabel>Proxy</InputLabel>
+      <DialogHeader>
+        <DialogTitle>Edit host — {editHost?.host}</DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label>Display name</Label>
+          <Input
+            value={editForm.name}
+            onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+          />
+          <p className="text-xs text-text-faint">
+            Shown in Zabbix UI. Leave matching hostname to keep it simple.
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>IP address</Label>
+          <Input
+            value={editForm.ip}
+            onChange={(e) => setEditForm((f) => ({ ...f, ip: e.target.value }))}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Proxy</Label>
           <Select
-            label="Proxy"
-            value={editForm.proxyid}
-            onChange={(e) => setEditForm((f) => ({ ...f, proxyid: e.target.value }))}
+            value={editForm.proxyid || "__none__"}
+            onValueChange={(v) =>
+              setEditForm((f) => ({ ...f, proxyid: v === "__none__" ? "" : v }))
+            }
           >
-            <MenuItem value="">No proxy — direct monitoring</MenuItem>
-            {proxies.map((p) => (
-              <MenuItem key={p.proxyid} value={p.proxyid}>
-                {p.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl size="small" fullWidth>
-          <InputLabel>Status</InputLabel>
-          <Select
-            label="Status"
-            value={editForm.status}
-            onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value }))}
-          >
-            <MenuItem value="0">Enabled</MenuItem>
-            <MenuItem value="1">Disabled</MenuItem>
-          </Select>
-        </FormControl>
-        {hostGroups.length > 0 && (
-          <FormControl size="small" fullWidth>
-            <InputLabel>Host groups</InputLabel>
-            <Select
-              multiple
-              label="Host groups"
-              value={editForm.group_ids}
-              onChange={(e) =>
-                setEditForm((f) => ({ ...f, group_ids: e.target.value as string[] }))
-              }
-              renderValue={(selected) => (
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                  {(selected as string[]).map((id) => {
-                    const g = hostGroups.find((g) => g.groupid === id);
-                    return <Chip key={id} label={g?.name ?? id} size="small" sx={{ height: 20 }} />;
-                  })}
-                </Box>
-              )}
-            >
-              {hostGroups.map((g) => (
-                <MenuItem key={g.groupid} value={g.groupid}>
-                  {g.name}
-                </MenuItem>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">No proxy — direct monitoring</SelectItem>
+              {proxies.map((p) => (
+                <SelectItem key={p.proxyid} value={p.proxyid}>
+                  {p.name}
+                </SelectItem>
               ))}
-            </Select>
-          </FormControl>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Status</Label>
+          <Select
+            value={editForm.status}
+            onValueChange={(v) => setEditForm((f) => ({ ...f, status: v }))}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">Enabled</SelectItem>
+              <SelectItem value="1">Disabled</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {hostGroups.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <Label>Host groups</Label>
+            <MultiSelect
+              value={editForm.group_ids}
+              onChange={(v) => setEditForm((f) => ({ ...f, group_ids: v }))}
+              options={hostGroups.map((g) => ({ value: g.groupid, label: g.name }))}
+            />
+          </div>
         )}
-      </Stack>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={editSaving}>
+          Cancel
+        </Button>
+        <Button onClick={onSave} disabled={editSaving}>
+          {editSaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose} disabled={editSaving}>
-        Cancel
-      </Button>
-      <Button variant="contained" onClick={onSave} disabled={editSaving}>
-        {editSaving ? <CircularProgress size={14} /> : "Save"}
-      </Button>
-    </DialogActions>
   </Dialog>
 );

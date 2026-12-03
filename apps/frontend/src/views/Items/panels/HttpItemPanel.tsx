@@ -1,94 +1,37 @@
 "use client";
-import ClearIcon from "@mui/icons-material/Clear";
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import type { Host } from "../../../app/api";
 import { api } from "../../../app/api";
-import { generateId } from "../../../app/utils";
 import type { BulkResult } from "../shared";
 import { BulkResults, httpMethods } from "../shared";
 import {
   BulkModeToggle,
   CommonFields,
   EnabledSwitch,
+  Field,
   HostSelect,
   InlineItemsList,
+  KeyValueListEditor,
   MultiHostSelect,
   type PanelProps,
+  SwitchRow,
   TeamTagSwitch,
+  TextField,
   TriggerToggleFields,
   useCommonItemState,
 } from "./shared";
-
-type KeyValuePair = { _key: string; name: string; value: string };
-
-const KeyValueListEditor = ({
-  label,
-  namePlaceholder,
-  addLabel,
-  items,
-  onChange,
-}: {
-  label: string;
-  namePlaceholder: string;
-  addLabel: string;
-  items: KeyValuePair[];
-  onChange: (updater: (prev: KeyValuePair[]) => KeyValuePair[]) => void;
-}) => (
-  <Box>
-    <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: "block" }}>
-      {label}
-    </Typography>
-    <Stack spacing={1}>
-      {items.map((item, i) => (
-        <Stack sx={{ alignItems: "center" }} key={item._key} direction="row" spacing={1}>
-          <TextField
-            size="small"
-            placeholder={namePlaceholder}
-            value={item.name}
-            sx={{ flex: 1 }}
-            onChange={(e) =>
-              onChange((p) => p.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))
-            }
-          />
-          <TextField
-            size="small"
-            placeholder="value"
-            value={item.value}
-            sx={{ flex: 2 }}
-            onChange={(e) =>
-              onChange((p) => p.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))
-            }
-          />
-          <ClearIcon
-            fontSize="small"
-            onClick={() => onChange((p) => p.filter((_, j) => j !== i))}
-            sx={{ cursor: "pointer" }}
-          />
-        </Stack>
-      ))}
-      <Button
-        size="small"
-        variant="text"
-        sx={{ alignSelf: "flex-start", fontSize: "0.75rem" }}
-        onClick={() => onChange((p) => [...p, { _key: generateId(), name: "", value: "" }])}
-      >
-        {addLabel}
-      </Button>
-    </Stack>
-  </Box>
-);
 
 const RequestBodyFields = ({
   postBodyType,
@@ -102,32 +45,37 @@ const RequestBodyFields = ({
   onPostBodyChange: (v: string) => void;
 }) => (
   <>
-    <TextField
-      select
-      size="small"
-      label="Request body type"
-      value={postBodyType}
-      onChange={(e) => onPostBodyTypeChange(Number(e.target.value))}
-    >
-      <MenuItem value={0}>Raw</MenuItem>
-      <MenuItem value={2}>JSON</MenuItem>
-      <MenuItem value={3}>XML</MenuItem>
-    </TextField>
-    <TextField
-      size="small"
-      label="Request body"
-      value={postBody}
-      onChange={(e) => onPostBodyChange(e.target.value)}
-      multiline
-      minRows={3}
-      placeholder={
-        postBodyType === 2
-          ? '{"key": "value"}'
-          : postBodyType === 3
-            ? "<root><key>value</key></root>"
-            : "raw body content"
-      }
-    />
+    <Field label="Request body type">
+      {(id) => (
+        <Select value={String(postBodyType)} onValueChange={(v) => onPostBodyTypeChange(Number(v))}>
+          <SelectTrigger id={id}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="0">Raw</SelectItem>
+            <SelectItem value="2">JSON</SelectItem>
+            <SelectItem value="3">XML</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
+    <Field label="Request body">
+      {(id) => (
+        <Textarea
+          id={id}
+          rows={3}
+          value={postBody}
+          onChange={(e) => onPostBodyChange(e.target.value)}
+          placeholder={
+            postBodyType === 2
+              ? '{"key": "value"}'
+              : postBodyType === 3
+                ? "<root><key>value</key></root>"
+                : "raw body content"
+          }
+        />
+      )}
+    </Field>
   </>
 );
 
@@ -142,25 +90,29 @@ const AuthCredentialFields = ({
   password: string;
   onPasswordChange: (v: string) => void;
 }) => (
-  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-    <TextField
-      size="small"
-      label="Username"
-      value={username}
-      onChange={(e) => onUsernameChange(e.target.value)}
-      fullWidth
-      autoComplete="off"
-    />
-    <TextField
-      size="small"
-      label="Password"
-      type="password"
-      value={password}
-      onChange={(e) => onPasswordChange(e.target.value)}
-      fullWidth
-      autoComplete="new-password"
-    />
-  </Stack>
+  <div className="flex flex-col gap-4 sm:flex-row">
+    <Field label="Username" className="flex min-w-0 flex-1 flex-col gap-1.5">
+      {(id) => (
+        <Input
+          id={id}
+          autoComplete="off"
+          value={username}
+          onChange={(e) => onUsernameChange(e.target.value)}
+        />
+      )}
+    </Field>
+    <Field label="Password" className="flex min-w-0 flex-1 flex-col gap-1.5">
+      {(id) => (
+        <Input
+          id={id}
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => onPasswordChange(e.target.value)}
+        />
+      )}
+    </Field>
+  </div>
 );
 
 const RegexPreprocessingFields = ({
@@ -178,35 +130,32 @@ const RegexPreprocessingFields = ({
   regexNoMatch: string;
   onRegexNoMatchChange: (v: string) => void;
 }) => (
-  <Stack spacing={2}>
+  <div className="flex flex-col gap-4">
     <TextField
-      size="small"
       label="Pattern *"
       value={regexPattern}
-      onChange={(e) => onRegexPatternChange(e.target.value)}
+      onChange={onRegexPatternChange}
       placeholder='"status":"(ok|healthy)"'
-      helperText="PCRE regex — use a capture group ( ) to extract a value"
+      hint="PCRE regex — use a capture group ( ) to extract a value"
     />
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+    <div className="flex flex-col gap-4 sm:flex-row">
       <TextField
-        size="small"
         label="Output"
         value={regexOutput}
-        onChange={(e) => onRegexOutputChange(e.target.value)}
-        fullWidth
+        onChange={onRegexOutputChange}
         placeholder="\1"
-        helperText="\1 = first capture group"
+        hint="\1 = first capture group"
+        className="flex min-w-0 flex-1 flex-col gap-1.5"
       />
       <TextField
-        size="small"
         label="Value if no match"
         value={regexNoMatch}
-        onChange={(e) => onRegexNoMatchChange(e.target.value)}
-        fullWidth
+        onChange={onRegexNoMatchChange}
         placeholder="0"
+        className="flex min-w-0 flex-1 flex-col gap-1.5"
       />
-    </Stack>
-  </Stack>
+    </div>
+  </div>
 );
 
 export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelProps) => {
@@ -360,7 +309,7 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <BulkModeToggle value={bulkMode} onChange={setBulkMode} />
       {bulkMode ? (
         <MultiHostSelect
@@ -381,17 +330,15 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
       )}
 
       <TextField
-        size="small"
         label="Item name *"
         value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
+        onChange={setItemName}
         placeholder="e.g. API health check"
       />
       <TextField
-        size="small"
         label="URL *"
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onChange={setUrl}
         placeholder="https://example.com/health"
       />
 
@@ -403,96 +350,93 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         onChange={setQueryFields}
       />
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          select
-          size="small"
-          label="Method"
-          value={method}
-          onChange={(e) => {
-            setMethod(Number(e.target.value));
-            setPostBody("");
-            setPostBodyType(0);
-          }}
-          fullWidth
-        >
-          {httpMethods.map((m) => (
-            <MenuItem key={m.value} value={m.value}>
-              {m.label}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          select
-          size="small"
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Method" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select
+              value={String(method)}
+              onValueChange={(v) => {
+                setMethod(Number(v));
+                setPostBody("");
+                setPostBodyType(0);
+              }}
+            >
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {httpMethods.map((m) => (
+                  <SelectItem key={m.value} value={String(m.value)}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field
           label="Store as"
-          value={valueType}
-          onChange={(e) => setValueType(Number(e.target.value))}
-          fullWidth
-          helperText={
+          hint={
             valueType === 0 ? "Stores response time in seconds" : "Stores full response body text"
           }
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         >
-          <MenuItem value={0}>Float — response time (s)</MenuItem>
-          <MenuItem value={4}>Text — response body</MenuItem>
-        </TextField>
-      </Stack>
+          {(id) => (
+            <Select value={String(valueType)} onValueChange={(v) => setValueType(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">Float — response time (s)</SelectItem>
+                <SelectItem value="4">Text — response body</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      </div>
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Retrieve" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={String(retrieveMode)} onValueChange={(v) => setRetrieveMode(Number(v))}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">Body only</SelectItem>
+                <SelectItem value="1">Headers only</SelectItem>
+                <SelectItem value="2">Body + headers</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
         <TextField
-          select
-          size="small"
-          label="Retrieve"
-          value={retrieveMode}
-          onChange={(e) => setRetrieveMode(Number(e.target.value))}
-          fullWidth
-        >
-          <MenuItem value={0}>Body only</MenuItem>
-          <MenuItem value={1}>Headers only</MenuItem>
-          <MenuItem value={2}>Body + headers</MenuItem>
-        </TextField>
-        <TextField
-          size="small"
           label="Timeout"
           value={timeout}
-          onChange={(e) => setTimeout(e.target.value)}
-          fullWidth
+          onChange={setTimeout}
           placeholder="15s"
-          helperText="e.g. 15s, 1m"
+          hint="e.g. 15s, 1m"
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
-      </Stack>
+      </div>
 
       <TextField
-        size="small"
         label="Required status codes"
         value={statusCodes}
-        onChange={(e) => setStatusCodes(e.target.value)}
+        onChange={setStatusCodes}
         placeholder="200"
-        helperText="Comma-separated, e.g. 200,201,301. The item becomes unsupported if Zabbix gets a different code — alert on that state to catch bad responses."
+        hint="Comma-separated, e.g. 200,201,301. The item becomes unsupported if Zabbix gets a different code — alert on that state to catch bad responses."
       />
 
-      <Stack sx={{ flexWrap: "wrap" }} direction="row" spacing={2}>
-        <FormControlLabel
-          control={<Switch checked={verifyTLS} onChange={(_, v) => setVerifyTLS(v)} size="small" />}
-          label={<Typography variant="body2">Verify TLS certificate</Typography>}
+      <div className="flex flex-wrap gap-4">
+        <SwitchRow checked={verifyTLS} onChange={setVerifyTLS} label="Verify TLS certificate" />
+        <SwitchRow checked={verifyHost} onChange={setVerifyHost} label="Verify hostname" />
+        <SwitchRow
+          checked={followRedirects}
+          onChange={setFollowRedirects}
+          label="Follow redirects"
         />
-        <FormControlLabel
-          control={
-            <Switch checked={verifyHost} onChange={(_, v) => setVerifyHost(v)} size="small" />
-          }
-          label={<Typography variant="body2">Verify hostname</Typography>}
-        />
-        <FormControlLabel
-          control={
-            <Switch
-              checked={followRedirects}
-              onChange={(_, v) => setFollowRedirects(v)}
-              size="small"
-            />
-          }
-          label={<Typography variant="body2">Follow redirects</Typography>}
-        />
-      </Stack>
+      </div>
 
       {(method === 1 || method === 2) && (
         <RequestBodyFields
@@ -512,63 +456,67 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
       />
 
       <TextField
-        size="small"
         label="HTTP proxy"
         value={proxy}
-        onChange={(e) => setProxy(e.target.value)}
+        onChange={setProxy}
         placeholder="http://proxy.example.com:3128"
-        helperText="Optional: leave empty to use direct connection"
+        hint="Optional: leave empty to use direct connection"
       />
 
-      <Divider />
-      <Typography sx={{ fontWeight: 500 }} variant="body2" color="text.secondary">
-        SSL / TLS certificate
-      </Typography>
-      <Stack spacing={2}>
+      <Separator />
+      <p className="text-sm font-medium text-text-muted">SSL / TLS certificate</p>
+      <div className="flex flex-col gap-4">
         <TextField
-          size="small"
           label="SSL certificate file"
           value={sslCertFile}
-          onChange={(e) => setSslCertFile(e.target.value)}
+          onChange={setSslCertFile}
           placeholder="/etc/ssl/client.crt"
-          helperText="Path to client-side certificate file."
+          hint="Path to client-side certificate file."
         />
         <TextField
-          size="small"
           label="SSL key file"
           value={sslKeyFile}
-          onChange={(e) => setSslKeyFile(e.target.value)}
+          onChange={setSslKeyFile}
           placeholder="/etc/ssl/client.key"
-          helperText="Path to client private key file."
+          hint="Path to client private key file."
         />
         {sslKeyFile && (
-          <TextField
-            size="small"
-            label="SSL key password"
-            type="password"
-            value={sslKeyPassword}
-            onChange={(e) => setSslKeyPassword(e.target.value)}
-            autoComplete="new-password"
-          />
+          <Field label="SSL key password">
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="new-password"
+                value={sslKeyPassword}
+                onChange={(e) => setSslKeyPassword(e.target.value)}
+              />
+            )}
+          </Field>
         )}
-      </Stack>
+      </div>
 
-      <Divider />
-      <TextField
-        select
-        size="small"
-        label="Authentication"
-        value={authType}
-        onChange={(e) => {
-          setAuthType(Number(e.target.value));
-          setAuthUsername("");
-          setAuthPassword("");
-        }}
-      >
-        <MenuItem value={0}>None</MenuItem>
-        <MenuItem value={1}>Basic (username / password)</MenuItem>
-        <MenuItem value={2}>NTLM (Windows)</MenuItem>
-      </TextField>
+      <Separator />
+      <Field label="Authentication">
+        {(id) => (
+          <Select
+            value={String(authType)}
+            onValueChange={(v) => {
+              setAuthType(Number(v));
+              setAuthUsername("");
+              setAuthPassword("");
+            }}
+          >
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">None</SelectItem>
+              <SelectItem value="1">Basic (username / password)</SelectItem>
+              <SelectItem value="2">NTLM (Windows)</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
       {authType > 0 && (
         <AuthCredentialFields
           username={authUsername}
@@ -578,14 +526,11 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         />
       )}
 
-      <Divider />
-      <FormControlLabel
-        control={
-          <Switch checked={regexEnabled} onChange={(_, v) => setRegexEnabled(v)} size="small" />
-        }
-        label={
-          <Typography variant="body2">Apply regex to response body (preprocessing)</Typography>
-        }
+      <Separator />
+      <SwitchRow
+        checked={regexEnabled}
+        onChange={setRegexEnabled}
+        label="Apply regex to response body (preprocessing)"
       />
       {regexEnabled && (
         <RegexPreprocessingFields
@@ -598,25 +543,15 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
         />
       )}
 
-      <Divider />
-      <Stack spacing={1}>
-        <FormControlLabel
-          control={
-            <Switch checked={convertToJson} onChange={(_, v) => setConvertToJson(v)} size="small" />
-          }
-          label={<Typography variant="body2">Convert to JSON</Typography>}
-        />
-        <FormControlLabel
-          control={
-            <Switch checked={allowTraps} onChange={(_, v) => setAllowTraps(v)} size="small" />
-          }
-          label={<Typography variant="body2">Enable trapping</Typography>}
-        />
+      <Separator />
+      <div className="flex flex-col gap-2">
+        <SwitchRow checked={convertToJson} onChange={setConvertToJson} label="Convert to JSON" />
+        <SwitchRow checked={allowTraps} onChange={setAllowTraps} label="Enable trapping" />
         <EnabledSwitch value={enabled} onChange={setEnabled} />
         <TeamTagSwitch value={common.applyTeamTag} onChange={common.setApplyTeamTag} />
-      </Stack>
+      </div>
 
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -650,11 +585,11 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
 
       {bulkResults.length > 0 && <BulkResults results={bulkResults} label="Bulk item add" />}
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : bulkMode ? (
@@ -663,9 +598,9 @@ export const HttpItemPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pan
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
 
       <InlineItemsList hostname={hostname} skip={bulkMode} />
-    </Stack>
+    </div>
   );
 };

@@ -85,6 +85,9 @@ export type Proxy = ProxyConfig & {
   mode: number;
   mode_label: string;
   lastaccess: number;
+  /** 0 unknown, 1 offline, 2 online (from Zabbix 7, estimated from last contact on older servers). */
+  state: number;
+  state_label: string;
   version: string;
   host_count: number;
 };
@@ -104,12 +107,20 @@ export type DashboardGraph = {
   hosts: { hostid: string; host: string }[];
 };
 
+export type SeriesThreshold = {
+  value: number;
+  operator: string;
+  severity: number;
+  name: string;
+};
+
 export type GraphSeries = {
   itemid: string;
   name: string;
   units: string;
   color: string;
   points: HistoryPoint[];
+  thresholds?: SeriesThreshold[];
 };
 
 export type GraphData = {
@@ -150,6 +161,10 @@ export type AlertRule = {
   is_firing: boolean;
   created_at: string;
   expected_contains: string;
+  /** Epoch seconds of the most recent firing, null if it never fired. */
+  last_fired?: number | null;
+  /** The item's latest reading as Zabbix reports it; null for service rules or when unavailable. */
+  current_value?: string | null;
 };
 
 export type AlertEvent = {
@@ -204,6 +219,7 @@ export type ItemHistory = {
   item_name: string;
   units: string;
   hostname: string;
+  thresholds?: SeriesThreshold[];
 };
 
 export type ApiHealth = {

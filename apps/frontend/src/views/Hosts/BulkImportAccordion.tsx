@@ -1,18 +1,15 @@
 "use client";
-import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { UploadCloud } from "lucide-react";
 import {
   Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Box,
-  Button,
-  Divider,
-  FormControlLabel,
-  Stack,
-  Switch,
-  Typography,
-} from "@mui/material";
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 
 export const BulkImportAccordion = ({
   uploadFile,
@@ -33,99 +30,86 @@ export const BulkImportAccordion = ({
   setApplyTeamTag: (v: boolean) => void;
   onBulkUpload: () => void;
 }) => (
-  <Accordion
-    disableGutters
-    elevation={0}
-    sx={{
-      border: "1px solid",
-      borderColor: "divider",
-      "&:before": { display: "none" },
-    }}
-  >
-    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 2.5, minHeight: 52 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <CloudUploadOutlinedIcon sx={{ fontSize: 18, color: "primary.main" }} />
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          Bulk import
-        </Typography>
-        <Typography variant="caption" color="text.disabled">
-          — upload .csv or .xlsx
-        </Typography>
-      </Box>
-    </AccordionSummary>
-    <AccordionDetails sx={{ px: 2.5, pb: 2.5 }}>
-      <Divider sx={{ mb: 2 }} />
-      <Stack spacing={2}>
-        <Typography variant="body2" color="text.secondary">
-          Upload a file with columns: <code>hostname</code> (or <code>host</code>), <code>ip</code>{" "}
-          (or <code>ip_address</code>), optional <code>template</code>.
-        </Typography>
-        <Box
-          component="label"
-          htmlFor="bulk-upload-input"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            setDragActive(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragActive(false);
-            pickUploadFile(e.dataTransfer.files?.[0] ?? null);
-          }}
-          sx={{
-            border: "2px dashed",
-            borderColor: dragActive ? "primary.main" : "divider",
-            p: 3,
-            textAlign: "center",
-            bgcolor: dragActive ? "rgba(59,130,246,0.06)" : "action.hover",
-            transition: "all 0.2s",
-            cursor: "pointer",
-          }}
-        >
-          <CloudUploadOutlinedIcon sx={{ fontSize: 28, color: "text.disabled", mb: 0.5 }} />
-          <Typography variant="body2" color="text.secondary">
-            {uploadFile ? uploadFile.name : "Drag & drop or click to choose a file"}
-          </Typography>
-          <input
-            id="bulk-upload-input"
-            hidden
-            type="file"
-            accept=".csv,.xlsx"
-            onChange={(e) => {
-              pickUploadFile(e.target.files?.[0] ?? null);
-              e.target.value = "";
+  <Accordion type="single" collapsible>
+    <AccordionItem value="bulk-import">
+      <AccordionTrigger>
+        <div className="flex items-center gap-2">
+          <UploadCloud className="size-[18px] text-accent" />
+          <span className="text-sm font-bold">Bulk import</span>
+          <span className="text-xs text-text-faint">— upload .csv or .xlsx</span>
+        </div>
+      </AccordionTrigger>
+      <AccordionContent>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-muted">
+            Upload a file with columns: <code className="font-mono">hostname</code> (or{" "}
+            <code className="font-mono">host</code>), <code className="font-mono">ip</code> (or{" "}
+            <code className="font-mono">ip_address</code>), optional{" "}
+            <code className="font-mono">template</code>.
+          </p>
+          <label
+            htmlFor="bulk-upload-input"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
             }}
-          />
-        </Box>
-        <FormControlLabel
-          control={
-            <Switch checked={applyTeamTag} onChange={(_, v) => setApplyTeamTag(v)} size="small" />
-          }
-          label={
-            <Typography variant="body2" color="text.secondary">
-              Tag with my team
-            </Typography>
-          }
-        />
-        <Stack sx={{ alignItems: "center" }} direction="row" spacing={2}>
-          <Button variant="outlined" size="small" component="label" htmlFor="bulk-upload-input">
-            Choose file
-          </Button>
-          <Button
-            variant="contained"
-            size="small"
-            onClick={onBulkUpload}
-            disabled={!uploadFile || uploading}
-            startIcon={<CloudUploadOutlinedIcon />}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              pickUploadFile(e.dataTransfer.files?.[0] ?? null);
+            }}
+            className={cn(
+              "flex cursor-pointer flex-col items-center gap-1 rounded-[var(--radius-md)] border-2 border-dashed p-6 text-center transition-colors",
+              dragActive ? "border-accent bg-accent-soft" : "border-border bg-surface-raised",
+            )}
           >
-            {uploading ? "Importing…" : "Import hosts"}
-          </Button>
-        </Stack>
-      </Stack>
-    </AccordionDetails>
+            <UploadCloud className="mb-1 size-7 text-text-faint" />
+            <p className="text-sm text-text-muted">
+              {uploadFile ? uploadFile.name : "Drag & drop or click to choose a file"}
+            </p>
+            <input
+              id="bulk-upload-input"
+              hidden
+              type="file"
+              accept=".csv,.xlsx"
+              onChange={(e) => {
+                pickUploadFile(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
+            />
+          </label>
+
+          <div className="flex items-center gap-2">
+            <Switch
+              id="bulk-import-team-tag"
+              checked={applyTeamTag}
+              onCheckedChange={setApplyTeamTag}
+            />
+            <Label
+              htmlFor="bulk-import-team-tag"
+              className="cursor-pointer text-sm font-normal text-text-muted"
+            >
+              Tag with my team
+            </Label>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button variant="outline" asChild>
+              <label htmlFor="bulk-upload-input" className="cursor-pointer">
+                Choose file
+              </label>
+            </Button>
+            <Button onClick={onBulkUpload} disabled={!uploadFile || uploading}>
+              <UploadCloud className="size-4" />
+              {uploading ? "Importing…" : "Import hosts"}
+            </Button>
+          </div>
+        </div>
+      </AccordionContent>
+    </AccordionItem>
   </Accordion>
 );

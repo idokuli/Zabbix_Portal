@@ -1,6 +1,6 @@
 import logging
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from Auth import get_current_user, require_admin
+from Auth import get_current_user, require_problems_unack
 from Database import get_conn
 from api.deps import live_team_id, team_hostname_filter
 from api.managers import metrics_bot
@@ -149,7 +149,7 @@ def acknowledge_problem(
 def unacknowledge_problem(
     eventid: str,
     body: AcknowledgeRequest = Body(default_factory=AcknowledgeRequest),
-    current_user: dict = Depends(require_admin),
+    current_user: dict = Depends(require_problems_unack),
 ):
     """Team Lead+ only — reopens a problem so it re-enters the acknowledgement workflow."""
     _require_host_access(current_user, body.hostname, "unacknowledge")

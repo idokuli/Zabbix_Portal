@@ -5,8 +5,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 import User_Management as um
-from Auth import get_current_user, require_admin, require_operator
-from api.deps import live_team_id, resolve_team, team_hostname_filter, team_tag
+from Auth import (
+    get_current_user,
+    require_hosts_create,
+    require_hosts_delete,
+    require_hosts_edit,
+    require_hosts_tags,
+)
+from api.deps import is_global_viewer, live_team_id, resolve_team, team_hostname_filter, team_tag
 from api.managers import host_bot
 from api.deps import zabbix_call
 from api.schemas import (
@@ -24,8 +30,7 @@ router = APIRouter(tags=["Hosts"])
 def get_all_hosts(current_user: dict = Depends(get_current_user)):
     """Returns hosts from Zabbix. root and auditor see all; others see only their team's hosts."""
     all_hosts = host_bot.get_hosts()
-    roles = current_user.get("roles", [])
-    if "root" in roles or "auditor" in roles:
+    if is_global_viewer(current_user):
         return {"count": len(all_hosts), "hosts": all_hosts}
     team_id = live_team_id(current_user)
     if not team_id:
@@ -77,7 +82,7 @@ def list_templates(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/hosts", tags=["Hosts"], summary="Create New Host", status_code=201)
-def create_host(data: HostRequest, current_user: dict = Depends(require_operator)):
+def create_host(data: HostRequest, current_user: dict = Depends(require_hosts_create)):
     """Creates a new Zabbix host. Auto-assigns to the creator's team if they have one."""
     result, err = host_bot.create_server(
         data.hostname,
@@ -173,7 +178,7 @@ def _create_bulk_host_row(
 async def bulk_create_hosts(
     file: UploadFile = File(...),
     apply_team_tag: bool = Form(True),
-    current_user: dict = Depends(require_operator),
+    current_user: dict = Depends(require_hosts_create),
 ):
     """Creates multiple hosts from a CSV/XLSX file with columns: hostname, ip, template(optional)."""
     filename = (file.filename or "").lower()
@@ -231,7 +236,7 @@ def get_host_templates(hostname: str, current_user: dict = Depends(get_current_u
 def link_template(
     hostname: str,
     data: HostTemplateLinkRequest,
-    _user: dict = Depends(require_operator),
+    _user: dict = Depends(require_hosts_create),
 ):
     """Add a template to a host without removing existing templates."""
     with zabbix_call():
@@ -249,7 +254,7 @@ def link_template(
 def unlink_template(
     hostname: str,
     templateid: str,
-    _user: dict = Depends(require_operator),
+    _user: dict = Depends(require_hosts_create),
 ):
     """Remove a template from a host and clear its inherited items."""
     with zabbix_call():
@@ -264,7 +269,7 @@ def unlink_template(
     tags=["Hosts"],
     summary="Update host display name, IP, proxy, or status",
 )
-def update_host(hostname: str, body: HostUpdateRequest, _user=Depends(require_admin)):
+def update_host(hostname: str, body: HostUpdateRequest, _user=Depends(require_hosts_edit)):
     ok, err = host_bot.update_host(
         hostname,
         name=body.name,
@@ -279,7 +284,7 @@ def update_host(hostname: str, body: HostUpdateRequest, _user=Depends(require_ad
 
 
 @router.delete("/hosts/{hostname}", tags=["Hosts"], summary="Delete Host")
-def delete_host(hostname: str, current_user: dict = Depends(require_operator)):
+def delete_host(hostname: str, current_user: dict = Depends(require_hosts_delete)):
     """Deletes a host from Zabbix. team_lead and operator can only delete hosts in their own team."""
     if "root" not in current_user.get("roles", []):
         team_id = live_team_id(current_user)
@@ -311,7 +316,7 @@ def delete_host(hostname: str, current_user: dict = Depends(require_operator)):
 def update_host_tags(
     hostname: str,
     body: TagsUpdateRequest,
-    current_user: dict = Depends(require_operator),
+    current_user: dict = Depends(require_hosts_tags),
 ):
     """Replace all non-team tags on a host. The 'team' tag is preserved automatically."""
     allowed = team_hostname_filter(current_user)

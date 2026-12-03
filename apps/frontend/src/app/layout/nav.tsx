@@ -1,35 +1,45 @@
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
-import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
-import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
-import CodeOutlinedIcon from "@mui/icons-material/CodeOutlined";
-import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
-import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
-import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
-import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
-import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
-import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
-import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
-import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
-import RouterOutlinedIcon from "@mui/icons-material/RouterOutlined";
-import SecurityOutlinedIcon from "@mui/icons-material/Security";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
-import ShowChartOutlinedIcon from "@mui/icons-material/ShowChartOutlined";
-import SpaceDashboardOutlinedIcon from "@mui/icons-material/SpaceDashboardOutlined";
-import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
-import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
-import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  BellRing,
+  Braces,
+  Database,
+  FileInput,
+  GitMerge,
+  History,
+  KeyRound,
+  LayoutDashboard,
+  LayoutGrid,
+  LineChart,
+  Lock,
+  Mail,
+  Play,
+  Radar,
+  Router,
+  ScrollText,
+  Server,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  TriangleAlert,
+  UserCog,
+  Users,
+  UsersRound,
+  Workflow,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
-export type NavItem = { href: string; labelKey: string; icon: ReactNode; adminOnly?: boolean };
+const ic = "size-[18px]";
+
+// `requires` is a list of permission keys; the entry shows if the user holds ANY of them.
+export type NavItem = { href: string; labelKey: string; icon: ReactNode; requires?: string[] };
 export type NavGroup = {
   id: string;
   labelKey: string;
   icon: ReactNode;
   items: NavItem[];
-  adminOnly?: boolean;
+  requires?: string[];
   href?: string;
   sectionLabelKey?: string;
 };
@@ -38,247 +48,235 @@ export const navGroups: NavGroup[] = [
   {
     id: "overview",
     labelKey: "nav.overview",
-    icon: <DashboardOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <LayoutDashboard className={ic} />,
     href: "/",
     items: [],
   },
   {
     id: "hosts",
     labelKey: "nav.hosts",
-    icon: <ComputerOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <Server className={ic} />,
     href: "/hosts",
     items: [],
   },
   {
     id: "monitoring",
     labelKey: "nav.monitoring",
-    icon: <ShowChartOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <Activity className={ic} />,
     items: [
       {
-        href: "/metrics?tab=problems",
+        href: "/problems",
         labelKey: "nav.problems",
-        icon: <WarningAmberOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <TriangleAlert className={ic} />,
       },
       {
-        href: "/metrics?tab=latest-data",
+        href: "/monitoring/latest-data",
         labelKey: "nav.latestData",
-        icon: <StorageOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Database className={ic} />,
       },
-      {
-        href: "/items",
-        labelKey: "nav.items",
-        icon: <UploadFileOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/triggers",
-        labelKey: "nav.triggers",
-        icon: <NotificationsActiveOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
+      { href: "/items", labelKey: "nav.items", icon: <FileInput className={ic} /> },
+      { href: "/triggers", labelKey: "nav.triggers", icon: <BellRing className={ic} /> },
     ],
   },
   {
     id: "dashboard",
     labelKey: "nav.dashboard",
-    icon: <SpaceDashboardOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <LayoutGrid className={ic} />,
     items: [
+      { href: "/dashboard/graphs", labelKey: "nav.graphs", icon: <LineChart className={ic} /> },
       {
-        href: "/dashboard?tab=graphs",
-        labelKey: "nav.graphs",
-        icon: <ShowChartOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/dashboard?tab=host-metrics",
+        href: "/dashboard/host-metrics",
         labelKey: "nav.hostMetrics",
-        icon: <ComputerOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/dashboard?tab=recent-items",
-        labelKey: "nav.recentItems",
-        icon: <StorageOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-    ],
-  },
-  {
-    id: "services",
-    labelKey: "nav.services",
-    icon: <TaskAltOutlinedIcon sx={{ fontSize: 18 }} />,
-    items: [
-      {
-        href: "/services",
-        labelKey: "nav.businessServices",
-        icon: <TaskAltOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Server className={ic} />,
       },
     ],
   },
   {
     id: "alerts",
     labelKey: "nav.alerts",
-    icon: <NotificationsActiveOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <BellRing className={ic} />,
     items: [
       {
-        href: "/metrics?tab=alert-rules",
+        href: "/alerts/rules",
         labelKey: "nav.alertRules",
-        icon: <NotificationsActiveOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <BellRing className={ic} />,
       },
-      {
-        href: "/alerts-management",
-        labelKey: "nav.zabbixActions",
-        icon: <PlayArrowOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
+      { href: "/alerts/actions", labelKey: "nav.zabbixActions", icon: <Play className={ic} /> },
     ],
   },
   {
     id: "datacollection",
     labelKey: "nav.dataCollection",
-    icon: <AccountTreeOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <Workflow className={ic} />,
     items: [
       {
-        href: "/data-collection?tab=template-groups",
+        href: "/data-collection/template-groups",
         labelKey: "nav.templateGroups",
-        icon: <AccountTreeOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Workflow className={ic} />,
       },
       {
-        href: "/data-collection?tab=host-groups",
+        href: "/data-collection/host-groups",
         labelKey: "nav.hostGroups",
-        icon: <GroupsOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Users className={ic} />,
       },
       {
-        href: "/data-collection?tab=templates",
+        href: "/data-collection/templates",
         labelKey: "nav.templates",
-        icon: <StorageOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Database className={ic} />,
       },
       {
-        href: "/data-collection?tab=maintenance",
+        href: "/data-collection/maintenance",
         labelKey: "nav.maintenance",
-        icon: <SettingsOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Settings className={ic} />,
       },
       {
-        href: "/data-collection?tab=event-correlation",
+        href: "/data-collection/event-correlation",
         labelKey: "nav.eventCorrelation",
-        icon: <ShowChartOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <GitMerge className={ic} />,
       },
       {
-        href: "/data-collection?tab=discovery",
+        href: "/data-collection/discovery",
         labelKey: "nav.discovery",
-        icon: <ComputerOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Radar className={ic} />,
       },
     ],
   },
   {
     id: "reports",
     labelKey: "nav.reports",
-    icon: <AssessmentOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <BarChart3 className={ic} />,
     items: [
       {
-        href: "/reports?tab=availability",
+        href: "/reports/availability",
         labelKey: "nav.availability",
-        icon: <AssessmentOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <BarChart3 className={ic} />,
       },
       {
-        href: "/reports?tab=top-triggers",
+        href: "/reports/top-triggers",
         labelKey: "nav.topTriggers",
-        icon: <WarningAmberOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <TriangleAlert className={ic} />,
       },
       {
-        href: "/reports?tab=audit-log",
-        labelKey: "nav.auditLog",
-        icon: <StorageOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/reports?tab=portal-actions",
-        labelKey: "nav.portalActions",
-        icon: <HistoryOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/reports?tab=action-log",
-        labelKey: "nav.actionLog",
-        icon: <PlayArrowOutlinedIcon sx={{ fontSize: 18 }} />,
-      },
-      {
-        href: "/reports?tab=notifications",
+        href: "/reports/notifications",
         labelKey: "nav.alertHistory",
-        icon: <NotificationsNoneOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Bell className={ic} />,
+      },
+      {
+        href: "/reports/audit-log",
+        labelKey: "nav.auditLog",
+        icon: <ScrollText className={ic} />,
+      },
+      {
+        href: "/reports/portal-actions",
+        labelKey: "nav.portalActions",
+        icon: <History className={ic} />,
       },
     ],
   },
   {
     id: "users",
     labelKey: "nav.usersGroup",
-    icon: <PeopleOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <Users className={ic} />,
     sectionLabelKey: "nav.sectionManagement",
     items: [
+      { href: "/portal-users", labelKey: "nav.portalUsers", icon: <Users className={ic} /> },
+      { href: "/teams", labelKey: "nav.teams", icon: <UsersRound className={ic} /> },
       {
-        href: "/users",
-        labelKey: "nav.portalUsers",
-        icon: <PeopleOutlinedIcon sx={{ fontSize: 18 }} />,
+        href: "/roles",
+        labelKey: "nav.rolesPermissions",
+        icon: <ShieldCheck className={ic} />,
+        requires: ["roles.manage", "users.manage", "teams.manage"],
       },
-      { href: "/teams", labelKey: "nav.teams", icon: <GroupsOutlinedIcon sx={{ fontSize: 18 }} /> },
     ],
   },
   {
     id: "useradmin",
     labelKey: "nav.userAdmin",
-    icon: <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 18 }} />,
+    icon: <ShieldCheck className={ic} />,
     sectionLabelKey: "nav.sectionAdministration",
-    adminOnly: true,
+    requires: ["zabbix.access"],
     items: [
       {
-        href: "/users-management?tab=user-groups",
+        href: "/zabbix-access/user-groups",
         labelKey: "nav.userGroups",
-        icon: <GroupsOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <UsersRound className={ic} />,
       },
       {
-        href: "/users-management?tab=roles",
+        href: "/zabbix-access/roles",
         labelKey: "nav.userRoles",
-        icon: <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <UserCog className={ic} />,
       },
       {
-        href: "/users-management?tab=api-tokens",
+        href: "/zabbix-access/api-tokens",
         labelKey: "nav.apiTokens",
-        icon: <KeyOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <KeyRound className={ic} />,
+        requires: ["platform.api_tokens"],
       },
       {
-        href: "/users-management?tab=authentication",
+        href: "/zabbix-access/media",
+        labelKey: "nav.notificationMedia",
+        icon: <Mail className={ic} />,
+      },
+      {
+        href: "/zabbix-access/authentication",
         labelKey: "nav.portalLogin",
-        icon: <LockOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Lock className={ic} />,
+        requires: ["platform.settings"],
       },
     ],
   },
   {
     id: "administration",
     labelKey: "nav.zabbixServer",
-    icon: <SettingsOutlinedIcon sx={{ fontSize: 18 }} />,
-    adminOnly: true,
+    icon: <SlidersHorizontal className={ic} />,
+    requires: ["zabbix.infrastructure", "platform.settings"],
     items: [
       {
-        href: "/administration?tab=proxies",
+        href: "/administration/proxies",
         labelKey: "nav.proxies",
-        icon: <RouterOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Router className={ic} />,
       },
       {
-        href: "/administration?tab=proxy-groups",
+        href: "/administration/proxy-groups",
         labelKey: "nav.proxyGroups",
-        icon: <AccountTreeOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Workflow className={ic} />,
       },
       {
-        href: "/administration?tab=macros",
+        href: "/administration/macros",
         labelKey: "nav.globalMacros",
-        icon: <CodeOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Braces className={ic} />,
       },
       {
-        href: "/administration?tab=housekeeping",
+        href: "/administration/housekeeping",
         labelKey: "nav.housekeeping",
-        icon: <SettingsOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <Settings className={ic} />,
       },
       {
-        href: "/administration?tab=authentication",
+        href: "/administration/authentication",
         labelKey: "nav.zabbixAuth",
-        icon: <SecurityOutlinedIcon sx={{ fontSize: 18 }} />,
+        icon: <ShieldCheck className={ic} />,
+        requires: ["platform.settings"],
       },
     ],
   },
 ];
 
-// Groups visible for the given roles (admin-only groups need root/team_lead).
-export const visibleNavGroups = (roles: string[]): NavGroup[] =>
-  navGroups.filter((g) => !g.adminOnly || roles.includes("root") || roles.includes("team_lead"));
+const allows = (requires: string[] | undefined, permissions: string[]) =>
+  !requires || requires.some((p) => permissions.includes(p));
+
+// Groups and items visible to someone holding these permissions. A group whose items were all
+// filtered out disappears; a group that never had items (Overview, Hosts) is kept as is.
+export const visibleNavGroups = (permissions: string[]): NavGroup[] => {
+  const out: NavGroup[] = [];
+  for (const g of navGroups) {
+    if (!allows(g.requires, permissions)) {
+      continue;
+    }
+    const items = g.items.filter((i) => allows(i.requires, permissions));
+    if (g.items.length > 0 && items.length === 0) {
+      continue;
+    }
+    out.push({ ...g, items });
+  }
+  return out;
+};

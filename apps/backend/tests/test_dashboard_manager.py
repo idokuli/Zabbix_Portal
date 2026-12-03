@@ -237,3 +237,29 @@ def test_login_web_success(mgr):
         mock_sess_cls.return_value = sess
         result = mgr._login_web()
     assert result is sess
+
+
+def test_bucket_average_shrinks_long_series_and_keeps_short_ones():
+    from Dashboard_Manager import _bucket_average
+
+    assert _bucket_average([1.0, 2.0], 24) == [1.0, 2.0]
+    out = _bucket_average([float(i) for i in range(100)], 10)
+    assert len(out) == 10 and out[0] < out[-1]
+
+
+def test_get_cpu_sparklines_groups_history_by_host(mgr):
+    mgr.zapi.item.get.return_value = [
+        {"itemid": "1", "hosts": [{"host": "web-01"}]},
+        {"itemid": "2", "hosts": [{"host": "db-01"}]},
+    ]
+    mgr.zapi.history.get.return_value = [
+        {"itemid": "1", "value": "10"},
+        {"itemid": "1", "value": "30"},
+        {"itemid": "2", "value": "bad"},
+    ]
+    assert mgr.get_cpu_sparklines() == {"web-01": [10.0, 30.0]}
+
+
+def test_get_cpu_sparklines_empty_on_error(mgr):
+    mgr.zapi.item.get.side_effect = RuntimeError("down")
+    assert mgr.get_cpu_sparklines() == {}

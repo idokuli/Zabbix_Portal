@@ -1,37 +1,37 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { ConfirmDelete } from "./shared";
-
-// ── Scripts ───────────────────────────────────────────────────────────
 
 type Script = {
   scriptid: string;
@@ -125,151 +125,154 @@ export const ScriptsTab = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
-              onClick={() => setAddOpen(true)}
-            >
+            <Button size="sm" className="normal-case" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" />
               Add
             </Button>
           </>
         }
       />
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Command</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 110 }}>Execute on</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 130 }}>Scope</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Delete</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Command</TableHead>
+            <TableHead className="w-[110px]">Execute on</TableHead>
+            <TableHead className="w-[130px]">Scope</TableHead>
+            <TableHead className="w-[60px]">Delete</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={5} className="py-3 text-sm text-text-faint">
+                No scripts found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No scripts found.
-                  </Typography>
+          ) : (
+            items.map((s) => (
+              <TableRow key={s.scriptid}>
+                <TableCell className="text-sm font-medium text-text">{s.name}</TableCell>
+                <TableCell className="truncate font-mono text-xs text-text-muted">
+                  {s.command}
+                </TableCell>
+                <TableCell className="text-sm text-text-muted">{s.execute_on_label}</TableCell>
+                <TableCell className="text-sm text-text-muted">{s.scope_label}</TableCell>
+                <TableCell>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${s.name}`}
+                        onClick={() => setDeleteTarget(s)}
+                        className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                      >
+                        <Trash2 className="size-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete</TooltipContent>
+                  </Tooltip>
                 </TableCell>
               </TableRow>
-            ) : (
-              items.map((s) => (
-                <TableRow key={s.scriptid} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {s.name}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="caption"
-                      sx={{ fontFamily: "monospace", color: "text.secondary" }}
-                      noWrap
-                    >
-                      {s.command}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {s.execute_on_label}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {s.scope_label}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(s)}>
-                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create script</DialogTitle>
+            ))
+          )}
+        </TableBody>
+      </Table>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
         <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Command *"
-              value={form.command}
-              onChange={(e) => setForm((f) => ({ ...f, command: e.target.value }))}
-              multiline
-              rows={3}
-              placeholder="sh -c 'ping -c 3 {HOST.CONN}'"
-            />
-            <Stack direction="row" spacing={2}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>Execute on</InputLabel>
+          <DialogHeader>
+            <DialogTitle>Create script</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Command *</Label>
+              <Textarea
+                value={form.command}
+                onChange={(e) => setForm((f) => ({ ...f, command: e.target.value }))}
+                rows={3}
+                placeholder="sh -c 'ping -c 3 {HOST.CONN}'"
+              />
+            </div>
+            <div className="flex gap-3">
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>Execute on</Label>
                 <Select
-                  label="Execute on"
-                  value={form.execute_on}
-                  onChange={(e) => setForm((f) => ({ ...f, execute_on: Number(e.target.value) }))}
+                  value={String(form.execute_on)}
+                  onValueChange={(v) => setForm((f) => ({ ...f, execute_on: Number(v) }))}
                 >
-                  <MenuItem value={0}>Agent</MenuItem>
-                  <MenuItem value={1}>Server</MenuItem>
-                  <MenuItem value={2}>Proxy or server</MenuItem>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">Agent</SelectItem>
+                    <SelectItem value="1">Server</SelectItem>
+                    <SelectItem value="2">Proxy or server</SelectItem>
+                  </SelectContent>
                 </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>Scope</InputLabel>
+              </div>
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label>Scope</Label>
                 <Select
-                  label="Scope"
-                  value={form.scope}
-                  onChange={(e) => setForm((f) => ({ ...f, scope: Number(e.target.value) }))}
+                  value={String(form.scope)}
+                  onValueChange={(v) => setForm((f) => ({ ...f, scope: Number(v) }))}
                 >
-                  <MenuItem value={1}>Action operation</MenuItem>
-                  <MenuItem value={2}>Manual host</MenuItem>
-                  <MenuItem value={4}>Manual event</MenuItem>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">Action operation</SelectItem>
+                    <SelectItem value="2">Manual host</SelectItem>
+                    <SelectItem value="4">Manual event</SelectItem>
+                  </SelectContent>
                 </Select>
-              </FormControl>
-            </Stack>
-            <TextField
-              size="small"
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            />
-          </Stack>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Description</Label>
+              <Input
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onSave()}
+              disabled={saving || !form.name.trim() || !form.command.trim()}
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onSave}
-            disabled={saving || !form.name.trim() || !form.command.trim()}
-          >
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
-        onConfirm={onDelete}
+        onConfirm={() => void onDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </>

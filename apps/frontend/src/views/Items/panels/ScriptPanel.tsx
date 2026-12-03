@@ -1,15 +1,16 @@
 "use client";
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import type { Host } from "../../../app/api";
 import { api } from "../../../app/api";
 import type { BulkResult } from "../shared";
@@ -19,11 +20,13 @@ import {
   CommonFields,
   CustomIntervalsEditor,
   EnabledSwitch,
+  Field,
   HostSelect,
   InlineItemsList,
   MultiHostSelect,
   type PanelProps,
   TeamTagSwitch,
+  TextField,
   TimeoutSelector,
   TriggerToggleFields,
   useCommonItemState,
@@ -105,7 +108,7 @@ export const ScriptPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Panel
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <BulkModeToggle value={bulkMode} onChange={setBulkMode} />
       {bulkMode ? (
         <MultiHostSelect
@@ -125,112 +128,116 @@ export const ScriptPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Panel
         />
       )}
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField
-          select
-          size="small"
-          label="Script type"
-          value={scriptType}
-          onChange={(e) => setScriptType(e.target.value as "bash" | "powershell")}
-          fullWidth
-        >
-          <MenuItem value="bash">Bash (Linux / macOS)</MenuItem>
-          <MenuItem value="powershell">PowerShell (Windows)</MenuItem>
-        </TextField>
-        <TextField
-          select
-          size="small"
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Script type" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select value={scriptType} onValueChange={(v) => setScriptType(v as typeof scriptType)}>
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="bash">Bash (Linux / macOS)</SelectItem>
+                <SelectItem value="powershell">PowerShell (Windows)</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field
           label="Mode"
-          value={scriptMode}
-          onChange={(e) => {
-            setScriptMode(e.target.value as "command" | "file");
-            setScriptContent("");
-            setScriptFileArg("");
-          }}
-          fullWidth
+          hint={
+            scriptMode === "command"
+              ? "Inline shell command"
+              : "Path to a script already on the host"
+          }
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         >
-          <MenuItem value="command">
-            <Box>
-              <Typography variant="body2">Run command</Typography>
-              <Typography variant="caption" color="text.secondary">
-                Inline shell command
-              </Typography>
-            </Box>
-          </MenuItem>
-          <MenuItem value="file">
-            <Box>
-              <Typography variant="body2">Run script file</Typography>
-              <Typography variant="caption" color="text.secondary">
-                Path to a script already on the host
-              </Typography>
-            </Box>
-          </MenuItem>
-        </TextField>
-      </Stack>
+          {(id) => (
+            <Select
+              value={scriptMode}
+              onValueChange={(v) => {
+                setScriptMode(v as typeof scriptMode);
+                setScriptContent("");
+                setScriptFileArg("");
+              }}
+            >
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="command">Run command</SelectItem>
+                <SelectItem value="file">Run script file</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      </div>
 
       {scriptMode === "command" ? (
-        <TextField
-          size="small"
-          label="Command *"
-          value={scriptContent}
-          onChange={(e) => setScriptContent(e.target.value)}
-          multiline
-          minRows={3}
-          placeholder={
-            scriptType === "bash"
-              ? "e.g.  stat -c %s /var/log/app.log"
-              : "e.g.  (Get-Item C:\\logs\\app.log).Length"
-          }
-          helperText="The full command is passed to system.run[] on the agent"
-        />
+        <Field label="Command *" hint="The full command is passed to system.run[] on the agent">
+          {(id) => (
+            <Textarea
+              id={id}
+              rows={3}
+              value={scriptContent}
+              onChange={(e) => setScriptContent(e.target.value)}
+              placeholder={
+                scriptType === "bash"
+                  ? "e.g.  stat -c %s /var/log/app.log"
+                  : "e.g.  (Get-Item C:\\logs\\app.log).Length"
+              }
+            />
+          )}
+        </Field>
       ) : (
         <>
           <TextField
-            size="small"
             label="Script path on host *"
             value={scriptContent}
-            onChange={(e) => setScriptContent(e.target.value)}
+            onChange={setScriptContent}
             placeholder={
               scriptType === "bash" ? "/opt/checks/check_file.sh" : "C:\\checks\\check_file.ps1"
             }
           />
           <TextField
-            size="small"
             label="File to check (optional)"
             value={scriptFileArg}
-            onChange={(e) => setScriptFileArg(e.target.value)}
+            onChange={setScriptFileArg}
             placeholder={scriptType === "bash" ? "/var/log/app.log" : "C:\\logs\\app.log"}
-            helperText="Passed as the first argument ($1 / $args[0]) to your script"
+            hint="Passed as the first argument ($1 / $args[0]) to your script"
           />
         </>
       )}
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field label="Value type" className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {(id) => (
+            <Select
+              value={String(scriptValueType)}
+              onValueChange={(v) => setScriptValueType(Number(v))}
+            >
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {valueTypes.map((t) => (
+                  <SelectItem key={t.value} value={String(t.value)}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
         <TextField
-          select
-          size="small"
-          label="Value type"
-          value={scriptValueType}
-          onChange={(e) => setScriptValueType(Number(e.target.value))}
-          fullWidth
-        >
-          {valueTypes.map((t) => (
-            <MenuItem key={t.value} value={t.value}>
-              {t.label}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          size="small"
           label="Item name (optional)"
           value={scriptItemName}
-          onChange={(e) => setScriptItemName(e.target.value)}
+          onChange={setScriptItemName}
           placeholder="Leave blank for auto-generated name"
-          fullWidth
+          className="flex min-w-0 flex-1 flex-col gap-1.5"
         />
-      </Stack>
+      </div>
 
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -275,11 +282,11 @@ export const ScriptPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Panel
       )}
 
       {bulkResults.length > 0 && <BulkResults results={bulkResults} label="Bulk item add" />}
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : bulkMode ? (
@@ -288,9 +295,9 @@ export const ScriptPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Panel
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
 
       <InlineItemsList hostname={hostname} skip={bulkMode} />
-    </Stack>
+    </div>
   );
 };

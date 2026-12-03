@@ -117,6 +117,33 @@ def test_list_maintenances_returns_list(mgr):
     assert result[0]["maintenanceid"] == "1"
 
 
+def _maint(timeperiods):
+    return {
+        "maintenanceid": "1",
+        "name": "M",
+        "maintenance_type": "0",
+        "active_since": "1700000000",
+        "active_till": "1700003600",
+        "description": "",
+        "hosts": [],
+        "groups": [],
+        "timeperiods": timeperiods,
+    }
+
+
+def test_list_maintenances_flags_recurring_windows(mgr):
+    mgr.zapi.maintenance.get.return_value = [
+        _maint([{"timeperiod_type": "0"}]),
+        _maint([{"timeperiod_type": "0"}, {"timeperiod_type": "3"}]),
+        _maint([]),
+    ]
+    one_off, repeating, none = mgr.list_maintenances()
+    assert one_off["recurring"] is False
+    assert repeating["recurring"] is True
+    assert none["recurring"] is False
+    assert mgr.zapi.maintenance.get.call_args.kwargs["selectTimeperiods"] == "extend"
+
+
 def test_list_maintenances_zapi_none(mgr):
     mgr.zapi = None
     result = mgr.list_maintenances()
@@ -684,3 +711,94 @@ def test_create_correlation_error(mgr):
     )
     assert cid is None
     assert err is not None
+
+
+# ── recurring maintenance schedules ───────────────────────────────────────────
+
+
+def test_build_timeperiod_defaults_to_one_off():
+    from DataCollection_Manager import build_timeperiod
+
+    assert build_timeperiod(None, 1000, 7200) == {
+        "timeperiod_type": 0,
+        "start_date": 1000,
+        "period": 7200,
+    }
+
+
+def test_build_timeperiod_weekly_builds_day_bitmask():
+    from DataCollection_Manager import build_timeperiod
+
+    tp = build_timeperiod(
+        {"type": "weekly", "days": [0, 6], "start_time": 7200, "period": 3600}, 0, 0
+    )
+    assert tp["timeperiod_type"] == 3
+    assert tp["dayofweek"] == 1 + 64
+    assert tp["every"] == 1
+
+
+def test_build_timeperiod_daily_and_monthly():
+    from DataCollection_Manager import build_timeperiod
+
+    daily = build_timeperiod({"type": "daily", "every": 2, "start_time": 0, "period": 600}, 0, 0)
+    assert daily["timeperiod_type"] == 2 and daily["every"] == 2
+    monthly = build_timeperiod({"type": "monthly", "day": 15, "period": 600}, 0, 0)
+    assert monthly["timeperiod_type"] == 4 and monthly["day"] == 15 and monthly["month"] == 4095
+
+
+@pytest.mark.parametrize(
+    "schedule",
+    [
+        {"type": "yearly"},
+        {"type": "weekly", "days": []},
+        {"type": "weekly", "days": [9]},
+        {"type": "monthly", "day": 40},
+        {"type": "daily", "period": 60},
+        {"type": "daily", "start_time": 90000},
+    ],
+)
+def test_build_timeperiod_rejects_bad_schedules(schedule):
+    from DataCollection_Manager import build_timeperiod
+
+    with pytest.raises(ValueError):
+        build_timeperiod(schedule, 0, 3600)
+
+
+def test_create_maintenance_recurring_sends_schedule_and_reports_bad_one(mgr):
+    mgr.zapi.maintenance.create.return_value = {"maintenanceids": ["7"]}
+    mid, err = mgr.create_maintenance(
+        "Patching",
+        0,
+        1700000000,
+        1800000000,
+        ["1"],
+        [],
+        schedule={"type": "weekly", "days": [1], "start_time": 3600, "period": 7200},
+    )
+    assert (mid, err) == ("7", None)
+    sent = mgr.zapi.maintenance.create.call_args.kwargs["timeperiods"][0]
+    assert sent["timeperiod_type"] == 3
+    mid, err = mgr.create_maintenance(
+        "Bad", 0, 1700000000, 1800000000, ["1"], [], schedule={"type": "weekly", "days": []}
+    )
+    assert mid is None and "weekday" in err
+
+
+def test_list_templates_includes_host_count(mgr):
+    mgr.zapi.template.get.return_value = [{"templateid": "1", "name": "T", "hosts": "3"}]
+    out = mgr.list_templates("T")
+    assert out[0]["host_count"] == 3
+    assert mgr.zapi.template.get.call_args.kwargs["selectHosts"] == "count"
+
+
+def test_get_template_detail_lists_hosts(mgr):
+    mgr.zapi.template.get.return_value = [
+        {
+            "templateid": "1",
+            "host": "T",
+            "hosts": [{"hostid": "9", "host": "web-01", "name": "Web 01"}],
+        }
+    ]
+    mgr.zapi.item.get.return_value = []
+    d = mgr.get_template_detail("1")
+    assert d["hosts"] == [{"hostid": "9", "host": "web-01", "name": "Web 01"}]

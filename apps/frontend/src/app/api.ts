@@ -23,6 +23,7 @@ export type {
   Proxy,
   ProxyConfig,
   RecentItem,
+  SeriesThreshold,
   StoredNotif,
   Team,
   TeamUser,
@@ -38,6 +39,7 @@ import { dcApi } from "./api/dc";
 import { hostsApi } from "./api/hosts";
 import { itemsApi } from "./api/items";
 import { metricsApi } from "./api/metrics";
+import { portalRolesApi } from "./api/portalRoles";
 import { reportsApi } from "./api/reports";
 import { servicesApi } from "./api/services";
 import { teamsApi } from "./api/teams";
@@ -49,6 +51,7 @@ export const api = {
   ...authApi,
   ...teamsApi,
   ...usersApi,
+  ...portalRolesApi,
   ...dashboardApi,
   ...metricsApi,
   ...dcApi,

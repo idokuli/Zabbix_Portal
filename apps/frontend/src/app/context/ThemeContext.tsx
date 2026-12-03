@@ -39,6 +39,14 @@ export const ThemeModeProvider = ({ children }: PropsWithChildren) => {
     document.documentElement.dir = direction;
   }, [direction]);
 
+  // Drives Tailwind's class-based dark variant (see tailwind.css) for the new
+  // shadcn/Tailwind components — kept in sync with the same mode MUI's
+  // ThemeProvider already uses, so a page can mix both component systems
+  // during the migration without a second source of truth for dark mode.
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", mode === "dark");
+  }, [mode]);
+
   const toggle = () => {
     setMode((m) => {
       const next = m === "dark" ? "light" : "dark";

@@ -157,6 +157,16 @@ def test_delete_team_group_not_found_is_noop(sync):
     sync.zapi.hostgroup.delete.assert_not_called()
 
 
+def test_delete_team_returns_a_line_per_part_zabbix_refused(sync):
+    sync.zapi.usergroup.get.return_value = [{"usrgrpid": "5"}]
+    sync.zapi.hostgroup.get.return_value = [{"groupid": "10"}]
+    sync.zapi.hostgroup.delete.side_effect = RuntimeError("host would have no group")
+    problems = sync.delete_team("TeamA")
+    sync.zapi.usergroup.delete.assert_called_once_with("5")  # user group still removed
+    assert len(problems) == 1 and "host group" in problems[0]
+    assert "no group" in problems[0]
+
+
 def test_delete_team_zapi_none(sync):
     sync.zapi = None
     sync.delete_team("TeamA")
@@ -288,3 +298,25 @@ def test_pull_users_skips_existing(sync):
 def test_pull_users_zapi_none(sync):
     sync.zapi = None
     sync.pull_users()
+
+
+# ── pull: custom roles and restrictions survive a Zabbix sync ──────────────────
+
+
+def test_sync_keeps_custom_roles_and_restrictions_on_a_zabbix_user(sync):
+    existing = {
+        "id": 4,
+        "roles": ["operator", "helpdesk"],
+        "team_id": 1,
+        "restrictions": ["triggers"],
+    }
+    with patch("User_Management.update_user_profile") as upd:
+        sync._update_existing_zabbix_user(existing, ["team_lead"], 1, "dana")
+    upd.assert_called_once_with(4, ["team_lead", "helpdesk"], 1, ["triggers"])
+
+
+def test_sync_makes_no_change_when_nothing_differs(sync):
+    existing = {"id": 4, "roles": ["operator", "helpdesk"], "team_id": 1, "restrictions": []}
+    with patch("User_Management.update_user_profile") as upd:
+        sync._update_existing_zabbix_user(existing, ["operator"], 1, "dana")
+    upd.assert_not_called()

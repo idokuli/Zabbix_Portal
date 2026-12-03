@@ -52,6 +52,8 @@ export const itemsApi = {
         lastvalue: string;
         lastclock: number | null;
         templateid: string;
+        error?: string;
+        related_triggers?: string[];
       }>;
       total: number;
     }>(`/items${qs ? `?${qs}` : ""}`);
@@ -117,6 +119,8 @@ export const itemsApi = {
         hostname: string;
         templateid: string;
         host_available: string;
+        tags?: Array<{ tag: string; value: string }>;
+        dependencies?: string[];
       }>;
       total: number;
     }>(`/triggers${qs ? `?${qs}` : ""}`);
@@ -131,6 +135,8 @@ export const itemsApi = {
         status: string;
         value: number;
         lastchange: number;
+        tags?: Array<{ tag: string; value: string }>;
+        dependencies?: string[];
       }>;
       host_available: string;
     }>(`/triggers/${encodeURIComponent(hostname)}`),

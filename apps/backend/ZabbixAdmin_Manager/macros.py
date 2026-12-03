@@ -9,6 +9,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# What the list shows instead of a secret macro's value (Zabbix never returns it). Never send it
+# back as a value: that would overwrite the real secret with these characters.
+HIDDEN_VALUE_MASK = "••••••"
+
+
 class MacrosMixin:
     """Mixed into ZabbixAdminManager. Assumes `self.zapi` from ZabbixBase."""
 
@@ -20,7 +25,7 @@ class MacrosMixin:
             return []
         try:
             macros = self.zapi.usermacro.get(
-                output=["globalmacroid", "macro", "value", "type", "description"],
+                output="extend",
                 globalmacro=True,
                 sortfield="macro",
             )
@@ -29,7 +34,11 @@ class MacrosMixin:
                 {
                     "globalmacroid": m["globalmacroid"],
                     "macro": m["macro"],
-                    "value": m["value"] if int(m.get("type", 0)) == 0 else "••••••",
+                    # Only a real secret is hidden. A vault macro's "value" is the vault path, not a
+                    # secret, so it stays visible.
+                    "value": HIDDEN_VALUE_MASK
+                    if int(m.get("type", 0)) == 1
+                    else m.get("value", ""),
                     "type": int(m.get("type", 0)),
                     "type_label": MACRO_TYPES.get(int(m.get("type", 0)), "Text"),
                     "description": m.get("description", ""),
@@ -57,13 +66,18 @@ class MacrosMixin:
         except Exception as e:
             raise RuntimeError(str(e)) from e
 
-    def update_global_macro(self, globalmacroid: str, value: str, description: str = "") -> bool:
+    def update_global_macro(
+        self, globalmacroid: str, value: str | None, description: str = ""
+    ) -> bool:
+        """Change a macro. `value=None` leaves the value alone — the only way to edit a secret
+        macro's description without knowing (or overwriting) the secret."""
         if not self.zapi:
             raise RuntimeError(self._ZABBIX_NOT_CONNECTED)
+        params: dict = {"globalmacroid": globalmacroid, "description": description}
+        if value is not None:
+            params["value"] = value
         try:
-            self.zapi.usermacro.updateglobal(
-                globalmacroid=globalmacroid, value=value, description=description
-            )
+            self.zapi.usermacro.updateglobal(**params)
             return True
         except Exception as e:
             raise RuntimeError(str(e)) from e

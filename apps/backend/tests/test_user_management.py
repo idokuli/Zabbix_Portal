@@ -1210,3 +1210,15 @@ def test_get_notification_history_error(mc):
         result = um.get_notification_history(1)
     assert result == []
     conn.close.assert_called_once()
+
+
+def test_count_users_with_role_returns_count_and_fails_closed(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    cur.fetchone.return_value = {"n": 3}
+    with _patch(conn):
+        assert um.count_users_with_role("root") == 3
+    cur.execute.side_effect = RuntimeError("db down")
+    with _patch(conn):
+        assert um.count_users_with_role("root") == 1

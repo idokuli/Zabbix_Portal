@@ -2,7 +2,7 @@ import asyncio
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from Auth import get_current_user, require_root
+from Auth import get_current_user, require_platform
 from api.lifespan import sync_lock, sync_subscribers
 from api.managers import host_bot, sync_bot
 
@@ -17,7 +17,7 @@ def health():
 
 
 @router.post("/sync", tags=["Status"], summary="Trigger full Zabbix sync now")
-def trigger_sync(current_user: dict = Depends(require_root)):
+def trigger_sync(current_user: dict = Depends(require_platform)):
     """Immediately runs a full bidirectional sync (users, groups, hosts).
     Normally runs automatically every ZABBIX_SYNC_INTERVAL seconds."""
     sync_bot.full_sync()
@@ -25,7 +25,7 @@ def trigger_sync(current_user: dict = Depends(require_root)):
 
 
 @router.get("/sync/debug/{team_name}", tags=["Status"], summary="Show Zabbix state for a team")
-def debug_team_sync(team_name: str, current_user: dict = Depends(require_root)):
+def debug_team_sync(team_name: str, current_user: dict = Depends(require_platform)):
     """Returns the Zabbix user group, host group, permissions, and hosts for a team."""
     if not sync_bot.zapi:
         raise HTTPException(status_code=503, detail="Zabbix not connected.")

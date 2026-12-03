@@ -270,3 +270,21 @@ def test_run_checks_zapi_none(mgr):
     mock_conn, mock_cur = _make_mock_conn(rows=[rule_row])
     with patch("Alert_Manager.get_conn", return_value=mock_conn):
         mgr.run_checks()  # Must not raise even without zapi
+
+
+def test_attach_current_values_maps_item_and_skips_service(mgr):
+    mgr.zapi.item.get.return_value = [{"itemid": "10", "lastvalue": "42.5"}]
+    rules = [
+        {"id": 1, "rule_type": "item", "item_id": "10"},
+        {"id": 2, "rule_type": "service", "item_id": "99"},
+    ]
+    out = mgr.attach_current_values(rules)
+    assert out[0]["current_value"] == "42.5"
+    assert out[1]["current_value"] is None
+    mgr.zapi.item.get.assert_called_once_with(itemids=["10"], output="extend")
+
+
+def test_attach_current_values_survives_zabbix_error(mgr):
+    mgr.zapi.item.get.side_effect = RuntimeError("down")
+    out = mgr.attach_current_values([{"id": 1, "rule_type": "item", "item_id": "10"}])
+    assert out[0]["current_value"] is None

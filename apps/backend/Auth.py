@@ -9,6 +9,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
+import permissions as perms
+
 load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 
 _SECRET = os.getenv("SECRET_KEY")
@@ -49,15 +51,23 @@ def can_grant_roles(granter_roles: list[str], requested_roles: list[str]) -> boo
     True if a user with granter_roles is allowed to assign requested_roles to someone.
     Rules:
       - root can grant anything.
-      - Others can only grant roles whose level does not exceed their own highest level.
+      - Built-in roles: only ones whose level does not exceed the granter's own highest level.
       - Nobody except root can grant 'auditor' (cross-team visibility).
+      - Custom roles: only ones whose permissions the granter holds every one of ("up to your
+        own permissions"), so a role can never be a way to gain more than you have.
     """
     if "root" in granter_roles:
         return True
     granter_max = max((_ROLE_LEVELS.get(r, 0) for r in granter_roles), default=0)
+    granter_perms = perms.permissions_for_roles(granter_roles)
+    custom = perms.custom_roles_map()
     for role in requested_roles:
         if role == "auditor":
             return False
+        if role in custom:
+            if not custom[role] <= granter_perms:
+                return False
+            continue
         if _ROLE_LEVELS.get(role, 0) > granter_max:
             return False
     return True
@@ -169,6 +179,47 @@ def _restricted(
     return checker
 
 
-require_item_write = _restricted(require_operator, "items", "items")
-require_trigger_write = _restricted(require_operator, "triggers", "triggers")
-require_hostgroup_write = _restricted(require_admin, "hostgroups", "host groups")
+def require_permission(key: str) -> Callable[..., dict]:
+    """Dependency that lets a request through only if the caller's roles grant `key`.
+    Root always passes. Reads the roles in the token, so a role change reaches a signed-in
+    user at their next sign-in; edits to a custom role's permissions apply within seconds."""
+
+    def checker(user: dict = Depends(get_current_user)) -> dict:
+        if key not in perms.permissions_for_roles(user.get("roles", [])):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"You don't have permission to {perms.permission_label(key).lower()}.",
+            )
+        return user
+
+    return checker
+
+
+# One named guard per permission, so route signatures stay readable and greppable.
+require_hosts_create = require_permission("hosts.create")
+require_hosts_edit = require_permission("hosts.edit")
+require_hosts_tags = require_permission("hosts.tags")
+require_hosts_delete = require_permission("hosts.delete")
+require_problems_unack = require_permission("problems.unacknowledge")
+require_healthmonitors = require_permission("healthmonitors.manage")
+require_templates = require_permission("templates.manage")
+require_maintenance = require_permission("maintenance.manage")
+require_discovery = require_permission("discovery.manage")
+require_actions = require_permission("actions.manage")
+require_media = require_permission("media.manage")
+require_services = require_permission("services.manage")
+require_audit = require_permission("reports.audit")
+require_zabbix_access = require_permission("zabbix.access")
+require_zabbix_infra = require_permission("zabbix.infrastructure")
+require_users = require_permission("users.manage")
+require_teams = require_permission("teams.manage")
+require_teams_create = require_permission("teams.create")
+require_roles = require_permission("roles.manage")
+require_platform = require_permission("platform.settings")
+require_api_tokens = require_permission("platform.api_tokens")
+
+require_item_write = _restricted(require_permission("items.write"), "items", "items")
+require_trigger_write = _restricted(require_permission("triggers.write"), "triggers", "triggers")
+require_hostgroup_write = _restricted(
+    require_permission("hostgroups.write"), "hostgroups", "host groups"
+)

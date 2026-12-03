@@ -31,6 +31,7 @@ def report():
 
 
 def test_get_top_triggers_severity_filter(report):
+    report.zapi.event.get.return_value = [{"eventid": "1", "objectid": "9", "clock": "100"}]
     report.zapi.trigger.get.return_value = []
     result = report.get_top_triggers(severity_min=3)
     assert result == []
@@ -39,7 +40,7 @@ def test_get_top_triggers_severity_filter(report):
 
 
 def test_get_top_triggers_exception_raises(report):
-    report.zapi.trigger.get.side_effect = Exception("zapi error")
+    report.zapi.event.get.side_effect = Exception("zapi error")
     with pytest.raises(RuntimeError):
         report.get_top_triggers()
 
@@ -376,3 +377,17 @@ def test_team_hostname_filter_no_user_id_returns_empty():
     user = {"roles": ["member"], "sub": "0"}
     result = team_hostname_filter(user)
     assert result == set()
+
+
+def test_get_notification_history_can_include_remote_commands(report):
+    report._zabbix_version = (7, 0)
+    report.zapi.alert.get.return_value = [
+        {"alertid": "1", "clock": "1", "status": "1", "alerttype": "0", "message": "m"},
+        {"alertid": "2", "clock": "2", "status": "1", "alerttype": "1", "message": "cmd"},
+    ]
+    assert [r["alertid"] for r in report.get_notification_history()] == ["1"]
+    both = report.get_notification_history(include_commands=True)
+    assert [r["alertid"] for r in both] == ["1", "2"]
+    assert both[1]["alerttype"] == 1 and both[1]["message"] == "cmd"
+    # alerttype must be requested, or Zabbix 7 never returns it and the filter does nothing
+    assert "alerttype" in report.zapi.alert.get.call_args.kwargs["output"]

@@ -19,18 +19,7 @@ class TokensMixin:
         if not self.zapi:
             return []
         try:
-            tokens = self.zapi.token.get(
-                output=[
-                    "tokenid",
-                    "name",
-                    "userid",
-                    "status",
-                    "expires_at",
-                    "created_at",
-                    "lastaccess",
-                ],
-                sortfield="name",
-            )
+            tokens = self.zapi.token.get(output="extend", sortfield="name")
             # Build userid → username map for display
             try:
                 uids = list({t["userid"] for t in tokens})

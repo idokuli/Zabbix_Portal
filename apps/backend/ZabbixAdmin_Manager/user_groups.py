@@ -114,6 +114,95 @@ class UserGroupsMixin:
         except Exception as e:
             raise RuntimeError(str(e)) from e
 
+    def get_user_group(self, usrgrpid: str) -> dict | None:
+        """One group with its members, host/template-group rights and tag filters — what the
+        edit form needs and what the portal checks before changing or deleting a group."""
+        if not self.zapi:
+            raise RuntimeError("Zabbix not connected")
+        try:
+            rows = self.zapi.usergroup.get(
+                usrgrpids=[usrgrpid],
+                output="extend",
+                selectUsers=["userid", "username"],
+                selectHostGroupRights="extend",
+                selectTemplateGroupRights="extend",
+                selectTagFilters="extend",
+            )
+        except Exception as e:
+            raise RuntimeError(str(e)) from e
+        if not rows:
+            return None
+        g = rows[0]
+        return {
+            "usrgrpid": g["usrgrpid"],
+            "name": g["name"],
+            "gui_access": int(g.get("gui_access", 0)),
+            "users_status": int(g.get("users_status", 0)),
+            "debug_mode": int(g.get("debug_mode", 0)),
+            "users": g.get("users", []),
+            "userids": [u["userid"] for u in g.get("users", [])],
+            "hostgroup_rights": [
+                {"id": r["id"], "permission": int(r["permission"])}
+                for r in g.get("hostgroup_rights", [])
+            ],
+            "templategroup_rights": [
+                {"id": r["id"], "permission": int(r["permission"])}
+                for r in g.get("templategroup_rights", [])
+            ],
+            "tag_filters": [
+                {"groupid": f["groupid"], "tag": f.get("tag", ""), "value": f.get("value", "")}
+                for f in g.get("tag_filters", [])
+            ],
+        }
+
+    def update_user_group(
+        self,
+        usrgrpid: str,
+        name: str,
+        gui_access: int = 0,
+        users_status: int = 0,
+        debug_mode: int = 0,
+        userids: list[str] | None = None,
+        hostgroup_rights: list[dict] | None = None,
+        templategroup_rights: list[dict] | None = None,
+        tag_filters: list[dict] | None = None,
+    ) -> bool:
+        """Replace a group's settings. Unlike create, empty lists are sent too: leaving rights or
+        members out of the form must remove them, not silently keep them."""
+        if not self.zapi:
+            raise RuntimeError("Zabbix not connected")
+        try:
+            self.zapi.usergroup.update(
+                usrgrpid=usrgrpid,
+                name=name,
+                gui_access=gui_access,
+                users_status=users_status,
+                debug_mode=debug_mode,
+                userids=list(userids or []),
+                hostgroup_rights=[
+                    {"id": r["id"], "permission": r["permission"]}
+                    for r in (hostgroup_rights or [])
+                    if r.get("id")
+                ],
+                templategroup_rights=[
+                    {"id": r["id"], "permission": r["permission"]}
+                    for r in (templategroup_rights or [])
+                    if r.get("id")
+                ],
+                tag_filters=[
+                    {
+                        "groupid": f["groupid"],
+                        "tag": f.get("tag", ""),
+                        "value": f.get("value", ""),
+                    }
+                    for f in (tag_filters or [])
+                    if f.get("groupid")
+                ],
+            )
+            return True
+        except Exception as e:
+            raise RuntimeError(str(e)) from e
+
     def delete_user_group(self, usrgrpid: str) -> bool:
         if not self.zapi:
             raise RuntimeError("Zabbix not connected")

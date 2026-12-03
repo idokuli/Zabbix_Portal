@@ -1,46 +1,48 @@
 "use client";
 
-import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
-import LockResetOutlinedIcon from "@mui/icons-material/LockResetOutlined";
-import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import type { VariantProps } from "class-variance-authority";
 import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Collapse,
-  Divider,
-  IconButton,
-  ToggleButton,
-  ToggleButtonGroup,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import type React from "react";
+  ChevronDown,
+  ChevronRight,
+  KeyRound,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
+import { Badge, type badgeVariants } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import type { Team, TeamUser } from "../../app/api";
+import type { PortalRole } from "../../app/api/portalRoles";
 import { teamsApi } from "../../app/api/teams";
+import { canManageUser } from "../Users/shared";
 
-const roleColor = (r: string): "error" | "primary" | "secondary" | "warning" | "default" =>
+type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
+
+const roleVariant = (r: string): BadgeVariant =>
   r === "root"
-    ? "error"
+    ? "danger"
     : r === "team_lead"
-      ? "primary"
+      ? "accent"
       : r === "operator"
-        ? "secondary"
+        ? "info"
         : r === "auditor"
           ? "warning"
-          : "default";
-const roleLabel = (r: string) =>
-  r === "team_lead" ? "Team Lead" : r.charAt(0).toUpperCase() + r.slice(1);
+          : "neutral";
 
 type TeamCardProps = {
   team: Team;
   canManage: boolean;
+  /** Root may do everything; anyone else can't manage root/auditor accounts or grant Auditor. */
+  actorIsRoot: boolean;
+  /** Turns a role key into the name people see (custom roles are stored by slug). */
+  roleLabel: (key: string) => string;
+  /** Roles made on the Roles page; offered as extra roles alongside the built-in ones. */
+  customRoles: PortalRole[];
   canDeleteTeam: boolean;
   onDeleteTeam: (id: number) => void;
   onRemoveFromTeam: (userId: number, teamId: number) => void;
@@ -59,14 +61,17 @@ type TeamCardProps = {
 const sourceLabel = (src?: string) =>
   src === "ldap" ? "LDAP" : src === "zabbix" ? "Zabbix" : "Local";
 
-const sourceColor = (src?: string): "info" | "warning" | "default" =>
-  src === "ldap" ? "info" : src === "zabbix" ? "warning" : "default";
+const sourceVariant = (src?: string): BadgeVariant =>
+  src === "ldap" ? "info" : src === "zabbix" ? "warning" : "neutral";
 
 const ASSIGNABLE_ROLES = ["team_lead", "operator", "auditor", "member"] as const;
 
 export const TeamCard = ({
   team,
   canManage,
+  actorIsRoot,
+  roleLabel,
+  customRoles,
   canDeleteTeam,
   onDeleteTeam,
   onRemoveFromTeam,
@@ -83,16 +88,23 @@ export const TeamCard = ({
 }: TeamCardProps) => {
   const [expandedUserId, setExpandedUserId] = useState<number | null>(null);
   const [serversOpen, setServersOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [pendingRoles, setPendingRoles] = useState<string[]>(team.roles ?? []);
   const [savingRoles, setSavingRoles] = useState(false);
   const rolesChanged =
     JSON.stringify([...pendingRoles].sort()) !== JSON.stringify([...(team.roles ?? [])].sort());
 
+  const toggleRole = (r: string) =>
+    setPendingRoles((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
+
   const handleSaveRoles = async () => {
     setSavingRoles(true);
     try {
       await teamsApi.setTeamRoles(team.id, pendingRoles);
-      showToast("Team permissions updated. Members will inherit on next login.", "success");
+      showToast(
+        "Team permissions updated. Members get them the next time they sign in.",
+        "success",
+      );
       onRolesUpdated();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), "error");
@@ -112,396 +124,366 @@ export const TeamCard = ({
   };
 
   return (
-    <Card sx={{ height: "100%" }}>
-      <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2, height: "100%" }}>
-        {/* Card header */}
-        <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              {team.name}
-            </Typography>
-            {team.description && (
-              <Typography variant="body2" color="text.secondary">
-                {team.description}
-              </Typography>
-            )}
-          </Box>
-          {canDeleteTeam && (
-            <Tooltip title="Delete team">
-              <IconButton
-                size="small"
-                sx={{ color: "text.disabled", "&:hover": { color: "error.main" } }}
+    <div className="flex h-full flex-col gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-4">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xl font-semibold tracking-tight text-text">{team.name}</p>
+          {team.description && <p className="text-sm text-text-muted">{team.description}</p>}
+        </div>
+        {canDeleteTeam && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Delete team ${team.name}`}
                 onClick={() => onDeleteTeam(team.id)}
+                className="cursor-pointer rounded p-1 text-text-faint hover:text-danger"
               >
-                <DeleteOutlineIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          )}
-        </Box>
+                <Trash2 className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Delete team</TooltipContent>
+          </Tooltip>
+        )}
+      </div>
 
-        <Divider />
+      <div className="h-px bg-border" />
 
-        {/* Members */}
-        <Box>
-          <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1 }}>
-            Members ({team.users.length})
-          </Typography>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 0.75 }}>
-            {team.users.length === 0 ? (
-              <Typography variant="body2" color="text.disabled">
-                No members
-              </Typography>
-            ) : (
-              team.users.map((u: TeamUser) => {
-                const isExpanded = expandedUserId === u.id;
-                const displayName = u.display_name?.trim() || u.username;
-                return (
-                  <Box
-                    key={u.id}
-                    sx={{
-                      border: "1px solid",
-                      borderColor: "divider",
-                      overflow: "hidden",
+      {/* Members */}
+      <div>
+        <p className="text-xs font-semibold text-text-muted">Members ({team.users.length})</p>
+        <div className="mt-1.5 flex flex-col gap-1.5">
+          {team.users.length === 0 ? (
+            <p className="text-sm text-text-faint">No members</p>
+          ) : (
+            team.users.map((u: TeamUser) => {
+              const isExpanded = expandedUserId === u.id;
+              const displayName = u.display_name?.trim() || u.username;
+              return (
+                <div
+                  key={u.id}
+                  className="overflow-hidden rounded-[var(--radius-sm)] border border-border"
+                >
+                  {/* biome-ignore lint/a11y/useSemanticElements: row wraps real interactive controls (reset/remove buttons), so it can't itself be a <button> */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        setExpandedUserId(isExpanded ? null : u.id);
+                      }
                     }}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 bg-surface-raised px-2 py-1.5 text-left hover:bg-surface-raised/70"
                   >
-                    {/* Main row */}
-                    <Box
-                      onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        px: 1,
-                        py: 0.5,
-                        cursor: "pointer",
-                        backgroundColor: "action.hover",
-                        "&:hover": { backgroundColor: "action.selected" },
-                      }}
-                    >
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
-                        <IconButton size="small" sx={{ p: 0.25 }} disableRipple>
-                          {isExpanded ? (
-                            <KeyboardArrowDownIcon sx={{ fontSize: 15 }} />
-                          ) : (
-                            <KeyboardArrowRightIcon sx={{ fontSize: 15 }} />
-                          )}
-                        </IconButton>
-                        <Typography
-                          variant="body2"
-                          sx={{ fontWeight: 600, fontSize: "0.82rem" }}
-                          noWrap
-                        >
-                          {displayName}
-                        </Typography>
-                        {(u.roles ?? []).map((r) => (
-                          <Chip
-                            key={r}
-                            label={roleLabel(r)}
-                            size="small"
-                            color={roleColor(r)}
-                            variant="outlined"
-                            sx={{ height: 18, fontSize: "0.6rem" }}
-                          />
-                        ))}
-                      </Box>
-                      {canManage && (
-                        <Box
-                          sx={{ display: "flex", alignItems: "center", gap: 0.25, flexShrink: 0 }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Tooltip title="Reset password">
-                            <IconButton
-                              size="small"
-                              onClick={() => onChangePassword(u)}
-                              sx={{
-                                color: "text.disabled",
-                                "&:hover": { color: "warning.main" },
-                              }}
-                            >
-                              <LockResetOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Remove from team">
-                            <IconButton
-                              size="small"
-                              sx={{ color: "text.disabled", "&:hover": { color: "error.main" } }}
-                              onClick={() => onRemoveFromTeam(u.id, team.id)}
-                            >
-                              <DeleteOutlineIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </Box>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {isExpanded ? (
+                        <ChevronDown className="size-[15px] shrink-0 text-text-faint" />
+                      ) : (
+                        <ChevronRight className="size-[15px] shrink-0 text-text-faint" />
                       )}
-                    </Box>
-
-                    {/* Expanded detail */}
-                    <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                      <Box
-                        sx={{
-                          px: 2,
-                          py: 1,
-                          display: "flex",
-                          gap: 3,
-                          flexWrap: "wrap",
-                          bgcolor: "background.paper",
-                          borderTop: "1px solid",
-                          borderColor: "divider",
-                        }}
-                      >
-                        <Box>
-                          <Typography variant="caption" color="text.disabled">
-                            Login
-                          </Typography>
-                          <Typography variant="body2" sx={{ fontSize: "0.78rem", fontWeight: 500 }}>
-                            {u.username}
-                          </Typography>
-                        </Box>
-                        {u.display_name?.trim() && u.display_name !== u.username && (
-                          <Box>
-                            <Typography variant="caption" color="text.disabled">
-                              Display name
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontSize: "0.78rem" }}>
-                              {u.display_name}
-                            </Typography>
-                          </Box>
+                      <span className="truncate text-[0.82rem] font-semibold text-text">
+                        {displayName}
+                      </span>
+                      {(u.roles ?? []).map((r) => (
+                        <Badge key={r} variant={roleVariant(r)}>
+                          {roleLabel(r)}
+                        </Badge>
+                      ))}
+                    </div>
+                    {canManage && canManageUser(actorIsRoot, u.roles) && (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {u.source !== "ldap" && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`Reset password for ${displayName}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onChangePassword(u);
+                                }}
+                                className="cursor-pointer rounded p-1 text-text-faint hover:text-warning"
+                              >
+                                <KeyRound className="size-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reset password</TooltipContent>
+                          </Tooltip>
                         )}
-                        {u.email && (
-                          <Box>
-                            <Typography variant="caption" color="text.disabled">
-                              Email
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontSize: "0.78rem" }}>
-                              {u.email}
-                            </Typography>
-                          </Box>
-                        )}
-                        <Box>
-                          <Typography variant="caption" color="text.disabled">
-                            Source
-                          </Typography>
-                          <Box>
-                            <Chip
-                              label={sourceLabel(u.source)}
-                              size="small"
-                              color={sourceColor(u.source)}
-                              variant="outlined"
-                              sx={{ height: 18, fontSize: "0.6rem" }}
-                            />
-                          </Box>
-                        </Box>
-                      </Box>
-                    </Collapse>
-                  </Box>
-                );
-              })
-            )}
-          </Box>
-        </Box>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${displayName} from team`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRemoveFromTeam(u.id, team.id);
+                              }}
+                              className="cursor-pointer rounded p-1 text-text-faint hover:text-danger"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Remove from team</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    )}
+                  </div>
 
-        <Divider />
+                  {isExpanded && (
+                    <div className="flex flex-wrap gap-4 border-t border-border bg-surface px-3 py-2">
+                      <div>
+                        <p className="text-xs text-text-faint">Login</p>
+                        <p className="text-[0.78rem] font-medium text-text">{u.username}</p>
+                      </div>
+                      {u.display_name?.trim() && u.display_name !== u.username && (
+                        <div>
+                          <p className="text-xs text-text-faint">Display name</p>
+                          <p className="text-[0.78rem] text-text">{u.display_name}</p>
+                        </div>
+                      )}
+                      {u.email && (
+                        <div>
+                          <p className="text-xs text-text-faint">Email</p>
+                          <p className="text-[0.78rem] text-text">{u.email}</p>
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs text-text-faint">Source</p>
+                        <Badge variant={sourceVariant(u.source)}>{sourceLabel(u.source)}</Badge>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
 
-        {/* Servers */}
-        <Box sx={{ flex: 1 }}>
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              cursor: team.hosts.length > 0 ? "pointer" : "default",
-            }}
-            onClick={() => team.hosts.length > 0 && setServersOpen((v) => !v)}
-          >
-            <Typography
-              variant="overline"
-              color="text.secondary"
-              sx={{ letterSpacing: 1, flex: 1 }}
-            >
-              Servers ({team.hosts.length})
-            </Typography>
-            {team.hosts.length > 0 &&
-              (serversOpen ? (
-                <KeyboardArrowDownIcon sx={{ fontSize: 16, color: "text.secondary" }} />
-              ) : (
-                <KeyboardArrowRightIcon sx={{ fontSize: 16, color: "text.secondary" }} />
-              ))}
-          </Box>
-          <Collapse in={serversOpen}>
-            {team.hosts.length === 0 ? (
-              <Typography variant="body2" color="text.disabled" sx={{ mt: 0.5 }}>
-                No servers assigned
-              </Typography>
+      <div className="h-px bg-border" />
+
+      {/* Servers */}
+      <div className="flex-1">
+        <button
+          type="button"
+          disabled={team.hosts.length === 0}
+          onClick={() => setServersOpen((v) => !v)}
+          className={cn(
+            "flex w-full items-center gap-1",
+            team.hosts.length > 0 ? "cursor-pointer" : "cursor-default",
+          )}
+        >
+          <p className="flex-1 text-left text-xs font-semibold text-text-muted">
+            Servers ({team.hosts.length})
+          </p>
+          {team.hosts.length > 0 &&
+            (serversOpen ? (
+              <ChevronDown className="size-4 text-text-faint" />
             ) : (
-              <Box
-                sx={{
-                  mt: 0.5,
-                  border: "1px solid",
-                  borderColor: "divider",
-                  maxHeight: 200,
-                  overflowY: "auto",
-                }}
-              >
-                {team.hosts.map((hostname: string) => {
-                  const otherTeams = hostOtherTeams(hostname);
-                  return (
-                    <Tooltip
-                      key={hostname}
-                      title={otherTeams.length > 0 ? `Also on: ${otherTeams.join(", ")}` : ""}
-                      placement="left"
-                    >
-                      <Box
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          px: 1,
-                          py: 0.4,
-                          "&:not(:last-child)": {
-                            borderBottom: "1px solid",
-                            borderColor: "divider",
-                          },
-                          "&:hover": { bgcolor: "action.hover" },
-                        }}
-                      >
-                        <Box
-                          sx={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: "50%",
-                            bgcolor:
+              <ChevronRight className="size-4 text-text-faint" />
+            ))}
+        </button>
+        {serversOpen &&
+          (team.hosts.length === 0 ? (
+            <p className="mt-1 text-sm text-text-faint">No servers assigned</p>
+          ) : (
+            <div className="ov-scrollbar mt-1 max-h-[200px] overflow-y-auto rounded-[var(--radius-sm)] border border-border">
+              {team.hosts.map((hostname: string) => {
+                const otherTeams = hostOtherTeams(hostname);
+                return (
+                  <Tooltip key={hostname}>
+                    <TooltipTrigger asChild>
+                      <div className="flex items-center gap-2 border-b border-border px-2 py-1 last:border-0 hover:bg-surface-raised">
+                        <span
+                          className="size-[7px] shrink-0 rounded-full"
+                          style={{
+                            backgroundColor:
                               hostStatusColor(hostname) === "success"
-                                ? "success.main"
-                                : "action.disabled",
-                            flexShrink: 0,
-                            mr: 1,
+                                ? "var(--color-success)"
+                                : "var(--color-text-faint)",
                           }}
                         />
-                        <Typography variant="body2" sx={{ fontSize: "0.8rem", flex: 1 }} noWrap>
-                          {hostname}
-                        </Typography>
+                        <span className="flex-1 truncate text-sm text-text">{hostname}</span>
                         {otherTeams.length > 0 && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ mr: 0.5, flexShrink: 0 }}
-                          >
+                          <span className="shrink-0 text-xs text-text-muted">
                             +{otherTeams.length}
-                          </Typography>
+                          </span>
                         )}
                         {canManage && (
-                          <IconButton
-                            size="small"
-                            sx={{
-                              p: 0.2,
-                              color: "text.disabled",
-                              "&:hover": { color: "error.main" },
-                            }}
+                          <button
+                            type="button"
+                            aria-label={`Unassign ${hostname} from ${team.name}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               onUnassignHost(team.id, hostname);
                             }}
+                            className="cursor-pointer rounded p-0.5 text-text-faint hover:text-danger"
                           >
-                            <DeleteOutlineIcon sx={{ fontSize: 14 }} />
-                          </IconButton>
+                            <Trash2 className="size-3.5" />
+                          </button>
                         )}
-                      </Box>
-                    </Tooltip>
-                  );
-                })}
-              </Box>
+                      </div>
+                    </TooltipTrigger>
+                    {otherTeams.length > 0 && (
+                      <TooltipContent>Also on: {otherTeams.join(", ")}</TooltipContent>
+                    )}
+                  </Tooltip>
+                );
+              })}
+            </div>
+          ))}
+      </div>
+
+      {canManage && (
+        <>
+          <div className="h-px bg-border" />
+          <button
+            type="button"
+            aria-expanded={accessOpen}
+            onClick={() => setAccessOpen((v) => !v)}
+            className="flex w-full cursor-pointer items-center gap-1.5 text-left"
+          >
+            <SlidersHorizontal className="size-3.5 text-text-faint" />
+            <span className="flex-1 text-xs font-semibold text-text-muted">
+              Access settings
+              <span className="ml-2 font-normal text-text-faint">
+                {pendingRoles.length > 0
+                  ? `Extra roles: ${pendingRoles.map(roleLabel).join(", ")}`
+                  : "No extra roles"}
+                {" · "}
+                {linkedGroups.length} linked group{linkedGroups.length === 1 ? "" : "s"}
+              </span>
+            </span>
+            {accessOpen ? (
+              <ChevronDown className="size-4 text-text-faint" />
+            ) : (
+              <ChevronRight className="size-4 text-text-faint" />
             )}
-          </Collapse>
-        </Box>
-
-        {canManage && (
-          <>
-            <Divider />
-            <Box>
-              <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1 }}>
-                Team Permissions
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                Members inherit these roles automatically on login.
-              </Typography>
-              <ToggleButtonGroup
-                size="small"
-                value={pendingRoles}
-                onChange={(_e: React.MouseEvent, newRoles: string[]) => setPendingRoles(newRoles)}
-                sx={{ flexWrap: "wrap", gap: 0.5 }}
-              >
-                {ASSIGNABLE_ROLES.map((r) => (
-                  <ToggleButton
-                    key={r}
-                    value={r}
-                    sx={{
-                      fontSize: "0.7rem",
-                      px: 1.5,
-                      py: 0.4,
-                      border: "1px solid !important",
-                    }}
-                  >
-                    {roleLabel(r)}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
-              {rolesChanged && (
-                <Box sx={{ mt: 1 }}>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    startIcon={<SaveOutlinedIcon />}
-                    onClick={() => void handleSaveRoles()}
-                    disabled={savingRoles}
-                  >
-                    Save permissions
-                  </Button>
-                </Box>
-              )}
-            </Box>
-
-            <Divider />
-
-            <Box>
-              <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1 }}>
-                Linked Host Groups
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                Beyond this team's own "{team.name}" group, link other Zabbix host groups this team
-                should also see in "Filter by group" pickers.
-              </Typography>
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                {linkedGroups.length === 0 ? (
-                  <Typography variant="caption" color="text.disabled">
-                    No additional groups linked.
-                  </Typography>
-                ) : (
-                  linkedGroups.map((g) => (
-                    <Chip
-                      key={g}
-                      label={g}
-                      size="small"
-                      onDelete={() => void handleUnlinkGroup(g)}
-                      sx={{ fontSize: "0.7rem" }}
-                    />
-                  ))
+          </button>
+          {accessOpen && (
+            <>
+              <div>
+                <p className="text-xs font-semibold text-text-muted">
+                  Extra roles for every member
+                </p>
+                <p className="mb-2 mt-0.5 text-xs text-text-muted">
+                  Everyone in this team gets these roles on top of their own — in every team they
+                  belong to, not just this one — from their next sign-in. Leave empty unless the
+                  whole team should have them.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {ASSIGNABLE_ROLES.filter(
+                    (r) => actorIsRoot || r !== "auditor" || pendingRoles.includes(r),
+                  ).map((r) => {
+                    const active = pendingRoles.includes(r);
+                    const locked = r === "auditor" && !actorIsRoot;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        disabled={locked}
+                        title={locked ? "Only root can change Auditor" : undefined}
+                        onClick={() => toggleRole(r)}
+                        className={cn(
+                          "cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                          active
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-border-strong text-text-muted hover:bg-surface-raised",
+                        )}
+                      >
+                        {roleLabel(r)}
+                      </button>
+                    );
+                  })}
+                  {customRoles
+                    .filter((r) => r.can_assign || pendingRoles.includes(r.key))
+                    .map((r) => {
+                      const active = pendingRoles.includes(r.key);
+                      return (
+                        <button
+                          key={r.key}
+                          type="button"
+                          disabled={!r.can_assign}
+                          title={
+                            r.can_assign ? undefined : "It has permissions you don't hold yourself"
+                          }
+                          onClick={() => toggleRole(r.key)}
+                          className={cn(
+                            "cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                            active
+                              ? "border-accent bg-accent-soft text-accent"
+                              : "border-border-strong text-text-muted hover:bg-surface-raised",
+                          )}
+                        >
+                          {r.name}
+                        </button>
+                      );
+                    })}
+                </div>
+                {rolesChanged && (
+                  <div className="mt-2">
+                    <Button
+                      size="sm"
+                      className="normal-case"
+                      onClick={() => void handleSaveRoles()}
+                      disabled={savingRoles}
+                    >
+                      <Save className="size-3.5" />
+                      Save
+                    </Button>
+                  </div>
                 )}
-              </Box>
-            </Box>
-          </>
-        )}
+              </div>
 
-        {canManage && (
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: "auto" }}>
-            <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAddMember}>
-              Add Member
-            </Button>
-            <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAssignHost}>
-              Assign Server
-            </Button>
-            <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAssignGroup}>
-              Assign Group
-            </Button>
-          </Box>
-        )}
-      </CardContent>
-    </Card>
+              <div>
+                <p className="text-xs font-semibold text-text-muted">Linked Host Groups</p>
+                <p className="mb-2 mt-0.5 text-xs text-text-muted">
+                  Beyond this team's own "{team.name}" group, link other Zabbix host groups this
+                  team should also see in "Filter by group" pickers.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {linkedGroups.length === 0 ? (
+                    <p className="text-xs text-text-faint">No additional groups linked.</p>
+                  ) : (
+                    linkedGroups.map((g) => (
+                      <Badge key={g} variant="neutral" className="gap-1 pr-1">
+                        {g}
+                        <button
+                          type="button"
+                          aria-label={`Unlink ${g}`}
+                          onClick={() => void handleUnlinkGroup(g)}
+                          className="cursor-pointer rounded-full p-0.5 hover:bg-surface"
+                        >
+                          <X className="size-2.5" />
+                        </button>
+                      </Badge>
+                    ))
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {canManage && (
+        <div className="mt-auto flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" className="normal-case" onClick={onAddMember}>
+            <Plus className="size-3.5" />
+            Add Member
+          </Button>
+          <Button variant="outline" size="sm" className="normal-case" onClick={onAssignHost}>
+            <Plus className="size-3.5" />
+            Assign Server
+          </Button>
+          <Button variant="outline" size="sm" className="normal-case" onClick={onAssignGroup}>
+            <Plus className="size-3.5" />
+            Assign Group
+          </Button>
+        </div>
+      )}
+    </div>
   );
 };

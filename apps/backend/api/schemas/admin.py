@@ -1,6 +1,8 @@
 """Pydantic request models for Zabbix server administration endpoints."""
 
-from pydantic import BaseModel
+import re
+
+from pydantic import BaseModel, field_validator
 
 
 class UserGroupCreateRequest(BaseModel):
@@ -106,8 +108,26 @@ class MacroCreateRequest(BaseModel):
 
 
 class MacroUpdateRequest(BaseModel):
-    value: str
+    # None (or the masked placeholder the list shows) means "keep the current value".
+    value: str | None = None
     description: str = ""
+
+
+# Zabbix time periods: a number with an optional unit (365d, 24h, 1w, 2y). Anything else would
+# only come back as a Zabbix error after the whole form was submitted.
+_PERIOD_RE = re.compile(r"^\d+[smhdwy]?$")
+_PERIOD_FIELDS = (
+    "hk_events_trigger",
+    "hk_events_internal",
+    "hk_events_discovery",
+    "hk_events_autoreg",
+    "hk_services",
+    "hk_audit",
+    "hk_sessions",
+    "hk_history",
+    "hk_trends",
+    "compress_older",
+)
 
 
 class HousekeepingUpdateRequest(BaseModel):
@@ -130,6 +150,13 @@ class HousekeepingUpdateRequest(BaseModel):
     hk_trends: str | None = None
     compression_status: int | None = None
     compress_older: str | None = None
+
+    @field_validator(*_PERIOD_FIELDS)
+    @classmethod
+    def _period_looks_valid(cls, v: str | None) -> str | None:
+        if v is not None and not _PERIOD_RE.match(v.strip()):
+            raise ValueError("Use a number with an optional unit, for example 365d, 24h or 2y.")
+        return v.strip() if v is not None else v
 
 
 class AuthSettingsUpdateRequest(BaseModel):
@@ -215,3 +242,15 @@ class LdapServerRequest(BaseModel):
     user_ref_attr: str = ""
     provision_groups: list[LdapProvisionGroupRequest] = []
     provision_media: list[LdapProvisionMediaRequest] = []
+
+
+class UserMediaItem(BaseModel):
+    mediatypeid: str
+    sendto: list[str]
+    active: int = 0  # 0 = enabled, 1 = disabled
+    severity: int = 63  # bitmask, 1 = not classified .. 32 = disaster
+    period: str = "1-7,00:00-24:00"
+
+
+class UserMediaUpdateRequest(BaseModel):
+    medias: list[UserMediaItem]

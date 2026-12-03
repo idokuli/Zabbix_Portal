@@ -1,32 +1,30 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
-import DeleteSweepOutlinedIcon from "@mui/icons-material/DeleteSweepOutlined";
-import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
-import MarkEmailReadOutlinedIcon from "@mui/icons-material/MarkEmailReadOutlined";
-import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
-import SnoozeOutlinedIcon from "@mui/icons-material/SnoozeOutlined";
-import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Divider,
-  Drawer,
-  IconButton,
-  List,
-  Menu,
-  MenuItem,
-  Paper,
-  Skeleton,
-  Tab,
-  Tabs,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+  AlertTriangle,
+  Bell,
+  Clock3,
+  Inbox,
+  Mail,
+  MonitorDot,
+  RefreshCw,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import type { Problem, StoredNotif } from "../api";
 import { formatDateTimeCompact } from "../datetime";
 import { getSev } from "./alertSounds";
@@ -64,6 +62,10 @@ const SNOOZE_OPTIONS: Array<{ label: string; minutes: number }> = [
   { label: "1 hour", minutes: 60 },
 ];
 
+// Toast popup — rendered in a fixed stack (NotificationStack, AppShell), not
+// inside the drawer below. Same severity-dot + source + row shape as the
+// drawer's own rows, just boxed, so a toast and its later history entry read
+// as the same notification in two places, not two different designs.
 export const NotifCard = ({
   problem,
   onDismiss,
@@ -74,132 +76,119 @@ export const NotifCard = ({
   onSnooze?: (minutes: number) => void;
 }) => {
   const sev = getSev(problem.severity);
-  const [snoozeAnchor, setSnoozeAnchor] = useState<null | HTMLElement>(null);
   // Alert-rule events (synthetic "rule-" ids) never acknowledge, so there's nothing
   // to snooze — the repeat-ring only tracks real Zabbix problems.
-  const canSnooze = onSnooze && !problem.eventid.startsWith("rule-");
+  const canSnooze = !!onSnooze && !problem.eventid.startsWith("rule-");
   return (
-    <Paper
-      sx={{
-        width: 320,
-        overflow: "hidden",
-        bgcolor: "background.paper",
-        boxShadow: 3,
-        display: "flex",
-        flexDirection: "column",
-        animation: "slideIn 0.25s ease",
-        "@keyframes slideIn": {
-          from: { opacity: 0, transform: "translateX(40px)" },
-          to: { opacity: 1, transform: "translateX(0)" },
-        },
-      }}
-    >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 1,
-          px: 1.5,
-          pt: 1,
-        }}
-      >
-        <Box
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            bgcolor: sev.color,
-            flexShrink: 0,
-          }}
-        />
-        <Typography variant="caption" sx={{ flex: 1, fontWeight: 600 }}>
-          {sev.label}
-        </Typography>
-        <Typography variant="caption" sx={{ color: "text.disabled", fontSize: "0.6875rem" }}>
+    <div className="flex w-80 animate-in fade-in slide-in-from-right-8 flex-col overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface shadow-2xl duration-200">
+      <div className="flex items-center gap-2 px-3 pt-2.5">
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sev.color }} />
+        <span className="flex-1 truncate text-xs font-semibold">{sev.label}</span>
+        <span className="shrink-0 text-[0.6875rem] text-text-faint">
           {formatAge(problem.clock)}
-        </Typography>
+        </span>
         {canSnooze && (
-          <Tooltip
-            title="Snooze the repeat-ring for this problem"
-            // Toasts in NotificationStack (AppShell) are pinned above the default
-            // modal layer at zIndex 2000 — see the Menu below — so this tooltip's
-            // popper must be raised above that too, or it renders behind the toast.
-            slotProps={{ popper: { sx: { zIndex: 2100 } } }}
-          >
-            <IconButton
-              size="small"
-              aria-label="Snooze notification"
-              onClick={(e) => setSnoozeAnchor(e.currentTarget)}
-              sx={{
-                p: 0.25,
-                color: "text.disabled",
-                "&:hover": { color: "text.primary" },
-              }}
-            >
-              <SnoozeOutlinedIcon sx={{ fontSize: 15 }} />
-            </IconButton>
-          </Tooltip>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Snooze the repeat-ring for this problem"
+                className="shrink-0 cursor-pointer rounded p-0.5 text-text-faint hover:text-text"
+              >
+                <Clock3 className="size-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="z-[2100]">
+              {SNOOZE_OPTIONS.map((opt) => (
+                <DropdownMenuItem
+                  key={opt.minutes}
+                  className="text-xs"
+                  onClick={() => onSnooze?.(opt.minutes)}
+                >
+                  Snooze {opt.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-        <IconButton
-          size="small"
+        <button
+          type="button"
           aria-label="Dismiss notification"
           onClick={onDismiss}
-          sx={{
-            p: 0.25,
-            color: "text.disabled",
-            "&:hover": { color: "text.primary" },
-          }}
+          className="shrink-0 cursor-pointer rounded p-0.5 text-text-faint hover:text-text"
         >
-          <CloseIcon sx={{ fontSize: 14 }} />
-        </IconButton>
-        {canSnooze && (
-          <Menu
-            anchorEl={snoozeAnchor}
-            open={snoozeAnchor !== null}
-            onClose={() => setSnoozeAnchor(null)}
-            // Toasts in NotificationStack (AppShell) are pinned above the
-            // default modal layer at zIndex 2000, so this menu's Popover
-            // root must be raised above that or it renders behind the toast.
-            sx={{ zIndex: 2100 }}
-          >
-            {SNOOZE_OPTIONS.map((opt) => (
-              <MenuItem
-                key={opt.minutes}
-                onClick={() => {
-                  onSnooze?.(opt.minutes);
-                  setSnoozeAnchor(null);
-                }}
-                sx={{ fontSize: "0.8rem" }}
-              >
-                Snooze {opt.label}
-              </MenuItem>
-            ))}
-          </Menu>
-        )}
-      </Box>
-
-      <Box sx={{ px: 1.5, py: 1 }}>
-        <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }} noWrap>
-          {problem.hostname}
-        </Typography>
-        <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mt: 0.25 }}>
-          {problem.name}
-        </Typography>
-      </Box>
-    </Paper>
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="px-3 pb-2.5 pt-1.5">
+        <p className="truncate text-[0.8rem] font-semibold">{problem.hostname}</p>
+        <p className="mt-0.5 truncate text-xs text-text-muted">{problem.name}</p>
+      </div>
+    </div>
   );
 };
 
+const IconAction = ({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        disabled={disabled}
+        className="shrink-0 cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-text-faint transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-30"
+      >
+        {children}
+      </button>
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+);
+
+// A real <button> can't contain the row's own nested Acknowledge <button> (the
+// Button component) — that passes tsc/biome clean but breaks at runtime with a
+// React hydration error ("<button> cannot be a descendant of <button>"), same
+// as the MultiSelect/RolePicker cases documented in CLAUDE.md. The clickable
+// variant is a <div role="button"> with its own click/keyboard handling instead.
+const RowShell = ({ onClick, children }: { onClick?: () => void; children: React.ReactNode }) =>
+  onClick ? (
+    // biome-ignore lint/a11y/useSemanticElements: can't be a real <button> — it nests the row's own Acknowledge button
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className="flex w-full cursor-pointer gap-2.5 border-b border-border/50 px-4 py-3 text-left transition-colors hover:bg-surface-raised"
+    >
+      {children}
+    </div>
+  ) : (
+    <div className="flex gap-2.5 border-b border-border/50 px-4 py-3">{children}</div>
+  );
+
 const HistoryItemRow = ({
   n,
-  idx,
   lastReadClock,
   ackingId,
   onAcknowledge,
   setAckingId,
 }: {
   n: StoredNotif;
-  idx: number;
   lastReadClock: number;
   ackingId: string | null;
   onAcknowledge: (id: string) => Promise<void>;
@@ -209,91 +198,51 @@ const HistoryItemRow = ({
   const isNew = n.clock > lastReadClock;
   const isAcking = ackingId === n.id;
   return (
-    <Box key={n.id}>
-      {idx > 0 && <Divider />}
-      <Box
-        sx={{
-          display: "flex",
-          gap: 1.5,
-          px: 2,
-          py: 1.25,
-          bgcolor: isNew ? "action.selected" : "transparent",
-          transition: "background 0.2s",
-        }}
-      >
-        <Box
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            bgcolor: sev.color,
-            mt: 0.6,
-            flexShrink: 0,
-          }}
-        />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-              mb: 0.25,
-              flexWrap: "wrap",
-            }}
-          >
-            <Typography variant="caption" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-              {sev.label}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-              {n.source === "zabbix" ? "Zabbix" : "Rule"}
-            </Typography>
-            {isNew && (
-              <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600 }}>
-                New
-              </Typography>
-            )}
-            {n.acknowledged && (
-              <Typography variant="caption" sx={{ color: "success.main" }}>
-                Acknowledged
-              </Typography>
-            )}
-            <Typography
-              variant="caption"
-              sx={{ ml: "auto", color: "text.disabled", flexShrink: 0 }}
-            >
-              {formatEventTime(n.clock)}
-            </Typography>
-          </Box>
-          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-            {n.hostname}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
-            {n.name}
-          </Typography>
-          {n.source === "zabbix" && !n.acknowledged && (
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={isAcking}
-              onClick={async () => {
-                setAckingId(n.id);
-                await onAcknowledge(n.id);
-                setAckingId(null);
-              }}
-              sx={{ mt: 0.75, py: 0, minHeight: 24, fontSize: "0.6875rem" }}
-            >
-              {isAcking ? "Acknowledging…" : "Acknowledge"}
-            </Button>
+    <RowShell>
+      <span
+        className="mt-1.5 size-2 shrink-0 rounded-full"
+        style={{ backgroundColor: sev.color }}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="whitespace-nowrap text-xs font-semibold">{sev.label}</span>
+          <span className="whitespace-nowrap text-xs text-text-muted">
+            {n.source === "zabbix" ? "Zabbix" : "Rule"}
+          </span>
+          {isNew && (
+            <span className="whitespace-nowrap text-xs font-semibold text-accent">New</span>
           )}
-        </Box>
-      </Box>
-    </Box>
+          {n.acknowledged && (
+            <span className="whitespace-nowrap text-xs text-success">Acknowledged</span>
+          )}
+          <span className="ml-auto shrink-0 text-xs text-text-faint">
+            {formatEventTime(n.clock)}
+          </span>
+        </div>
+        <p className="truncate text-sm font-semibold">{n.hostname}</p>
+        <p className="truncate text-xs text-text-muted">{n.name}</p>
+        {n.source === "zabbix" && !n.acknowledged && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isAcking}
+            onClick={async () => {
+              setAckingId(n.id);
+              await onAcknowledge(n.id);
+              setAckingId(null);
+            }}
+            className="mt-2 h-6 px-2 text-[0.6875rem]"
+          >
+            {isAcking ? "Acknowledging…" : "Acknowledge"}
+          </Button>
+        )}
+      </div>
+    </RowShell>
   );
 };
 
 const ProblemRow = ({
   p,
-  idx,
   ackingId,
   onClose,
   router,
@@ -302,7 +251,6 @@ const ProblemRow = ({
   setAckError,
 }: {
   p: Problem;
-  idx: number;
   ackingId: string | null;
   onClose: () => void;
   router: ReturnType<typeof useRouter>;
@@ -313,213 +261,77 @@ const ProblemRow = ({
   const sev = getSev(p.severity);
   const isAcking = ackingId === p.eventid;
   return (
-    <Box key={p.eventid}>
-      {idx > 0 && <Divider />}
-      <Box
-        onClick={() => {
-          onClose();
-          router.push(`/metrics?tab=problems&host=${encodeURIComponent(p.hostname)}`);
-        }}
-        sx={{
-          display: "flex",
-          gap: 1.5,
-          px: 2,
-          py: 1.25,
-          cursor: "pointer",
-          "&:hover": { bgcolor: "action.hover" },
-        }}
-      >
-        <Box
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            bgcolor: sev.color,
-            mt: 0.6,
-            flexShrink: 0,
-          }}
-        />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.25 }}>
-            <Typography variant="caption" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-              {sev.label}
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{
-                color: p.acknowledged ? "success.main" : "text.secondary",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {p.acknowledged ? "Acknowledged" : "Unacknowledged"}
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{
-                ml: "auto",
-                color: "text.disabled",
-                flexShrink: 0,
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {formatEventTime(p.clock)}
-            </Typography>
-          </Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.625 }}>
-            <ComputerOutlinedIcon sx={{ fontSize: 14, color: "text.disabled" }} />
-            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-              {p.hostname}
-            </Typography>
-          </Box>
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
-            {p.name}
-          </Typography>
-          {!p.acknowledged && (
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={isAcking}
-              onClick={async (e) => {
-                e.stopPropagation();
-                setAckingId(p.eventid);
-                setAckError(null);
-                try {
-                  await onAcknowledge(p.eventid);
-                } catch (err) {
-                  setAckError(err instanceof Error ? err.message : "Failed to acknowledge");
-                } finally {
-                  setAckingId(null);
-                }
-              }}
-              sx={{ mt: 0.75, py: 0, minHeight: 24, fontSize: "0.6875rem" }}
-            >
-              {isAcking ? "Acknowledging…" : "Acknowledge"}
-            </Button>
-          )}
-        </Box>
-      </Box>
-    </Box>
+    <RowShell
+      onClick={() => {
+        onClose();
+        router.push(`/problems?host=${encodeURIComponent(p.hostname)}`);
+      }}
+    >
+      <span
+        className="mt-1.5 size-2 shrink-0 rounded-full"
+        style={{ backgroundColor: sev.color }}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="mb-0.5 flex items-center gap-2">
+          <span className="whitespace-nowrap text-xs font-semibold">{sev.label}</span>
+          <span
+            className={cn(
+              "whitespace-nowrap text-xs",
+              p.acknowledged ? "text-success" : "text-text-muted",
+            )}
+          >
+            {p.acknowledged ? "Acknowledged" : "Unacknowledged"}
+          </span>
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-text-faint">
+            {formatEventTime(p.clock)}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <MonitorDot className="size-3.5 shrink-0 text-text-faint" />
+          <p className="truncate text-sm font-semibold">{p.hostname}</p>
+        </div>
+        <p className="truncate text-xs text-text-muted">{p.name}</p>
+        {!p.acknowledged && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isAcking}
+            onClick={async (e) => {
+              e.stopPropagation();
+              setAckingId(p.eventid);
+              setAckError(null);
+              try {
+                await onAcknowledge(p.eventid);
+              } catch (err) {
+                setAckError(err instanceof Error ? err.message : "Failed to acknowledge");
+              } finally {
+                setAckingId(null);
+              }
+            }}
+            className="mt-2 h-6 px-2 text-[0.6875rem]"
+          >
+            {isAcking ? "Acknowledging…" : "Acknowledge"}
+          </Button>
+        )}
+      </div>
+    </RowShell>
   );
 };
 
-const NotificationHeader = ({
-  unreadCount,
-  historyCount,
-  loading,
-  onRefresh,
-  onMarkAllRead,
-  onClearHistory,
-  onClose,
-}: {
-  unreadCount: number;
-  historyCount: number;
-  loading: boolean;
-  onRefresh: () => void;
-  onMarkAllRead: () => void;
-  onClearHistory: () => void;
-  onClose: () => void;
-}) => (
-  <Box
-    sx={{
-      px: 2,
-      pt: 2,
-      pb: 1.5,
-      display: "flex",
-      alignItems: "center",
-      gap: 1,
-      borderBottom: "1px solid",
-      borderColor: "divider",
-      flexShrink: 0,
-    }}
-  >
-    <Typography variant="subtitle1" sx={{ flex: 1 }}>
-      Notifications
-    </Typography>
-    {unreadCount > 0 && (
-      <Chip label={`${unreadCount} new`} size="small" color="error" variant="outlined" />
-    )}
-    <Tooltip title="Refresh">
-      <IconButton size="small" onClick={onRefresh} disabled={loading}>
-        <RefreshOutlinedIcon sx={{ fontSize: 16 }} />
-      </IconButton>
-    </Tooltip>
-    <Tooltip title="Mark all as read">
-      <IconButton size="small" onClick={onMarkAllRead} disabled={unreadCount === 0}>
-        <MarkEmailReadOutlinedIcon sx={{ fontSize: 16 }} />
-      </IconButton>
-    </Tooltip>
-    <Tooltip title="Clear alert history">
-      <IconButton size="small" onClick={onClearHistory} disabled={historyCount === 0}>
-        <DeleteSweepOutlinedIcon sx={{ fontSize: 16 }} />
-      </IconButton>
-    </Tooltip>
-    <IconButton size="small" onClick={onClose} sx={{ ml: 0.5 }}>
-      <CloseIcon sx={{ fontSize: 16 }} />
-    </IconButton>
-  </Box>
+const SkeletonRows = ({ count }: { count: number }) => (
+  <div className="flex flex-col gap-2 p-4">
+    {[...new Array(count)].map((_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
+      <div key={i} className="h-16 animate-pulse rounded-[var(--radius-sm)] bg-surface-raised" />
+    ))}
+  </div>
 );
 
-const ProblemsTabContent = ({
-  ackError,
-  setAckError,
-  loading,
-  problems,
-  ackingId,
-  onClose,
-  router,
-  onAcknowledge,
-  setAckingId,
-}: {
-  ackError: string | null;
-  setAckError: (msg: string | null) => void;
-  loading: boolean;
-  problems: Problem[];
-  ackingId: string | null;
-  onClose: () => void;
-  router: ReturnType<typeof useRouter>;
-  onAcknowledge: (id: string) => Promise<void>;
-  setAckingId: (id: string | null) => void;
-}) => (
-  <>
-    {ackError && (
-      <Box sx={{ px: 2, pt: 1 }}>
-        <Alert severity="error" onClose={() => setAckError(null)} sx={{ fontSize: "0.78rem" }}>
-          {ackError}
-        </Alert>
-      </Box>
-    )}
-    {loading ? (
-      <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1 }}>
-        {[...new Array(3)].map((_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-          <Skeleton key={i} variant="rectangular" height={64} sx={{}} />
-        ))}
-      </Box>
-    ) : problems.length === 0 ? (
-      <Box sx={{ py: 10, textAlign: "center" }}>
-        <WarningAmberOutlinedIcon sx={{ fontSize: 40, color: "text.disabled", mb: 1 }} />
-        <Typography variant="body2" color="text.secondary">
-          No active Zabbix problems
-        </Typography>
-      </Box>
-    ) : (
-      <List disablePadding>
-        {problems.map((p, idx) => (
-          <ProblemRow
-            key={p.eventid}
-            p={p}
-            idx={idx}
-            ackingId={ackingId}
-            onClose={onClose}
-            router={router}
-            onAcknowledge={onAcknowledge}
-            setAckingId={setAckingId}
-            setAckError={setAckError}
-          />
-        ))}
-      </List>
-    )}
-  </>
+const EmptyState = ({ icon, label }: { icon: React.ReactNode; label: string }) => (
+  <div className="flex flex-col items-center gap-2 py-16 text-center">
+    {icon}
+    <p className="text-sm text-text-muted">{label}</p>
+  </div>
 );
 
 export const NotificationCenter = ({
@@ -533,6 +345,7 @@ export const NotificationCenter = ({
   onClearHistory,
   onRefresh,
   onAcknowledge,
+  onOpenSettings,
   loading,
 }: {
   open: boolean;
@@ -545,10 +358,11 @@ export const NotificationCenter = ({
   onClearHistory: () => void;
   onRefresh: () => void;
   onAcknowledge: (id: string) => Promise<void>;
+  onOpenSettings: () => void;
   loading: boolean;
 }) => {
   const router = useRouter();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<"activity" | "problems">("activity");
   const [ackingId, setAckingId] = useState<string | null>(null);
   const [ackError, setAckError] = useState<string | null>(null);
 
@@ -556,124 +370,137 @@ export const NotificationCenter = ({
   const unreadEvents = visibleHistory.filter((n) => n.clock > lastReadClock);
 
   return (
-    <Drawer
-      slotProps={{
-        paper: {
-          sx: { width: 400, display: "flex", flexDirection: "column" },
-        },
-      }}
-      anchor="right"
+    <Sheet
       open={open}
-      onClose={onClose}
+      onOpenChange={(v) => {
+        if (!v) {
+          onClose();
+        }
+      }}
     >
-      {/* Header */}
-      <NotificationHeader
-        unreadCount={unreadEvents.length}
-        historyCount={visibleHistory.length}
-        loading={loading}
-        onRefresh={onRefresh}
-        onMarkAllRead={onMarkAllRead}
-        onClearHistory={onClearHistory}
-        onClose={onClose}
-      />
+      <SheetContent side="right" className="flex w-[420px] max-w-[92vw] flex-col gap-0 p-0">
+        <SheetTitle className="sr-only">Notifications</SheetTitle>
 
-      {/* Tabs */}
-      <Tabs
-        slotProps={{ indicator: { style: { height: 2 } } }}
-        value={tab}
-        onChange={(_, v) => setTab(v)}
-        sx={{ borderBottom: "1px solid", borderColor: "divider", flexShrink: 0, minHeight: 38 }}
-      >
-        <Tab
-          label={
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              Alert History
+        <div className="flex shrink-0 items-center gap-1 border-b border-border py-3.5 pl-4 pr-11">
+          <Bell className="mr-1 size-4 shrink-0 text-text-faint" />
+          <p className="flex-1 truncate text-sm font-bold">Notifications</p>
+          {unreadEvents.length > 0 && (
+            <Badge variant="danger" className="mr-1 shrink-0">
+              {unreadEvents.length} new
+            </Badge>
+          )}
+          <IconAction label="Refresh" onClick={onRefresh} disabled={loading}>
+            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+          </IconAction>
+          <IconAction
+            label="Mark all as read"
+            onClick={onMarkAllRead}
+            disabled={unreadEvents.length === 0}
+          >
+            <Mail className="size-3.5" />
+          </IconAction>
+          <IconAction
+            label="Clear alert history"
+            onClick={onClearHistory}
+            disabled={visibleHistory.length === 0}
+          >
+            <Trash2 className="size-3.5" />
+          </IconAction>
+          <IconAction label="Notification settings" onClick={onOpenSettings}>
+            <SlidersHorizontal className="size-3.5" />
+          </IconAction>
+        </div>
+
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as typeof tab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList className="shrink-0 px-4">
+            <TabsTrigger value="activity" className="gap-1.5">
+              Activity
               {visibleHistory.length > 0 && (
-                <Chip label={visibleHistory.length} size="small" sx={{ height: 18 }} />
+                <Badge variant="neutral">{visibleHistory.length}</Badge>
               )}
-            </Box>
-          }
-          sx={{ fontSize: "0.75rem", textTransform: "none", minHeight: 38, px: 2 }}
-        />
-        <Tab
-          label={
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              Active Problems
-              {problems.length > 0 && (
-                <Chip label={problems.length} size="small" color="error" sx={{ height: 18 }} />
-              )}
-            </Box>
-          }
-          sx={{ fontSize: "0.75rem", textTransform: "none", minHeight: 38, px: 2 }}
-        />
-      </Tabs>
+            </TabsTrigger>
+            <TabsTrigger value="problems" className="gap-1.5">
+              Active problems
+              {problems.length > 0 && <Badge variant="danger">{problems.length}</Badge>}
+            </TabsTrigger>
+          </TabsList>
 
-      {/* Content */}
-      <Box sx={{ flex: 1, overflowY: "auto" }}>
-        {/* Alert History tab */}
-        {tab === 0 &&
-          (loading ? (
-            <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1 }}>
-              {[...new Array(4)].map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton
-                <Skeleton key={i} variant="rectangular" height={64} sx={{}} />
-              ))}
-            </Box>
-          ) : visibleHistory.length === 0 ? (
-            <Box sx={{ py: 10, textAlign: "center" }}>
-              <InboxOutlinedIcon sx={{ fontSize: 40, color: "text.disabled", mb: 1 }} />
-              <Typography variant="body2" color="text.secondary">
-                No notifications yet
-              </Typography>
-            </Box>
-          ) : (
-            <List disablePadding>
-              {visibleHistory.map((n, idx) => (
-                <HistoryItemRow
-                  key={n.id}
-                  n={n}
-                  idx={idx}
-                  lastReadClock={lastReadClock}
-                  ackingId={ackingId}
-                  onAcknowledge={onAcknowledge}
-                  setAckingId={setAckingId}
+          {tab === "activity" && (
+            <div className="ov-scrollbar min-h-0 flex-1 overflow-y-auto">
+              {loading ? (
+                <SkeletonRows count={4} />
+              ) : visibleHistory.length === 0 ? (
+                <EmptyState
+                  icon={<Inbox className="size-9 text-text-faint" />}
+                  label="No notifications yet"
                 />
-              ))}
-            </List>
-          ))}
+              ) : (
+                visibleHistory.map((n) => (
+                  <HistoryItemRow
+                    key={n.id}
+                    n={n}
+                    lastReadClock={lastReadClock}
+                    ackingId={ackingId}
+                    onAcknowledge={onAcknowledge}
+                    setAckingId={setAckingId}
+                  />
+                ))
+              )}
+            </div>
+          )}
 
-        {/* Active Problems tab */}
-        {tab === 1 && (
-          <ProblemsTabContent
-            ackError={ackError}
-            setAckError={setAckError}
-            loading={loading}
-            problems={problems}
-            ackingId={ackingId}
-            onClose={onClose}
-            router={router}
-            onAcknowledge={onAcknowledge}
-            setAckingId={setAckingId}
-          />
-        )}
-      </Box>
+          {tab === "problems" && (
+            <div className="ov-scrollbar min-h-0 flex-1 overflow-y-auto">
+              {ackError && (
+                <div className="mx-4 mt-3 flex items-start gap-2 rounded-[var(--radius-sm)] border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
+                  <span className="flex-1">{ackError}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss error"
+                    onClick={() => setAckError(null)}
+                    className="shrink-0 cursor-pointer hover:opacity-70"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+              {loading ? (
+                <SkeletonRows count={3} />
+              ) : problems.length === 0 ? (
+                <EmptyState
+                  icon={<AlertTriangle className="size-9 text-text-faint" />}
+                  label="No active Zabbix problems"
+                />
+              ) : (
+                problems.map((p) => (
+                  <ProblemRow
+                    key={p.eventid}
+                    p={p}
+                    ackingId={ackingId}
+                    onClose={onClose}
+                    router={router}
+                    onAcknowledge={onAcknowledge}
+                    setAckingId={setAckingId}
+                    setAckError={setAckError}
+                  />
+                ))
+              )}
+            </div>
+          )}
+        </Tabs>
 
-      {/* Footer */}
-      <Box
-        sx={{
-          px: 2,
-          py: 1,
-          borderTop: "1px solid",
-          borderColor: "divider",
-          flexShrink: 0,
-        }}
-      >
-        <Typography variant="caption" color="text.disabled" sx={{ fontSize: "0.65rem" }}>
-          {tab === 0
-            ? `${visibleHistory.length} notification${visibleHistory.length !== 1 ? "s" : ""} · Zabbix problems + alert rules`
-            : `${problems.length} active problem${problems.length !== 1 ? "s" : ""} · from Zabbix triggers`}
-        </Typography>
-      </Box>
-    </Drawer>
+        <div className="shrink-0 border-t border-border px-4 py-2">
+          <p className="text-[0.65rem] text-text-faint">
+            {tab === "activity"
+              ? `${visibleHistory.length} notification${visibleHistory.length !== 1 ? "s" : ""} · Zabbix problems + alert rules`
+              : `${problems.length} active problem${problems.length !== 1 ? "s" : ""} · from Zabbix triggers`}
+          </p>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 };

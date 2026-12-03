@@ -40,6 +40,7 @@ def make_app():
 def test_list_alert_rules_returns_rules():
     mock_bot = MagicMock()
     mock_bot.get_rules.return_value = [{"id": 1, "name": "cpu"}]
+    mock_bot.attach_current_values.side_effect = lambda rules: rules
     with patch("api.routes.alerts.alert_bot", mock_bot), TestClient(make_app()) as c:
         r = c.get("/alerts/rules")
     assert r.status_code == 200
@@ -49,6 +50,7 @@ def test_list_alert_rules_returns_rules():
 def test_list_alert_rules_empty():
     mock_bot = MagicMock()
     mock_bot.get_rules.return_value = []
+    mock_bot.attach_current_values.side_effect = lambda rules: rules
     with patch("api.routes.alerts.alert_bot", mock_bot), TestClient(make_app()) as c:
         r = c.get("/alerts/rules")
     assert r.status_code == 200

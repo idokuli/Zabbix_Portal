@@ -389,3 +389,13 @@ def test_delete_dashboard_page_bad_scope():
     with patch("api.routes.dashboard.dashboard_bot", MagicMock()), TestClient(make_app()) as c:
         r = c.delete("/dashboard/pages/my-dash?scope=bad")
     assert r.status_code == 400
+
+
+def test_cpu_trend_route_returns_trend():
+    bot = MagicMock()
+    bot.get_cpu_sparklines.return_value = {"web-01": [10.0, 20.0]}
+    with patch("api.routes.dashboard.dashboard_bot", bot), TestClient(make_app()) as c:
+        r = c.get("/dashboard/hosts/cpu-trend?hours=2")
+    assert r.status_code == 200
+    assert r.json() == {"trend": {"web-01": [10.0, 20.0]}}
+    bot.get_cpu_sparklines.assert_called_once_with(hours=2)

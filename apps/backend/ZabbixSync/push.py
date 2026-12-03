@@ -124,23 +124,35 @@ class SyncPushMixin:
                 team_name,
             )
 
-    def delete_team(self, team_name: str) -> None:
-        """Delete the Zabbix user group and host group that match a portal team."""
+    def delete_team(self, team_name: str) -> list[str]:
+        """Delete the Zabbix user group and host group that match a portal team.
+
+        Returns a human-readable line for each part Zabbix refused or that failed (for example
+        a host group that still holds a host that would be left with no group), so the portal
+        can say so instead of reporting a clean delete."""
         if not self.zapi:
-            return
+            return []
+        problems: list[str] = []
         try:
             ug = self.zapi.usergroup.get(filter={"name": team_name}, output=["usrgrpid"])
             if ug:
                 self.zapi.usergroup.delete(ug[0]["usrgrpid"])
+        except Exception as exc:
+            logger.exception("ZabbixSync.delete_team(%r): user group delete failed", team_name)
+            problems.append(f"The Zabbix user group '{team_name}' could not be deleted: {exc}")
+        try:
             hg = self.zapi.hostgroup.get(filter={"name": team_name}, output=["groupid"])
             if hg:
                 self.zapi.hostgroup.delete(hg[0]["groupid"])
+        except Exception as exc:
+            logger.exception("ZabbixSync.delete_team(%r): host group delete failed", team_name)
+            problems.append(f"The Zabbix host group '{team_name}' could not be deleted: {exc}")
+        if not problems:
             logger.info(
                 "ZabbixSync: deleted Zabbix user group and host group for %r.",
                 team_name,
             )
-        except Exception:
-            logger.exception("ZabbixSync.delete_team(%r) failed", team_name)
+        return problems
 
     # ── Portal → Zabbix: host assignments ────────────────────────────────────
 

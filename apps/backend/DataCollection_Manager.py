@@ -7,6 +7,53 @@ logger = logging.getLogger(__name__)
 _ZABBIX_NOT_CONNECTED = "Zabbix API not connected."
 
 
+_SCHEDULE_TYPES = {"daily": 2, "weekly": 3, "monthly": 4}
+_ALL_MONTHS = 4095  # Zabbix month bitmask: bit 0 = January ... bit 11 = December
+
+
+def build_timeperiod(schedule: dict | None, active_since: int, duration: int) -> dict:
+    """Turn the portal's simple schedule into one Zabbix maintenance time period.
+
+    No schedule (or "once") is the one-off window used until now. Otherwise the
+    schedule repeats inside the active_since..active_till range:
+      daily   - every `every` days
+      weekly  - every `every` weeks on the days in `days` (0=Mon..6=Sun)
+      monthly - on day-of-month `day` of every month
+    `start_time` is seconds after midnight and `period` the length in seconds.
+    Raises ValueError on a malformed schedule so the route can return a clear 400."""
+    kind = (schedule or {}).get("type", "once")
+    if kind == "once":
+        return {"timeperiod_type": 0, "start_date": active_since, "period": duration}
+    if kind not in _SCHEDULE_TYPES or schedule is None:
+        raise ValueError(f"Unknown schedule type {kind!r}.")
+    start_time = int(schedule.get("start_time", 0))
+    period = int(schedule.get("period", 3600))
+    if not 0 <= start_time < 86400:
+        raise ValueError("start_time must be between 0 and 86399 seconds.")
+    if period < 300:
+        raise ValueError("A maintenance period must last at least 5 minutes.")
+    tp: dict = {
+        "timeperiod_type": _SCHEDULE_TYPES[kind],
+        "start_time": start_time,
+        "period": period,
+    }
+    if kind == "daily":
+        tp["every"] = max(int(schedule.get("every", 1)), 1)
+    elif kind == "weekly":
+        days = [int(d) for d in schedule.get("days", [])]
+        if not days or any(d < 0 or d > 6 for d in days):
+            raise ValueError("Choose at least one weekday.")
+        tp["every"] = max(int(schedule.get("every", 1)), 1)
+        tp["dayofweek"] = sum(1 << d for d in set(days))
+    else:
+        day = int(schedule.get("day", 1))
+        if not 1 <= day <= 31:
+            raise ValueError("Day of month must be between 1 and 31.")
+        tp["month"] = _ALL_MONTHS
+        tp["day"] = day
+    return tp
+
+
 class DataCollectionManager(ZabbixBase):
     def __init__(self):
         super().__init__()
@@ -235,6 +282,7 @@ class DataCollectionManager(ZabbixBase):
                 output=["templateid", "name", "description"],
                 selectTemplateGroups=["groupid", "name"],
                 selectParentTemplates=["templateid", "name"],
+                selectHosts="count",  # number of hosts linked directly to the template
                 sortfield="name",
                 sortorder="ASC",
                 limit=500,
@@ -255,6 +303,7 @@ class DataCollectionManager(ZabbixBase):
                         {"templateid": p["templateid"], "name": p["name"]}
                         for p in t.get("parentTemplates", [])
                     ],
+                    "host_count": int(t.get("hosts") or 0),
                 }
                 for t in templates
             ]
@@ -323,6 +372,7 @@ class DataCollectionManager(ZabbixBase):
                 selectParentTemplates=["templateid", "name"],
                 selectTags="extend",
                 selectMacros="extend",
+                selectHosts=["hostid", "host", "name"],
             )
             if not result:
                 return None
@@ -361,6 +411,10 @@ class DataCollectionManager(ZabbixBase):
                     for m in t.get("macros", [])
                 ],
                 "item_count": item_count,
+                "hosts": [
+                    {"hostid": h["hostid"], "host": h.get("host", h["name"]), "name": h["name"]}
+                    for h in t.get("hosts", [])
+                ],
             }
         except Exception:
             logger.exception("get_template_detail(%s) failed", templateid)
@@ -446,7 +500,7 @@ class DataCollectionManager(ZabbixBase):
                 ],
                 selectHosts=["hostid", "name"],
                 selectGroups=["groupid", "name"],
-                selectTimeperiods=["timeperiodid", "period", "start_date"],
+                selectTimeperiods="extend",
                 sortfield="name",
                 sortorder="ASC",
             )
@@ -458,6 +512,11 @@ class DataCollectionManager(ZabbixBase):
                     "active_since": int(m["active_since"]),
                     "active_till": int(m["active_till"]),
                     "description": m.get("description", ""),
+                    # timeperiod_type 0 is a one-off window; anything else (daily, weekly,
+                    # monthly) repeats, so "active now" can't be read from the date range alone.
+                    "recurring": any(
+                        int(tp.get("timeperiod_type", 0)) != 0 for tp in m.get("timeperiods", [])
+                    ),
                     "hosts": [
                         {"hostid": h["hostid"], "name": h["name"]} for h in m.get("hosts", [])
                     ],
@@ -480,6 +539,7 @@ class DataCollectionManager(ZabbixBase):
         hostids: list[str],
         groupids: list[str],
         description: str = "",
+        schedule: dict | None = None,
     ) -> tuple[str | None, str | None]:
         if not self.zapi:
             return None, _ZABBIX_NOT_CONNECTED
@@ -487,19 +547,14 @@ class DataCollectionManager(ZabbixBase):
             return None, "At least one host or host group is required."
         try:
             duration = max(active_till - active_since, 3600)
+            timeperiod = build_timeperiod(schedule, active_since, duration)
             kwargs: dict = dict(
                 name=name,
                 maintenance_type=maintenance_type,
                 active_since=active_since,
                 active_till=active_till,
                 description=description,
-                timeperiods=[
-                    {
-                        "timeperiod_type": 0,
-                        "start_date": active_since,
-                        "period": duration,
-                    }
-                ],
+                timeperiods=[timeperiod],
             )
             if hostids:
                 kwargs["hostids"] = hostids
@@ -509,6 +564,8 @@ class DataCollectionManager(ZabbixBase):
             mid = result["maintenanceids"][0]
             logger.info("Created maintenance %r (ID: %s).", name, mid)
             return mid, None
+        except ValueError as e:
+            return None, str(e)
         except Exception as e:
             logger.exception("create_maintenance(%r) failed", name)
             return None, zabbix_err(e)
@@ -545,6 +602,11 @@ class DataCollectionManager(ZabbixBase):
                     "status": c["status"],  # status: "0" enabled, "1" disabled
                     "condition_count": len(c.get("filter", {}).get("conditions", [])),
                     "operation_count": len(c.get("operations", [])),
+                    # Already fetched via selectFilter above — surfaced so the
+                    # frontend can render a plain-English summary of the rule
+                    # instead of just a condition count.
+                    "evaltype": c.get("filter", {}).get("evaltype", "0"),
+                    "conditions": c.get("filter", {}).get("conditions", []),
                 }
                 for c in correlations
             ]

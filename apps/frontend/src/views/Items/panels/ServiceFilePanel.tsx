@@ -1,26 +1,27 @@
 "use client";
-import TerminalIcon from "@mui/icons-material/Terminal";
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { api } from "../../../app/api";
 import { agentServiceTypes, icmpTypes, serviceTypes, severities } from "../shared";
 import {
+  Banner,
   CommonFields,
+  Field,
   HostSelect,
   InlineItemsList,
   type PanelProps,
+  SwitchRow,
+  TextField,
   TriggerToggleFields,
   useCommonItemState,
 } from "./shared";
@@ -49,6 +50,7 @@ export const ServicePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
   const common = useCommonItemState();
 
   const isAgentType = agentServiceTypes.has(svcType);
+  const selectedServiceType = serviceTypes.find((s) => s.value === svcType);
 
   useEffect(() => {
     const found = serviceTypes.find((s) => s.value === svcType);
@@ -117,7 +119,7 @@ export const ServicePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -126,37 +128,34 @@ export const ServicePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         hostsLoading={hostsLoading}
       />
 
-      <TextField
-        select
-        size="small"
-        label="Service type *"
-        value={svcType}
-        onChange={(e) => setSvcType(e.target.value)}
-      >
-        {serviceTypes.map((s) => (
-          <MenuItem key={s.value} value={s.value}>
-            <Box>
-              <Typography variant="body2">{s.label}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {s.description}
-              </Typography>
-            </Box>
-          </MenuItem>
-        ))}
-      </TextField>
+      <Field label="Service type *" hint={selectedServiceType?.description}>
+        {(id) => (
+          <Select value={svcType} onValueChange={setSvcType}>
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {serviceTypes.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
 
       {isAgentType && (
         <TextField
-          size="small"
           label={svcType === "windows_service" ? "Service name *" : "Process name *"}
           value={agentName}
-          onChange={(e) => setAgentName(e.target.value)}
+          onChange={setAgentName}
           placeholder={
             svcType === "windows_service"
               ? "e.g. W3SVC, nginx, MSSQLSERVER"
               : "e.g. nginx, java, python3"
           }
-          helperText={
+          hint={
             svcType === "windows_service"
               ? "Internal service name — run 'sc query' or 'Get-Service' to find it"
               : "Exact process name as shown in ps/top"
@@ -165,25 +164,26 @@ export const ServicePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
       )}
 
       {!(icmpTypes.has(svcType) || isAgentType) && (
-        <TextField
-          size="small"
-          label="Port"
-          value={svcPort}
-          onChange={(e) => setSvcPort(e.target.value)}
-          type="number"
-          placeholder="e.g. 80"
-          helperText="Auto-filled from service type — override if needed"
-        />
+        <Field label="Port" hint="Auto-filled from service type — override if needed">
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              value={svcPort}
+              onChange={(e) => setSvcPort(e.target.value)}
+              placeholder="e.g. 80"
+            />
+          )}
+        </Field>
       )}
       <TextField
-        size="small"
         label="Item name (optional)"
         value={svcItemName}
-        onChange={(e) => setSvcItemName(e.target.value)}
+        onChange={setSvcItemName}
         placeholder="Leave blank for auto-generated name"
       />
 
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -214,20 +214,20 @@ export const ServicePanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         />
       )}
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };
 
@@ -269,7 +269,7 @@ export const WindowsServicePanel = ({ hosts, hostsLoading, showToast, onSuccess 
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -279,55 +279,54 @@ export const WindowsServicePanel = ({ hosts, hostsLoading, showToast, onSuccess 
       />
 
       <TextField
-        size="small"
         label="Service name *"
         value={serviceName}
-        onChange={(e) => setServiceName(e.target.value)}
+        onChange={setServiceName}
         placeholder="e.g. wuauserv, W3SVC, MSSQLSERVER"
-        helperText="Use the internal service name (not display name). Run 'sc query' or 'Get-Service' to find it."
+        hint="Use the internal service name (not display name). Run 'sc query' or 'Get-Service' to find it."
       />
 
       <TextField
-        size="small"
         label="Item name (optional)"
         value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
+        onChange={setItemName}
         placeholder="Leave blank for auto-generated name"
       />
 
-      <FormControlLabel
-        control={
-          <Switch
-            checked={createTrigger}
-            onChange={(e) => setCreateTrigger(e.target.checked)}
-            size="small"
-          />
-        }
+      <SwitchRow
+        checked={createTrigger}
+        onChange={setCreateTrigger}
         label="Auto-create trigger (fires when service is not running)"
       />
 
       {createTrigger && (
-        <TextField
-          select
-          size="small"
-          label="Trigger severity"
-          value={triggerPriority}
-          onChange={(e) => setTriggerPriority(Number(e.target.value))}
-        >
-          {severities.map((s) => (
-            <MenuItem key={s.value} value={s.value}>
-              {s.label}
-            </MenuItem>
-          ))}
-        </TextField>
+        <Field label="Trigger severity">
+          {(id) => (
+            <Select
+              value={String(triggerPriority)}
+              onValueChange={(v) => setTriggerPriority(Number(v))}
+            >
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {severities.map((s) => (
+                  <SelectItem key={s.value} value={String(s.value)}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
       )}
 
-      <Alert severity="info" icon={<TerminalIcon />} sx={{ fontSize: "0.78rem" }}>
+      <Banner tone="info">
         Uses <strong>service.info[name,state]</strong> — Windows-only Zabbix agent key. Returns 0
         when running. The Zabbix agent must be installed on the Windows host.
-      </Alert>
+      </Banner>
 
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -340,20 +339,20 @@ export const WindowsServicePanel = ({ hosts, hostsLoading, showToast, onSuccess 
         withUnits={false}
       />
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add service monitor"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };
 
@@ -403,7 +402,7 @@ export const ProcessPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -413,92 +412,86 @@ export const ProcessPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
       />
 
       <TextField
-        size="small"
         label="Process name *"
         value={processName}
-        onChange={(e) => setProcessName(e.target.value)}
+        onChange={setProcessName}
         placeholder="e.g. nginx, java, python3"
-        helperText="Exact process name as shown in ps/top"
+        hint="Exact process name as shown in ps/top"
       />
 
       <TextField
-        size="small"
         label="Run as user (optional)"
         value={runAsUser}
-        onChange={(e) => setRunAsUser(e.target.value)}
+        onChange={setRunAsUser}
         placeholder="e.g. www-data, root"
-        helperText="Filter by the OS user running the process"
+        hint="Filter by the OS user running the process"
       />
 
       <TextField
-        size="small"
         label="Command-line regex (optional)"
         value={cmdlineRegex}
-        onChange={(e) => setCmdlineRegex(e.target.value)}
+        onChange={setCmdlineRegex}
         placeholder="e.g. /etc/nginx/nginx.conf"
-        helperText="Regex matched against the full command line"
+        hint="Regex matched against the full command line"
       />
 
-      <TextField
-        select
-        size="small"
-        label="Process state"
-        value={state}
-        onChange={(e) => setState(e.target.value)}
-      >
-        {[
-          { value: "all", label: "All" },
-          { value: "run", label: "Running" },
-          { value: "sleep", label: "Sleeping" },
-          { value: "zomb", label: "Zombie" },
-        ].map((s) => (
-          <MenuItem key={s.value} value={s.value}>
-            {s.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      <Field label="Process state">
+        {(id) => (
+          <Select value={state} onValueChange={setState}>
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="run">Running</SelectItem>
+              <SelectItem value="sleep">Sleeping</SelectItem>
+              <SelectItem value="zomb">Zombie</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
 
       <TextField
-        size="small"
         label="Item name (optional)"
         value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
+        onChange={setItemName}
         placeholder="Leave blank for auto-generated name"
       />
 
-      <FormControlLabel
-        control={
-          <Switch
-            checked={createTrigger}
-            onChange={(e) => setCreateTrigger(e.target.checked)}
-            size="small"
-          />
-        }
+      <SwitchRow
+        checked={createTrigger}
+        onChange={setCreateTrigger}
         label="Auto-create trigger (fires when process count = 0)"
       />
 
       {createTrigger && (
-        <TextField
-          select
-          size="small"
-          label="Trigger severity"
-          value={triggerPriority}
-          onChange={(e) => setTriggerPriority(Number(e.target.value))}
-        >
-          {severities.map((s) => (
-            <MenuItem key={s.value} value={s.value}>
-              {s.label}
-            </MenuItem>
-          ))}
-        </TextField>
+        <Field label="Trigger severity">
+          {(id) => (
+            <Select
+              value={String(triggerPriority)}
+              onValueChange={(v) => setTriggerPriority(Number(v))}
+            >
+              <SelectTrigger id={id}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {severities.map((s) => (
+                  <SelectItem key={s.value} value={String(s.value)}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
       )}
 
-      <Alert severity="info" icon={<TerminalIcon />} sx={{ fontSize: "0.78rem" }}>
+      <Banner tone="info">
         Uses Zabbix agent key <code>proc.num[name,user,state,cmdline]</code>. The Zabbix agent must
         be running on the host.
-      </Alert>
+      </Banner>
 
-      <Divider />
+      <Separator />
       <CommonFields
         delay={common.delay}
         setDelay={common.setDelay}
@@ -511,22 +504,50 @@ export const ProcessPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pane
         withUnits={false}
       />
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add process monitor"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };
+
+const FILE_WATCH_CHECK_TYPES = [
+  {
+    value: "checksum",
+    label: "MD5 checksum — detects content changes",
+    hint: "Zabbix key: vfs.file.md5sum[path]",
+  },
+  {
+    value: "mtime",
+    label: "Modification time — detects any write",
+    hint: "Zabbix key: vfs.file.time[path,modify]",
+  },
+  {
+    value: "size",
+    label: "File size — detects additions / truncation",
+    hint: "Zabbix key: vfs.file.size[path]",
+  },
+  {
+    value: "exists",
+    label: "File existence — detects creation / deletion",
+    hint: "Zabbix key: vfs.file.exists[path]",
+  },
+  {
+    value: "folder_latest",
+    label: "Latest modified file in folder",
+    hint: "Uses system.run — requires EnableRemoteCommands=1",
+  },
+] as const;
 
 export const FileWatchPanel = ({ hosts, hostsLoading, showToast, onSuccess }: PanelProps) => {
   const [hostname, setHostname] = useState("");
@@ -545,6 +566,7 @@ export const FileWatchPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pa
   const common = useCommonItemState();
 
   const isDisabled = saving || !hostname || !filePath;
+  const selectedCheckType = FILE_WATCH_CHECK_TYPES.find((c) => c.value === checkType);
 
   const onSubmit = async () => {
     setSaving(true);
@@ -583,7 +605,7 @@ export const FileWatchPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pa
   };
 
   return (
-    <Stack spacing={2}>
+    <div className="flex flex-col gap-4">
       <HostSelect
         label="Host *"
         value={hostname}
@@ -593,90 +615,62 @@ export const FileWatchPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pa
       />
 
       <TextField
-        size="small"
         label="File path *"
         value={filePath}
-        onChange={(e) => setFilePath(e.target.value)}
+        onChange={setFilePath}
         placeholder="e.g. /var/log/app.log  or  C:\logs\app.log"
-        helperText="Absolute path to the file on the host"
+        hint="Absolute path to the file on the host"
       />
 
-      <TextField
-        select
-        size="small"
-        label="What to check"
-        value={checkType}
-        onChange={(e) => {
-          setCheckType(e.target.value as typeof checkType);
-          setTriggerType("change");
-        }}
-      >
-        <MenuItem value="checksum">
-          <Box>
-            <Typography variant="body2">MD5 checksum — detects content changes</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Zabbix key: vfs.file.md5sum[path]
-            </Typography>
-          </Box>
-        </MenuItem>
-        <MenuItem value="mtime">
-          <Box>
-            <Typography variant="body2">Modification time — detects any write</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Zabbix key: vfs.file.time[path,modify]
-            </Typography>
-          </Box>
-        </MenuItem>
-        <MenuItem value="size">
-          <Box>
-            <Typography variant="body2">File size — detects additions / truncation</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Zabbix key: vfs.file.size[path]
-            </Typography>
-          </Box>
-        </MenuItem>
-        <MenuItem value="exists">
-          <Box>
-            <Typography variant="body2">File existence — detects creation / deletion</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Zabbix key: vfs.file.exists[path]
-            </Typography>
-          </Box>
-        </MenuItem>
-        <MenuItem value="folder_latest">
-          <Box>
-            <Typography variant="body2">Latest modified file in folder</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Uses system.run — requires EnableRemoteCommands=1
-            </Typography>
-          </Box>
-        </MenuItem>
-      </TextField>
+      <Field label="What to check" hint={selectedCheckType?.hint}>
+        {(id) => (
+          <Select
+            value={checkType}
+            onValueChange={(v) => {
+              setCheckType(v as typeof checkType);
+              setTriggerType("change");
+            }}
+          >
+            <SelectTrigger id={id}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FILE_WATCH_CHECK_TYPES.map((c) => (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
 
       {checkType === "folder_latest" && (
         <>
-          <Alert severity="warning" icon={<TerminalIcon fontSize="small" />} sx={{ py: 0.5 }}>
+          <Banner tone="warning">
             This check uses <code>system.run</code>. Make sure{" "}
             <strong>EnableRemoteCommands=1</strong> is set in the Zabbix agent config.
-          </Alert>
-          <TextField
-            select
-            size="small"
-            label="Host OS"
-            value={folderOs}
-            onChange={(e) => setFolderOs(e.target.value as "linux" | "windows")}
-          >
-            <MenuItem value="linux">Linux / macOS (bash + find)</MenuItem>
-            <MenuItem value="windows">Windows (PowerShell)</MenuItem>
-          </TextField>
+          </Banner>
+          <Field label="Host OS">
+            {(id) => (
+              <Select value={folderOs} onValueChange={(v) => setFolderOs(v as "linux" | "windows")}>
+                <SelectTrigger id={id}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="linux">Linux / macOS (bash + find)</SelectItem>
+                  <SelectItem value="windows">Windows (PowerShell)</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
         </>
       )}
 
       <TextField
-        size="small"
         label="Item name (optional)"
         value={itemName}
-        onChange={(e) => setItemName(e.target.value)}
+        onChange={setItemName}
         placeholder="Leave blank for auto-generated name"
       />
 
@@ -692,92 +686,97 @@ export const FileWatchPanel = ({ hosts, hostsLoading, showToast, onSuccess }: Pa
         withUnits={false}
       />
 
-      <Divider />
+      <Separator />
 
       {checkType !== "folder_latest" && (
-        <FormControlLabel
-          control={
-            <Switch checked={createTrigger} onChange={(_, v) => setCreateTrigger(v)} size="small" />
-          }
-          label={<Typography variant="body2">Auto-create trigger</Typography>}
+        <SwitchRow
+          checked={createTrigger}
+          onChange={setCreateTrigger}
+          label="Auto-create trigger"
         />
       )}
 
       {createTrigger && checkType !== "folder_latest" && (
-        <Stack spacing={2}>
+        <div className="flex flex-col gap-4">
           {checkType === "mtime" && (
-            <TextField
-              select
-              size="small"
-              label="Trigger type"
-              value={triggerType}
-              onChange={(e) => setTriggerType(e.target.value as "change" | "age")}
-            >
-              <MenuItem value="change">
-                <Box>
-                  <Typography variant="body2">File changed — fires when mtime changes</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem value="age">
-                <Box>
-                  <Typography variant="body2">
-                    File too old — fires when not updated in X minutes
-                  </Typography>
-                </Box>
-              </MenuItem>
-            </TextField>
+            <Field label="Trigger type">
+              {(id) => (
+                <Select
+                  value={triggerType}
+                  onValueChange={(v) => setTriggerType(v as "change" | "age")}
+                >
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="change">File changed — fires when mtime changes</SelectItem>
+                    <SelectItem value="age">
+                      File too old — fires when not updated in X minutes
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
           )}
           {triggerType === "age" && checkType === "mtime" && (
-            <TextField
-              slotProps={{ htmlInput: { min: 1 } }}
-              size="small"
-              label="Max age (minutes)"
-              type="number"
-              value={maxAgeMinutes}
-              onChange={(e) => setMaxAgeMinutes(Number(e.target.value))}
-            />
+            <Field label="Max age (minutes)">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="number"
+                  min={1}
+                  value={maxAgeMinutes}
+                  onChange={(e) => setMaxAgeMinutes(Number(e.target.value))}
+                />
+              )}
+            </Field>
           )}
           <TextField
-            size="small"
             label="Trigger name"
             value={triggerName}
-            onChange={(e) => setTriggerName(e.target.value)}
+            onChange={setTriggerName}
             placeholder={
               triggerType === "age"
                 ? `File not updated in ${maxAgeMinutes}m: ${filePath || "/path/to/file"} on {HOST.NAME}`
                 : `File changed: ${filePath || "/path/to/file"} on {HOST.NAME}`
             }
-            helperText="Leave blank to use the default name above"
+            hint="Leave blank to use the default name above"
           />
-          <TextField
-            select
-            size="small"
-            label="Severity"
-            value={triggerPriority}
-            onChange={(e) => setTriggerPriority(Number(e.target.value))}
-          >
-            {severities.map((s) => (
-              <MenuItem key={s.value} value={s.value}>
-                {s.label}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Stack>
+          <Field label="Severity">
+            {(id) => (
+              <Select
+                value={String(triggerPriority)}
+                onValueChange={(v) => setTriggerPriority(Number(v))}
+              >
+                <SelectTrigger id={id}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {severities.map((s) => (
+                    <SelectItem key={s.value} value={String(s.value)}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+        </div>
       )}
 
-      <Box>
-        <Button variant="contained" color="secondary" onClick={onSubmit} disabled={isDisabled}>
+      <div>
+        <Button onClick={onSubmit} disabled={isDisabled}>
           {saving ? (
             <>
-              <CircularProgress size={16} sx={{ mr: 1 }} />
+              <Loader2 className="size-4 animate-spin" />
               Adding…
             </>
           ) : (
             "Add item"
           )}
         </Button>
-      </Box>
+      </div>
       <InlineItemsList hostname={hostname} />
-    </Stack>
+    </div>
   );
 };

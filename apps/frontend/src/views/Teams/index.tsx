@@ -1,36 +1,31 @@
 "use client";
 
-import AddIcon from "@mui/icons-material/Add";
-import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
-import SwapVertIcon from "@mui/icons-material/SwapVert";
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControl,
-  FormControlLabel,
-  Grid,
-  InputLabel,
-  MenuItem,
-  Select,
-  type SelectChangeEvent,
-  Snackbar,
-  Stack,
-  Tab,
-  Tabs,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { ArrowLeftRight, Loader2, Plus, UserPlus } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { StatTicker } from "@/components/ui/stat-ticker";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 import {
   api,
   type Host,
@@ -39,14 +34,16 @@ import {
   type TeamUser,
   type UserRow,
 } from "../../app/api";
+import type { PortalRole } from "../../app/api/portalRoles";
 import { ConfirmDelete } from "../../app/components/ConfirmDelete";
-import { StatTicker } from "../../app/components/StatTicker";
-import { useAuth } from "../../app/context/AuthContext";
+import { useAuth, useCan } from "../../app/context/AuthContext";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { useSync } from "../../app/context/SyncContext";
-import { FilterSearchField } from "../../components/FilterBar";
+import { useRoleDirectory } from "../Roles/useRoleDirectory";
+import { CreateTeamWizard } from "./CreateTeamWizard";
 import { GroupOrderDialog } from "./GroupOrderDialog";
 import { TeamCard } from "./TeamCard";
+import { TeamsIntro, TeamsIntroButton, useTeamsIntro } from "./TeamsIntro";
 
 type Snack = { msg: string; sev: "success" | "error" };
 
@@ -131,6 +128,39 @@ const buildGroupHostMap = (
   return groupHostMap;
 };
 
+// Shared "checkbox select row" look — wraps a real Checkbox, so the row
+// itself must stay a non-button element (see RolePicker.tsx for the same
+// button-in-button constraint).
+const SelectRow = ({
+  checked,
+  onToggle,
+  children,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) => (
+  // biome-ignore lint/a11y/useSemanticElements: wraps a real Checkbox <button>
+  <div
+    role="button"
+    tabIndex={0}
+    onClick={onToggle}
+    onKeyDown={(e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onToggle();
+      }
+    }}
+    className={cn(
+      "flex cursor-pointer items-center gap-2 border-b border-border px-2 py-1.5 last:border-0",
+      checked ? "bg-accent-soft" : "hover:bg-surface-raised",
+    )}
+  >
+    <Checkbox checked={checked} />
+    {children}
+  </div>
+);
+
 const MemberRow = ({
   u,
   checked,
@@ -143,91 +173,27 @@ const MemberRow = ({
   const label = u.display_name?.trim() || u.username;
   const showUsername = label !== u.username;
   return (
-    <Box
-      onClick={onToggle}
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        px: 1,
-        py: 0.75,
-        cursor: "pointer",
-        bgcolor: checked ? "action.selected" : "transparent",
-        "&:hover": { bgcolor: checked ? "action.selected" : "action.hover" },
-        "&:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
-      }}
-    >
-      <Checkbox checked={checked} size="small" disableRipple sx={{ p: 0.5 }} />
-      <Box sx={{ flex: 1, ml: 0.5 }}>
-        <Typography variant="body2" sx={{ fontSize: "0.83rem", fontWeight: 500 }}>
-          {label}
-        </Typography>
+    <SelectRow checked={checked} onToggle={onToggle}>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[0.83rem] font-medium text-text">{label}</p>
         {(showUsername || u.team_name) && (
-          <Typography variant="caption" color="text.secondary">
+          <p className="truncate text-xs text-text-muted">
             {showUsername ? u.username : ""}
             {showUsername && u.team_name ? " · " : ""}
             {u.team_name ?? ""}
-          </Typography>
+          </p>
         )}
-      </Box>
-      <Box sx={{ display: "flex", gap: 0.5 }}>
+      </div>
+      <div className="flex shrink-0 gap-1">
         {(u.roles ?? []).map((r) => (
-          <Chip
-            key={r}
-            label={r}
-            size="small"
-            variant="outlined"
-            sx={{ height: 18, fontSize: "0.6rem" }}
-          />
+          <Badge key={r} variant="neutral">
+            {r}
+          </Badge>
         ))}
-      </Box>
-    </Box>
+      </div>
+    </SelectRow>
   );
 };
-
-const CreateTeamDialog = ({
-  open,
-  onClose,
-  teamName,
-  setTeamName,
-  teamDesc,
-  setTeamDesc,
-  onCreate,
-}: {
-  open: boolean;
-  onClose: () => void;
-  teamName: string;
-  setTeamName: (v: string) => void;
-  teamDesc: string;
-  setTeamDesc: (v: string) => void;
-  onCreate: () => void;
-}) => (
-  <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle>New Team</DialogTitle>
-    <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "16px !important" }}>
-      <TextField
-        label="Team name"
-        value={teamName}
-        onChange={(e) => setTeamName(e.target.value)}
-        fullWidth
-        autoFocus
-      />
-      <TextField
-        label="Description (optional)"
-        value={teamDesc}
-        onChange={(e) => setTeamDesc(e.target.value)}
-        fullWidth
-        multiline
-        rows={2}
-      />
-    </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onCreate} disabled={!teamName.trim()}>
-        Create
-      </Button>
-    </DialogActions>
-  </Dialog>
-);
 
 const RoleOptionRow = ({
   r,
@@ -240,39 +206,31 @@ const RoleOptionRow = ({
   inherited: boolean;
   onToggle: () => void;
 }) => (
-  <Box
+  // biome-ignore lint/a11y/useSemanticElements: wraps a real Checkbox <button>
+  <div
+    role="button"
+    tabIndex={0}
     onClick={onToggle}
-    sx={{
-      display: "flex",
-      alignItems: "flex-start",
-      gap: 1.5,
-      px: 1.5,
-      py: 1,
-      border: "1px solid",
-      borderColor: selected ? "primary.main" : "divider",
-      backgroundColor: selected ? "action.selected" : "transparent",
-      cursor: "pointer",
-      transition: "border-color 0.15s ease, background-color 0.15s ease",
-      "&:hover": { backgroundColor: selected ? "action.selected" : "action.hover" },
+    onKeyDown={(e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onToggle();
+      }
     }}
+    className={cn(
+      "flex cursor-pointer items-start gap-2.5 rounded-[var(--radius-sm)] border px-3 py-2 transition-colors",
+      selected ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-raised",
+    )}
   >
-    <Checkbox checked={selected} size="small" sx={{ p: 0, mt: 0.1 }} disableRipple />
-    <Box sx={{ flex: 1 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-          {r.label}
-        </Typography>
-        {inherited && (
-          <Typography variant="caption" color="text.secondary">
-            inherited
-          </Typography>
-        )}
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.4 }}>
-        {r.description}
-      </Typography>
-    </Box>
-  </Box>
+    <Checkbox checked={selected} className="mt-0.5" />
+    <div className="flex-1">
+      <div className="flex items-center gap-1.5">
+        <p className="text-sm font-semibold leading-tight text-text">{r.label}</p>
+        {inherited && <span className="text-xs text-text-faint">inherited</span>}
+      </div>
+      <p className="text-xs leading-snug text-text-muted">{r.description}</p>
+    </div>
+  </div>
 );
 
 const CreateUserDialog = ({
@@ -308,72 +266,71 @@ const CreateUserDialog = ({
   setUserTeamId: (id: number | "") => void;
   onCreate: () => void;
 }) => (
-  <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle>New User</DialogTitle>
-    <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "16px !important" }}>
-      <TextField
-        label="Username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-        fullWidth
-        autoFocus
-      />
-      <TextField
-        label="Password"
-        type="password"
-        value={userPassword}
-        onChange={({ target: { value } }) => setUserPassword(value)}
-        fullWidth
-      />
-      <TextField
-        label="Email (optional)"
-        value={userEmail}
-        onChange={({ target: { value } }) => setUserEmail(value)}
-        fullWidth
-      />
-      <Box>
-        <Typography
-          variant="caption"
-          sx={{ color: "text.secondary", fontWeight: 500, mb: 1, display: "block" }}
-        >
-          Roles — select one or more
-        </Typography>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
-          {ROLE_OPTIONS.filter((r) => grantableRoles(currentUserRoles).has(r.value)).map((r) => (
-            <RoleOptionRow
-              key={r.value}
-              r={r}
-              selected={userRoles.includes(r.value)}
-              inherited={isInherited(r.value, userRoles)}
-              onToggle={() => setUserRoles((prev) => cascadeSelect(prev, r.value))}
-            />
-          ))}
-        </Box>
-      </Box>
-      <FormControl fullWidth>
-        <InputLabel>Team (optional)</InputLabel>
-        <Select
-          value={userTeamId}
-          label="Team (optional)"
-          onChange={(e: SelectChangeEvent<number | "">) =>
-            setUserTeamId(e.target.value as number | "")
-          }
-        >
-          <MenuItem value="">— No team —</MenuItem>
-          {teams.map((t: Team) => (
-            <MenuItem key={t.id} value={t.id}>
-              {t.name}
-            </MenuItem>
-          ))}
-        </Select>
-      </FormControl>
+  <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-xs">
+      <DialogHeader>
+        <DialogTitle>New User</DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label>Username</Label>
+          <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Password</Label>
+          <Input
+            type="password"
+            value={userPassword}
+            onChange={({ target: { value } }) => setUserPassword(value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Email (optional)</Label>
+          <Input value={userEmail} onChange={({ target: { value } }) => setUserEmail(value)} />
+        </div>
+        <div>
+          <Label className="mb-1.5 block">Roles — select one or more</Label>
+          <div className="flex flex-col gap-1.5">
+            {ROLE_OPTIONS.filter((r) => grantableRoles(currentUserRoles).has(r.value)).map((r) => (
+              <RoleOptionRow
+                key={r.value}
+                r={r}
+                selected={userRoles.includes(r.value)}
+                inherited={isInherited(r.value, userRoles)}
+                onToggle={() => setUserRoles((prev) => cascadeSelect(prev, r.value))}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>Team (optional)</Label>
+          <Select
+            value={userTeamId === "" ? "__none__" : String(userTeamId)}
+            onValueChange={(v) => setUserTeamId(v === "__none__" ? "" : Number(v))}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">— No team —</SelectItem>
+              {teams.map((t: Team) => (
+                <SelectItem key={t.id} value={String(t.id)}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onCreate} disabled={!username.trim()}>
+          Create
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onCreate} disabled={!username.trim()}>
-        Create
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -398,43 +355,44 @@ const AddMemberDialog = ({
   onClose: () => void;
   onAdd: () => void;
 }) => (
-  <Dialog open={addMemberDialogTeamId !== null} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle>
-      Add Member{selectedMembers.length > 0 ? ` (${selectedMembers.length} selected)` : ""} —{" "}
-      {addMemberTeam?.name}
-    </DialogTitle>
-    <DialogContent sx={{ pt: "12px !important", pb: 0 }}>
+  <Dialog open={addMemberDialogTeamId !== null} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-xs">
+      <DialogHeader>
+        <DialogTitle>
+          Add Member{selectedMembers.length > 0 ? ` (${selectedMembers.length} selected)` : ""} —{" "}
+          {addMemberTeam?.name}
+        </DialogTitle>
+      </DialogHeader>
       {addableUsers.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-          All users are already members of this team.
-        </Typography>
+        <p className="py-4 text-sm text-text-muted">All users are already members of this team.</p>
       ) : (
         <>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
-            <FilterSearchField
+          <div className="mb-2 flex items-center gap-2">
+            <Input
               placeholder="Search users…"
               value={memberSearch}
-              onChange={setMemberSearch}
+              onChange={(e) => setMemberSearch(e.target.value)}
+              className="flex-1"
             />
-            <Button size="small" onClick={() => setSelectedMembers(addableUsers.map((u) => u.id))}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="normal-case"
+              onClick={() => setSelectedMembers(addableUsers.map((u) => u.id))}
+            >
               All
             </Button>
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
+              className="normal-case"
               onClick={() => setSelectedMembers([])}
               disabled={selectedMembers.length === 0}
             >
               Clear
             </Button>
-          </Stack>
-          <Box
-            sx={{
-              maxHeight: 320,
-              overflowY: "auto",
-              border: "1px solid",
-              borderColor: "divider",
-            }}
-          >
+          </div>
+          <div className="ov-scrollbar max-h-[320px] overflow-y-auto rounded-[var(--radius-sm)] border border-border">
             {addableUsers
               .filter((u) => {
                 const q = memberSearch.toLowerCase();
@@ -456,16 +414,18 @@ const AddMemberDialog = ({
                   }
                 />
               ))}
-          </Box>
+          </div>
         </>
       )}
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onAdd} disabled={selectedMembers.length === 0}>
+          Add {selectedMembers.length > 0 ? `(${selectedMembers.length})` : ""}
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onAdd} disabled={selectedMembers.length === 0}>
-        Add {selectedMembers.length > 0 ? `(${selectedMembers.length})` : ""}
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -480,68 +440,33 @@ const HostSelectRow = ({
   otherTeams: string[];
   onToggle: () => void;
 }) => (
-  <Box
-    onClick={onToggle}
-    sx={{
-      display: "flex",
-      alignItems: "center",
-      px: 1,
-      py: 0.5,
-      cursor: "pointer",
-      bgcolor: checked ? "action.selected" : "transparent",
-      "&:hover": { bgcolor: "action.hover" },
-      "&:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
-    }}
-  >
-    <Checkbox checked={checked} size="small" disableRipple sx={{ p: 0.5 }} />
-    <Box sx={{ ml: 0.5 }}>
-      <Typography variant="body2" sx={{ fontSize: "0.83rem", fontWeight: 500 }}>
-        {h.host}
-      </Typography>
+  <SelectRow checked={checked} onToggle={onToggle}>
+    <div>
+      <p className="text-[0.83rem] font-medium text-text">{h.host}</p>
       {otherTeams.length > 0 && (
-        <Typography variant="caption" color="text.secondary">
-          also on {otherTeams.join(", ")}
-        </Typography>
+        <p className="text-xs text-text-muted">also on {otherTeams.join(", ")}</p>
       )}
-    </Box>
-  </Box>
+    </div>
+  </SelectRow>
 );
 
 const GroupSelectRow = ({
-  gid,
   g,
   checked,
   onToggle,
 }: {
-  gid: string;
   g: GroupEntry;
   checked: boolean;
   onToggle: () => void;
 }) => (
-  <Box
-    onClick={onToggle}
-    sx={{
-      display: "flex",
-      alignItems: "center",
-      px: 1,
-      py: 0.5,
-      cursor: "pointer",
-      bgcolor: checked ? "action.selected" : "transparent",
-      "&:hover": { bgcolor: "action.hover" },
-      "&:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
-    }}
-    key={gid}
-  >
-    <Checkbox checked={checked} size="small" disableRipple sx={{ p: 0.5 }} />
-    <Box sx={{ ml: 0.5, flex: 1 }}>
-      <Typography variant="body2" sx={{ fontSize: "0.83rem", fontWeight: 500 }}>
-        {g.name}
-      </Typography>
-      <Typography variant="caption" color="text.secondary">
+  <SelectRow checked={checked} onToggle={onToggle}>
+    <div className="flex-1">
+      <p className="text-[0.83rem] font-medium text-text">{g.name}</p>
+      <p className="text-xs text-text-muted">
         {g.hosts.length} server{g.hosts.length !== 1 ? "s" : ""}
-      </Typography>
-    </Box>
-  </Box>
+      </p>
+    </div>
+  </SelectRow>
 );
 
 const AssignHostsTab = ({
@@ -562,29 +487,17 @@ const AssignHostsTab = ({
   assignDialogTeamId: number | null;
 }) => {
   if (assignableHosts.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-        All servers are already on this team.
-      </Typography>
-    );
+    return <p className="py-4 text-sm text-text-muted">All servers are already on this team.</p>;
   }
   return (
     <>
-      <FilterSearchField
-        fullWidth
+      <Input
         placeholder="Search servers…"
         value={hostSearch}
-        onChange={setHostSearch}
-        sx={{ mb: 1 }}
+        onChange={(e) => setHostSearch(e.target.value)}
+        className="mb-2"
       />
-      <Box
-        sx={{
-          maxHeight: 280,
-          overflowY: "auto",
-          border: "1px solid",
-          borderColor: "divider",
-        }}
-      >
+      <div className="ov-scrollbar max-h-[280px] overflow-y-auto rounded-[var(--radius-sm)] border border-border">
         {assignableHosts
           .filter((h) => h.host.toLowerCase().includes(hostSearch.toLowerCase()))
           .map((h) => (
@@ -602,23 +515,27 @@ const AssignHostsTab = ({
               }
             />
           ))}
-      </Box>
-      <Box sx={{ display: "flex", justifyContent: "space-between", mt: 1, mb: 0.5 }}>
+      </div>
+      <div className="mt-1.5 flex justify-between">
         <Button
-          size="small"
+          variant="outline"
+          size="sm"
+          className="normal-case"
           onClick={() => setSelectedHosts(assignableHosts.map((h) => h.host))}
           disabled={selectedHosts.length === assignableHosts.length}
         >
           Select all
         </Button>
         <Button
-          size="small"
+          variant="outline"
+          size="sm"
+          className="normal-case"
           onClick={() => setSelectedHosts([])}
           disabled={selectedHosts.length === 0}
         >
           Clear
         </Button>
-      </Box>
+      </div>
     </>
   );
 };
@@ -637,35 +554,22 @@ const AssignGroupsTab = ({
   setSelectedGroups: Dispatch<SetStateAction<string[]>>;
 }) => {
   if (assignableGroups.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-        No host groups with unassigned servers.
-      </Typography>
-    );
+    return <p className="py-4 text-sm text-text-muted">No host groups with unassigned servers.</p>;
   }
   return (
     <>
-      <FilterSearchField
-        fullWidth
+      <Input
         placeholder="Search groups…"
         value={groupSearch}
-        onChange={setGroupSearch}
-        sx={{ mb: 1 }}
+        onChange={(e) => setGroupSearch(e.target.value)}
+        className="mb-2"
       />
-      <Box
-        sx={{
-          maxHeight: 280,
-          overflowY: "auto",
-          border: "1px solid",
-          borderColor: "divider",
-        }}
-      >
+      <div className="ov-scrollbar max-h-[280px] overflow-y-auto rounded-[var(--radius-sm)] border border-border">
         {assignableGroups
           .filter(([, g]) => g.name.toLowerCase().includes(groupSearch.toLowerCase()))
           .map(([gid, g]) => (
             <GroupSelectRow
               key={gid}
-              gid={gid}
               g={g}
               checked={selectedGroups.includes(gid)}
               onToggle={() =>
@@ -675,23 +579,27 @@ const AssignGroupsTab = ({
               }
             />
           ))}
-      </Box>
-      <Box sx={{ display: "flex", justifyContent: "space-between", mt: 1, mb: 0.5 }}>
+      </div>
+      <div className="mt-1.5 flex justify-between">
         <Button
-          size="small"
+          variant="outline"
+          size="sm"
+          className="normal-case"
           onClick={() => setSelectedGroups(assignableGroups.map(([gid]) => gid))}
           disabled={selectedGroups.length === assignableGroups.length}
         >
           Select all
         </Button>
         <Button
-          size="small"
+          variant="outline"
+          size="sm"
+          className="normal-case"
           onClick={() => setSelectedGroups([])}
           disabled={selectedGroups.length === 0}
         >
           Clear
         </Button>
-      </Box>
+      </div>
     </>
   );
 };
@@ -733,61 +641,62 @@ const AssignHostsDialog = ({
   teams: Team[];
   onAssign: () => void;
 }) => (
-  <Dialog open={assignDialogTeamId !== null} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle>
-      Assign Servers
-      {selectedHosts.length + selectedGroups.length > 0 && (
-        <Typography component="span" variant="body2" color="primary.main" sx={{ ml: 1 }}>
-          (
-          {selectedHosts.length +
-            selectedGroups.reduce(
-              (s: number, gid: string) => s + (groupHostMap[gid]?.hosts.length ?? 0),
-              0,
-            )}{" "}
-          hosts)
-        </Typography>
-      )}
-    </DialogTitle>
-    <DialogContent sx={{ pt: "4px !important", pb: 0 }}>
-      <Tabs
-        value={assignMode}
-        onChange={(_e, v: "hosts" | "groups") => setAssignMode(v)}
-        sx={{ mb: 1.5, borderBottom: 1, borderColor: "divider" }}
-      >
-        <Tab label="Individual Hosts" value="hosts" sx={{ fontSize: "0.8rem", minHeight: 40 }} />
-        <Tab label="Host Groups" value="groups" sx={{ fontSize: "0.8rem", minHeight: 40 }} />
+  <Dialog open={assignDialogTeamId !== null} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-xs">
+      <DialogHeader>
+        <DialogTitle>
+          Assign Servers
+          {selectedHosts.length + selectedGroups.length > 0 && (
+            <span className="ml-1.5 text-sm font-normal text-accent">
+              (
+              {selectedHosts.length +
+                selectedGroups.reduce(
+                  (s: number, gid: string) => s + (groupHostMap[gid]?.hosts.length ?? 0),
+                  0,
+                )}{" "}
+              hosts)
+            </span>
+          )}
+        </DialogTitle>
+      </DialogHeader>
+      <Tabs value={assignMode} onValueChange={(v) => setAssignMode(v as "hosts" | "groups")}>
+        <TabsList>
+          <TabsTrigger value="hosts">Individual Hosts</TabsTrigger>
+          <TabsTrigger value="groups">Host Groups</TabsTrigger>
+        </TabsList>
+        <TabsContent value="hosts">
+          <AssignHostsTab
+            assignableHosts={assignableHosts}
+            hostSearch={hostSearch}
+            setHostSearch={setHostSearch}
+            selectedHosts={selectedHosts}
+            setSelectedHosts={setSelectedHosts}
+            teams={teams}
+            assignDialogTeamId={assignDialogTeamId}
+          />
+        </TabsContent>
+        <TabsContent value="groups">
+          <AssignGroupsTab
+            assignableGroups={assignableGroups}
+            groupSearch={groupSearch}
+            setGroupSearch={setGroupSearch}
+            selectedGroups={selectedGroups}
+            setSelectedGroups={setSelectedGroups}
+          />
+        </TabsContent>
       </Tabs>
-
-      {assignMode === "hosts" ? (
-        <AssignHostsTab
-          assignableHosts={assignableHosts}
-          hostSearch={hostSearch}
-          setHostSearch={setHostSearch}
-          selectedHosts={selectedHosts}
-          setSelectedHosts={setSelectedHosts}
-          teams={teams}
-          assignDialogTeamId={assignDialogTeamId}
-        />
-      ) : (
-        <AssignGroupsTab
-          assignableGroups={assignableGroups}
-          groupSearch={groupSearch}
-          setGroupSearch={setGroupSearch}
-          selectedGroups={selectedGroups}
-          setSelectedGroups={setSelectedGroups}
-        />
-      )}
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          onClick={onAssign}
+          disabled={selectedHosts.length === 0 && selectedGroups.length === 0}
+        >
+          Assign
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button
-        variant="contained"
-        onClick={onAssign}
-        disabled={selectedHosts.length === 0 && selectedGroups.length === 0}
-      >
-        Assign
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -800,24 +709,9 @@ const LinkGroupSelectRow = ({
   checked: boolean;
   onToggle: () => void;
 }) => (
-  <FormControlLabel
-    sx={{
-      m: 0,
-      pl: 1,
-      pr: 1.5,
-      py: 0.25,
-      display: "flex",
-      bgcolor: checked ? "action.selected" : "transparent",
-      "&:hover": { bgcolor: "action.hover" },
-      "&:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
-    }}
-    control={<Checkbox checked={checked} onChange={onToggle} size="small" />}
-    label={
-      <Typography variant="body2" sx={{ fontSize: "0.83rem", fontWeight: 500 }}>
-        {group.name}
-      </Typography>
-    }
-  />
+  <SelectRow checked={checked} onToggle={onToggle}>
+    <p className="flex-1 text-[0.83rem] font-medium text-text">{group.name}</p>
+  </SelectRow>
 );
 
 const AssignGroupsToTeamDialog = ({
@@ -845,36 +739,28 @@ const AssignGroupsToTeamDialog = ({
     g.name.toLowerCase().includes(search.toLowerCase()),
   );
   return (
-    <Dialog open={teamId !== null} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>
-        Assign Host Groups{teamName ? ` — ${teamName}` : ""}
-        {selectedGroups.length > 0 && (
-          <Typography component="span" variant="body2" color="primary.main" sx={{ ml: 1 }}>
-            ({selectedGroups.length})
-          </Typography>
-        )}
-      </DialogTitle>
-      <DialogContent sx={{ pt: "4px !important" }}>
-        <FilterSearchField
-          fullWidth
+    <Dialog open={teamId !== null} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xs">
+        <DialogHeader>
+          <DialogTitle>
+            Assign Host Groups{teamName ? ` — ${teamName}` : ""}
+            {selectedGroups.length > 0 && (
+              <span className="ml-1.5 text-sm font-normal text-accent">
+                ({selectedGroups.length})
+              </span>
+            )}
+          </DialogTitle>
+        </DialogHeader>
+        <Input
           placeholder="Search groups…"
           value={search}
-          onChange={setSearch}
-          sx={{ mb: 1 }}
+          onChange={(e) => setSearch(e.target.value)}
+          className="mb-2"
         />
         {assignableGroups.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-            No other host groups available to link.
-          </Typography>
+          <p className="py-4 text-sm text-text-muted">No other host groups available to link.</p>
         ) : (
-          <Box
-            sx={{
-              maxHeight: 280,
-              overflowY: "auto",
-              border: "1px solid",
-              borderColor: "divider",
-            }}
-          >
+          <div className="ov-scrollbar max-h-[280px] overflow-y-auto rounded-[var(--radius-sm)] border border-border">
             {filtered.map((g) => (
               <LinkGroupSelectRow
                 key={g.groupid}
@@ -887,33 +773,39 @@ const AssignGroupsToTeamDialog = ({
                 }
               />
             ))}
-          </Box>
+          </div>
         )}
         {assignableGroups.length > 0 && (
-          <Box sx={{ display: "flex", justifyContent: "space-between", mt: 1, mb: 0.5 }}>
+          <div className="mt-1.5 flex justify-between">
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
+              className="normal-case"
               onClick={() => setSelectedGroups(assignableGroups.map((g) => g.name))}
               disabled={selectedGroups.length === assignableGroups.length}
             >
               Select all
             </Button>
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
+              className="normal-case"
               onClick={() => setSelectedGroups([])}
               disabled={selectedGroups.length === 0}
             >
               Clear
             </Button>
-          </Box>
+          </div>
         )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={onAssign} disabled={selectedGroups.length === 0}>
+            Assign
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={onAssign} disabled={selectedGroups.length === 0}>
-          Assign
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 };
@@ -931,24 +823,29 @@ const ChangePasswordDialog = ({
   onClose: () => void;
   onSave: () => void;
 }) => (
-  <Dialog open={changePwUser !== null} onClose={onClose} fullWidth maxWidth="xs">
-    <DialogTitle>Change Password — {changePwUser?.username}</DialogTitle>
-    <DialogContent sx={{ pt: "16px !important" }}>
-      <TextField
-        label="New password"
-        type="password"
-        value={newPw}
-        onChange={({ target: { value } }) => setNewPw(value)}
-        fullWidth
-        autoFocus
-      />
+  <Dialog open={changePwUser !== null} onOpenChange={(v) => !v && onClose()}>
+    <DialogContent className="max-w-xs">
+      <DialogHeader>
+        <DialogTitle>Change Password — {changePwUser?.username}</DialogTitle>
+      </DialogHeader>
+      <div className="flex flex-col gap-1.5">
+        <Label>New password</Label>
+        <Input
+          type="password"
+          value={newPw}
+          onChange={({ target: { value } }) => setNewPw(value)}
+          autoFocus
+        />
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={onSave} disabled={!newPw.trim()}>
+          Update
+        </Button>
+      </DialogFooter>
     </DialogContent>
-    <DialogActions>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="contained" onClick={onSave} disabled={!newPw.trim()}>
-        Update
-      </Button>
-    </DialogActions>
   </Dialog>
 );
 
@@ -958,71 +855,53 @@ const TeamsHeader = ({
   onNewUser,
   onNewTeam,
   onGroupOrder,
+  onShowIntro,
 }: {
   isAdmin: boolean;
   isSuperadmin: boolean;
   onNewUser: () => void;
   onNewTeam: () => void;
   onGroupOrder: () => void;
+  /** Set only while the explainer box is hidden; renders the "i" button that brings it back. */
+  onShowIntro?: () => void;
 }) => (
-  <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 2 }}>
-    <Box>
-      <Typography variant="subtitle1">Teams</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+  <div className="mb-4 flex items-start justify-between">
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight text-text">Teams</h1>
+      <p className="mt-0.5 text-sm text-text-muted">
         Manage teams, assign users, and control host access.
-      </Typography>
-    </Box>
-    <Box sx={{ display: "flex", gap: 1 }}>
+      </p>
+    </div>
+    <div className="flex items-center gap-2">
+      {onShowIntro && <TeamsIntroButton onClick={onShowIntro} />}
       {isAdmin && (
-        <Button variant="outlined" startIcon={<SwapVertIcon />} onClick={onGroupOrder} size="small">
+        <Button variant="outline" size="sm" className="normal-case" onClick={onGroupOrder}>
+          <ArrowLeftRight className="size-3.5" />
           Group Order
         </Button>
       )}
       {isAdmin && (
-        <Button
-          variant="outlined"
-          startIcon={<PersonAddOutlinedIcon />}
-          onClick={onNewUser}
-          size="small"
-        >
+        <Button variant="outline" size="sm" className="normal-case" onClick={onNewUser}>
+          <UserPlus className="size-3.5" />
           New User
         </Button>
       )}
       {isSuperadmin && (
-        <Button variant="contained" startIcon={<AddIcon />} onClick={onNewTeam} size="small">
+        <Button size="sm" className="normal-case" onClick={onNewTeam}>
+          <Plus className="size-3.5" />
           New Team
         </Button>
       )}
-    </Box>
-  </Box>
-);
-
-const TeamsStats = ({
-  teamsCount,
-  usersCount,
-  assignedCount,
-  unassignedCount,
-}: {
-  teamsCount: number;
-  usersCount: number;
-  assignedCount: number;
-  unassignedCount: number;
-}) => (
-  <StatTicker
-    sx={{ mb: 3 }}
-    stats={[
-      { label: "Teams", value: teamsCount },
-      { label: "Users", value: usersCount },
-      { label: "Assigned servers", value: assignedCount },
-      { label: "Unassigned servers", value: unassignedCount },
-    ]}
-  />
+    </div>
+  </div>
 );
 
 const TeamCardsGrid = ({
   teams,
   isSuperadmin,
   isAdmin,
+  roleLabel,
+  customRoles,
   currentUserTeamId,
   onDeleteTeam,
   onRemoveFromTeam,
@@ -1039,6 +918,8 @@ const TeamCardsGrid = ({
   teams: Team[];
   isSuperadmin: boolean;
   isAdmin: boolean;
+  roleLabel: (key: string) => string;
+  customRoles: PortalRole[];
   currentUserTeamId: number | null | undefined;
   onDeleteTeam: (id: number) => void;
   onRemoveFromTeam: (userId: number, teamId: number) => void;
@@ -1051,13 +932,21 @@ const TeamCardsGrid = ({
   onRolesUpdated: () => void;
   showToast: (msg: string, sev: "success" | "error") => void;
   linkedGroupsByTeam: Record<number, string[]>;
-}) => (
-  <Grid container spacing={3}>
-    {teams.map((team) => (
-      <Grid size={{ xs: 12, md: 6, xl: 4 }} key={team.id}>
+}) =>
+  teams.length === 0 ? (
+    <p className="py-12 text-center text-sm text-text-faint">
+      No teams yet. Create one to get started.
+    </p>
+  ) : (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {teams.map((team) => (
         <TeamCard
+          key={team.id}
           team={team}
           canManage={isSuperadmin || (isAdmin && currentUserTeamId === team.id)}
+          actorIsRoot={isSuperadmin}
+          roleLabel={roleLabel}
+          customRoles={customRoles}
           canDeleteTeam={isSuperadmin}
           onDeleteTeam={onDeleteTeam}
           onRemoveFromTeam={onRemoveFromTeam}
@@ -1074,37 +963,24 @@ const TeamCardsGrid = ({
           showToast={showToast}
           linkedGroups={linkedGroupsByTeam[team.id] ?? []}
         />
-      </Grid>
-    ))}
-
-    {teams.length === 0 && (
-      <Grid size={{ xs: 12 }}>
-        <Typography color="text.secondary" sx={{ py: 6, textAlign: "center" }}>
-          No teams yet. Create one to get started.
-        </Typography>
-      </Grid>
-    )}
-  </Grid>
-);
+      ))}
+    </div>
+  );
 
 const UnassignedServersSection = ({ unassignedHosts }: { unassignedHosts: Host[] }) => (
-  <Box sx={{ mt: 4 }}>
-    <Divider sx={{ mb: 2 }} />
-    <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
+  <div className="mt-6">
+    <div className="mb-3 h-px bg-border" />
+    <p className="mb-2 text-sm font-semibold text-text-muted">
       Unassigned servers ({unassignedHosts.length})
-    </Typography>
-    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+    </p>
+    <div className="flex flex-wrap gap-1.5">
       {unassignedHosts.map((h) => (
-        <Chip
-          key={h.hostid}
-          label={h.host}
-          size="small"
-          variant="outlined"
-          color={h.status === "0" ? "success" : "default"}
-        />
+        <Badge key={h.hostid} variant={h.status === "0" ? "success" : "neutral"}>
+          {h.host}
+        </Badge>
       ))}
-    </Box>
-  </Box>
+    </div>
+  </div>
 );
 
 export const Teams = () => {
@@ -1132,9 +1008,13 @@ export const Teams = () => {
   // ── Form state ───────────────────────────────────────────────────────
   const [teamName, setTeamName] = useState("");
   const [teamDesc, setTeamDesc] = useState("");
+  const [creatingTeam, setCreatingTeam] = useState(false);
   const { user: currentUser } = useAuth();
+  const can = useCan();
+  const { customRoles, nameOf } = useRoleDirectory();
+  const intro = useTeamsIntro();
   const isSuperadmin = currentUser?.roles?.includes("root") ?? false;
-  const isAdmin = isSuperadmin || (currentUser?.roles?.includes("team_lead") ?? false);
+  const isAdmin = isSuperadmin || can("teams.manage");
 
   const [username, setUsername] = useState("");
   const [userPassword, setUserPassword] = useState("");
@@ -1228,6 +1108,7 @@ export const Teams = () => {
     if (!teamName.trim()) {
       return;
     }
+    setCreatingTeam(true);
     try {
       await api.createTeam({ name: teamName.trim(), description: teamDesc.trim() });
       setSnack({ msg: "Team created.", sev: "success" });
@@ -1237,13 +1118,21 @@ export const Teams = () => {
       void load();
     } catch (e) {
       setSnack({ msg: (e as Error).message, sev: "error" });
+    } finally {
+      setCreatingTeam(false);
     }
   };
 
   const handleDeleteTeam = async (teamId: number) => {
     try {
-      await api.deleteTeam(teamId);
-      setSnack({ msg: "Team deleted.", sev: "success" });
+      const res = await api.deleteTeam(teamId);
+      // Zabbix can refuse part of the clean-up (e.g. a host group that still holds a host that
+      // would be left with no group); the portal side is already gone, so say what is left over.
+      setSnack(
+        res.warnings?.length
+          ? { msg: `Team deleted, but: ${res.warnings.join(" ")}`, sev: "error" }
+          : { msg: "Team deleted.", sev: "success" },
+      );
       void load();
     } catch (e) {
       setSnack({ msg: (e as Error).message, sev: "error" });
@@ -1393,10 +1282,13 @@ export const Teams = () => {
     return h?.status === "0" ? "success" : "default";
   };
 
+  const toastState: ToastState = snack
+    ? { open: true, message: snack.msg, severity: snack.sev }
+    : { open: false, message: "", severity: "success" };
+
   // ── Render ───────────────────────────────────────────────────────────
   return (
-    <Box>
-      {/* Header */}
+    <div>
       <TeamsHeader
         isAdmin={isAdmin}
         isSuperadmin={isSuperadmin}
@@ -1406,28 +1298,34 @@ export const Teams = () => {
         }}
         onNewTeam={() => setTeamDialogOpen(true)}
         onGroupOrder={() => setGroupOrderOpen(true)}
+        onShowIntro={intro.hidden ? intro.show : undefined}
       />
 
-      {/* Stats */}
-      <TeamsStats
-        teamsCount={teams.length}
-        usersCount={allUsers.length}
-        assignedCount={assignedHostnames.size}
-        unassignedCount={unassignedHosts.length}
+      {!intro.hidden && <TeamsIntro onDismiss={intro.hide} />}
+
+      <StatTicker
+        className="mb-6"
+        stats={[
+          { label: "Teams", value: teams.length },
+          { label: "Users", value: allUsers.length },
+          { label: "Assigned servers", value: assignedHostnames.size },
+          { label: "Unassigned servers", value: unassignedHosts.length },
+        ]}
       />
 
       {loading && (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-          <CircularProgress />
-        </Box>
+        <div className="flex justify-center py-16">
+          <Loader2 className="size-6 animate-spin text-text-faint" />
+        </div>
       )}
 
-      {/* Team cards */}
       {!loading && (
         <TeamCardsGrid
           teams={teams}
           isSuperadmin={isSuperadmin}
           isAdmin={isAdmin}
+          roleLabel={nameOf}
+          customRoles={customRoles}
           currentUserTeamId={currentUser?.team_id}
           linkedGroupsByTeam={linkedGroupsByTeam}
           onDeleteTeam={(id) => setConfirmDeleteTeamId(id)}
@@ -1457,30 +1355,28 @@ export const Teams = () => {
         />
       )}
 
-      {/* Unassigned servers */}
       {!loading && unassignedHosts.length > 0 && (
         <UnassignedServersSection unassignedHosts={unassignedHosts} />
       )}
 
-      {/* ── Create team dialog ── */}
-      <CreateTeamDialog
+      <CreateTeamWizard
         open={teamDialogOpen}
         onClose={() => setTeamDialogOpen(false)}
         teamName={teamName}
         setTeamName={setTeamName}
         teamDesc={teamDesc}
         setTeamDesc={setTeamDesc}
+        existingNames={teams.map((t) => t.name)}
+        submitting={creatingTeam}
         onCreate={() => void handleCreateTeam()}
       />
 
-      {/* ── Group order dialog ── */}
       <GroupOrderDialog
         open={groupOrderOpen}
         onClose={() => setGroupOrderOpen(false)}
         showToast={(msg, sev) => setSnack({ msg, sev })}
       />
 
-      {/* ── Create user dialog ── */}
       <CreateUserDialog
         open={userDialogOpen}
         onClose={() => setUserDialogOpen(false)}
@@ -1499,7 +1395,6 @@ export const Teams = () => {
         onCreate={() => void handleCreateUser()}
       />
 
-      {/* ── Add member to team dialog ── */}
       <AddMemberDialog
         addMemberDialogTeamId={addMemberDialogTeamId}
         addMemberTeam={addMemberTeam}
@@ -1516,7 +1411,6 @@ export const Teams = () => {
         onAdd={() => void handleAddMembers()}
       />
 
-      {/* ── Assign hosts dialog ── */}
       <AssignHostsDialog
         assignDialogTeamId={assignDialogTeamId}
         onClose={closeAssignDialog}
@@ -1537,7 +1431,6 @@ export const Teams = () => {
         onAssign={() => void handleAssignHost()}
       />
 
-      {/* ── Assign host groups dialog ── */}
       <AssignGroupsToTeamDialog
         teamId={linkGroupDialogTeamId}
         teamName={linkGroupDialogTeam?.name}
@@ -1550,7 +1443,6 @@ export const Teams = () => {
         onAssign={() => void handleAssignGroups()}
       />
 
-      {/* ── Change password dialog ── */}
       <ChangePasswordDialog
         changePwUser={changePwUser}
         newPw={newPw}
@@ -1562,7 +1454,7 @@ export const Teams = () => {
       <ConfirmDelete
         open={confirmDeleteTeamId !== null}
         name={teams.find((t) => t.id === confirmDeleteTeamId)?.name ?? ""}
-        description="This will permanently delete the team and remove all its host assignments. Users will not be deleted. This cannot be undone."
+        description="This permanently deletes the team and removes its server assignments. It also deletes the Zabbix user group and host group with the same name, so the members lose the Zabbix permissions that came from the team (the people themselves are not deleted). If Zabbix refuses part of that, for example because a host would be left with no group, you will be told what remains. This cannot be undone."
         onConfirm={async () => {
           if (confirmDeleteTeamId === null) {
             return;
@@ -1587,17 +1479,7 @@ export const Teams = () => {
         onClose={() => setConfirmRemoveMember(null)}
       />
 
-      {/* ── Snackbar ── */}
-      <Snackbar
-        open={snack !== null}
-        autoHideDuration={4000}
-        onClose={() => setSnack(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert severity={snack?.sev} onClose={() => setSnack(null)} variant="filled">
-          {snack?.msg}
-        </Alert>
-      </Snackbar>
-    </Box>
+      <Toast state={toastState} onClose={() => setSnack(null)} />
+    </div>
   );
 };

@@ -1,33 +1,33 @@
 "use client";
-import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import { Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  Button,
-  Chip,
-  CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
-  Stack,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
+  TableHeader,
   TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../../app/api";
 import { TabHeader } from "../../app/components/TabHeader";
 import { useRefreshTick } from "../../app/context/RefreshContext";
@@ -54,7 +54,10 @@ export const ApiTokensTab = ({
 }) => {
   const tick = useRefreshTick();
   const [items, setItems] = useState<ApiToken[]>([]);
-  const [users, setUsers] = useState<Array<{ id: number; username: string }>>([]);
+  // Zabbix accounts (not portal users): Zabbix needs its own user ID to attach the token to.
+  const [users, setUsers] = useState<Array<{ userid: string; username: string; display: string }>>(
+    [],
+  );
   const [loading, setLoading] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,7 +71,7 @@ export const ApiTokensTab = ({
         setLoading(true);
       }
       try {
-        const [tr, ur] = await Promise.all([api.listApiTokens(), api.listUsers()]);
+        const [tr, ur] = await Promise.all([api.listApiTokens(), api.listZabbixUsers()]);
         setItems(tr.tokens);
         setUsers(ur.users);
       } catch (e) {
@@ -139,18 +142,22 @@ export const ApiTokensTab = ({
         loading={loading}
         actions={
           <>
-            <Tooltip title="Refresh">
-              <IconButton size="small" onClick={() => void load()} disabled={loading}>
-                <RefreshIcon sx={{ fontSize: 16 }} />
-              </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Refresh"
+                  onClick={() => void load()}
+                  disabled={loading}
+                  className="cursor-pointer rounded p-1.5 text-text-muted hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
             </Tooltip>
-            <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={<AddOutlinedIcon />}
-              onClick={() => setAddOpen(true)}
-            >
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" />
               Add
             </Button>
           </>
@@ -158,158 +165,152 @@ export const ApiTokensTab = ({
       />
 
       {newToken && (
-        <Alert severity="success" onClose={() => setNewToken(null)} sx={{ mb: 1.5 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-            Token created — copy it now, it won&apos;t be shown again:
-          </Typography>
-          <Typography
-            variant="body2"
-            sx={{
-              fontFamily: "monospace",
-              wordBreak: "break-all",
-              bgcolor: "rgba(0,0,0,0.12)",
-              p: 0.75,
-            }}
-          >
+        <div className="mb-3 rounded-[var(--radius-md)] border border-success/30 bg-success-soft px-3 py-2 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold text-success">
+              Token created — copy it now, it won&apos;t be shown again:
+            </p>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setNewToken(null)}
+              className="cursor-pointer text-text-muted hover:text-text"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <p className="mt-1 break-all rounded bg-surface-raised p-2 font-mono text-xs text-text">
             {newToken}
-          </Typography>
-        </Alert>
+          </p>
+        </div>
       )}
 
-      <TableContainer sx={{ border: "1px solid", borderColor: "divider" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 120 }}>User</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 100 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 140 }}>Expires</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 140 }}>Created</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 140 }}>Last access</TableCell>
-              <TableCell sx={{ fontWeight: 700, width: 60 }}>Delete</TableCell>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead className="w-[120px]">User</TableHead>
+            <TableHead className="w-[100px]">Status</TableHead>
+            <TableHead className="w-[140px]">Expires</TableHead>
+            <TableHead className="w-[140px]">Created</TableHead>
+            <TableHead className="w-[140px]">Last access</TableHead>
+            <TableHead className="w-[60px]">Delete</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && !loading ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={7} className="py-4 text-text-muted">
+                No API tokens found.
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Typography variant="body2" color="text.disabled" sx={{ py: 1 }}>
-                    No API tokens found.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((t) => {
-                const expired = t.expires_at > 0 && t.expires_at < now;
-                return (
-                  <TableRow key={t.tokenid} hover sx={expired ? { opacity: 0.6 } : {}}>
-                    <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                        {t.name}
-                        {expired && (
-                          <Chip
-                            label="Expired"
-                            size="small"
-                            color="error"
-                            sx={{ height: 16, fontSize: "0.55rem", ml: 0.75 }}
-                          />
-                        )}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {t.username || t.userid}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={t.status === 0 ? "Enabled" : "Disabled"}
-                        size="small"
-                        color={t.status === 0 ? "success" : "default"}
-                        variant="outlined"
-                        sx={{ height: 18, fontSize: "0.62rem" }}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {t.expires_at ? fmtTs(t.expires_at) : "Never"}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {fmtTs(t.created_at)}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {fmtTs(t.lastaccess)}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => setDeleteTarget(t)}>
-                          <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+          ) : (
+            items.map((t) => {
+              const expired = t.expires_at > 0 && t.expires_at < now;
+              return (
+                <TableRow key={t.tokenid} className={expired ? "opacity-60" : undefined}>
+                  <TableCell>
+                    <span className="font-medium">{t.name}</span>
+                    {expired && (
+                      <Badge variant="danger" className="ml-2">
+                        Expired
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-text-muted">{t.username || t.userid}</TableCell>
+                  <TableCell>
+                    <Badge variant={t.status === 0 ? "success" : "neutral"}>
+                      {t.status === 0 ? "Enabled" : "Disabled"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-text-muted">
+                    {t.expires_at ? fmtTs(t.expires_at) : "Never"}
+                  </TableCell>
+                  <TableCell className="text-text-muted">{fmtTs(t.created_at)}</TableCell>
+                  <TableCell className="text-text-muted">{fmtTs(t.lastaccess)}</TableCell>
+                  <TableCell>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${t.name}`}
+                          onClick={() => setDeleteTarget(t)}
+                          className="cursor-pointer rounded p-1 text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="size-[15px]" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete</TooltipContent>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Create API token</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              size="small"
-              label="Token name *"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>User *</InputLabel>
+      <Dialog open={addOpen} onOpenChange={(v) => !v && setAddOpen(false)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Create API token</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label>Token name *</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>User *</Label>
               <Select
-                label="User *"
-                value={form.userid}
-                onChange={(e) => setForm((f) => ({ ...f, userid: e.target.value as string }))}
+                value={form.userid || undefined}
+                onValueChange={(v) => setForm((f) => ({ ...f, userid: v }))}
               >
-                {users.map((u) => (
-                  <MenuItem key={u.id} value={String(u.id)}>
-                    {u.username}
-                  </MenuItem>
-                ))}
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a user…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.map((u) => (
+                    <SelectItem key={u.userid} value={u.userid}>
+                      {u.display && u.display !== u.username
+                        ? `${u.display} (${u.username})`
+                        : u.username}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-            </FormControl>
-            <TextField
-              slotProps={{ inputLabel: { shrink: true } }}
-              size="small"
-              label="Expires (optional)"
-              type="datetime-local"
-              value={form.expires_at}
-              onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))}
-              helperText="Leave blank for no expiry"
-            />
-          </Stack>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Expires (optional)</Label>
+              <Input
+                type="datetime-local"
+                value={form.expires_at}
+                onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))}
+              />
+              <p className="text-xs text-text-muted">Leave blank for no expiry</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void onSave()}
+              disabled={saving || !form.name.trim() || !form.userid}
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : "Create"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={onSave}
-            disabled={saving || !form.name.trim() || !form.userid}
-          >
-            {saving ? <CircularProgress size={14} /> : "Create"}
-          </Button>
-        </DialogActions>
       </Dialog>
       <ConfirmDelete
         open={!!deleteTarget}
         name={deleteTarget?.name ?? ""}
-        onConfirm={onDelete}
+        description="Anything that uses this token stops working straight away, and a deleted token can't be brought back — you would have to create a new one and update every script that used the old one."
+        onConfirm={() => void onDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </>

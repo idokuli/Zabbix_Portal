@@ -11,9 +11,14 @@ const proxy = async (request: NextRequest, { params }: { params: Promise<{ path:
   const isBodyless = request.method === "GET" || request.method === "HEAD";
   const body = isBodyless ? undefined : await request.arrayBuffer();
 
+  const skipped = ["host", "connection", "transfer-encoding"];
+  // With tracing on, the call below gets its own trace headers (lib/tracing.ts). Copied
+  // ones would take their place, and the backend would not link to this request's span.
+  if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) skipped.push("traceparent", "tracestate");
+
   const headers = new Headers();
   request.headers.forEach((value, key) => {
-    if (!["host", "connection", "transfer-encoding"].includes(key.toLowerCase())) {
+    if (!skipped.includes(key.toLowerCase())) {
       headers.set(key, value);
     }
   });

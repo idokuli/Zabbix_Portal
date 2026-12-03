@@ -8,10 +8,14 @@ from DataCollection_Manager import DataCollectionManager
 from Host_Manager import HostManager
 from Item_Manager import ItemManager
 from Metrics_Manager import MetricsManager
+from Observability import configure_logging
 from Report_Manager import ReportManager
 from Services_Manager import ServicesManager
 from ZabbixAdmin_Manager import ZabbixAdminManager
 from ZabbixSync import ZabbixSync
+
+# Before the managers: they connect to Zabbix, and log the outcome, as they are created.
+configure_logging()
 
 host_bot = HostManager()
 item_bot = ItemManager()

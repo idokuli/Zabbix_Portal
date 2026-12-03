@@ -1,8 +1,14 @@
 "use client";
-import { Alert, Box, Card, Snackbar, Stack } from "@mui/material";
-import { useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { tabIndex } from "../../app/tabRoute";
 import { AuthenticationTab } from "../UsersManagement/AuthenticationTab";
+import {
+  AdministrationIntro,
+  AdministrationIntroButton,
+  useAdministrationIntro,
+} from "./AdministrationIntro";
 import { HousekeepingTab } from "./HousekeepingTab";
 import { MacrosTab } from "./MacrosTab";
 import { ProxiesTab } from "./ProxiesTab";
@@ -11,13 +17,9 @@ import { ProxyGroupsTab } from "./ProxyGroupsTab";
 const TAB_SLUGS = ["proxies", "proxy-groups", "macros", "housekeeping", "authentication"];
 
 const AdministrationInner = () => {
-  const searchParams = useSearchParams();
-  const tab = Math.max(0, TAB_SLUGS.indexOf(searchParams.get("tab") ?? ""));
-  const [toast, setToast] = useState({
-    open: false,
-    message: "",
-    severity: "success" as "success" | "error",
-  });
+  const tab = tabIndex(TAB_SLUGS, usePathname());
+  const intro = useAdministrationIntro();
+  const [toast, setToast] = useState<ToastState>({ open: false, message: "", severity: "success" });
   // Stable identity is load-bearing: each tab's data-loading useCallback depends
   // on showToast, so a fresh function reference here on every render would give
   // that useCallback a new identity too, re-firing its fetch-on-mount effect —
@@ -34,32 +36,23 @@ const AdministrationInner = () => {
   );
 
   return (
-    <Stack spacing={3}>
-      <Card>
-        <Box sx={{ p: 2 }}>
-          {tab === 0 && <ProxiesTab showToast={showToast} />}
-          {tab === 1 && <ProxyGroupsTab showToast={showToast} />}
-          {tab === 2 && <MacrosTab showToast={showToast} />}
-          {tab === 3 && <HousekeepingTab showToast={showToast} />}
-          {tab === 4 && <AuthenticationTab showToast={showToast} />}
-        </Box>
-      </Card>
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3500}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        <Alert
-          onClose={() => setToast((t) => ({ ...t, open: false }))}
-          severity={toast.severity}
-          variant="filled"
-          sx={{ width: "100%" }}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
-    </Stack>
+    <div className="flex flex-col gap-5">
+      <div className="rounded-[var(--radius-lg)] border border-border bg-surface p-4">
+        {intro.hidden ? (
+          <div className="-mt-1 mb-1 flex justify-end">
+            <AdministrationIntroButton onClick={intro.show} />
+          </div>
+        ) : (
+          <AdministrationIntro current={TAB_SLUGS[tab] ?? ""} onDismiss={intro.hide} />
+        )}
+        {tab === 0 && <ProxiesTab showToast={showToast} />}
+        {tab === 1 && <ProxyGroupsTab showToast={showToast} />}
+        {tab === 2 && <MacrosTab showToast={showToast} />}
+        {tab === 3 && <HousekeepingTab showToast={showToast} />}
+        {tab === 4 && <AuthenticationTab showToast={showToast} part="zabbix" />}
+      </div>
+      <Toast state={toast} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+    </div>
   );
 };
 

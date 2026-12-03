@@ -1,9 +1,14 @@
 "use client";
-import CloseIcon from "@mui/icons-material/Close";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
-import TuneIcon from "@mui/icons-material/Tune";
-import { Box, IconButton, MenuItem, Paper, Select, Tooltip, Typography } from "@mui/material";
+import { GripVertical, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { AlertEvent, Problem, WidgetConfig } from "../../app/api";
 import { ChartJsGraph } from "./ChartJsGraph";
 import { GraphConfigDialog } from "./GraphConfigDialog";
@@ -27,122 +32,70 @@ export const WidgetCard = ({
   const displayTitle = widget.customTitle ?? widget.graphName;
 
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-        border: "1px solid",
-        borderColor: "divider",
-        transition: "box-shadow 0.2s",
-        "&:hover": { boxShadow: 6 },
-      }}
-    >
-      {/* Header row — drag zone is only the left side so controls remain clickable */}
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          bgcolor: "action.hover",
-          borderBottom: "1px solid",
-          borderColor: "divider",
-          flexShrink: 0,
-          px: 0.5,
-        }}
-      >
-        {/* Draggable area */}
-        <Box
-          className="drag-handle"
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.5,
-            flex: 1,
-            minWidth: 0,
-            py: 0.75,
-            px: 1,
-            cursor: "grab",
-            "&:active": { cursor: "grabbing" },
-          }}
-        >
-          <DragIndicatorIcon sx={{ fontSize: 14, color: "text.disabled", flexShrink: 0 }} />
-          <Box sx={{ flex: 1, minWidth: 0, ml: 0.5 }}>
-            <Typography
-              variant="body2"
-              sx={{
-                fontWeight: 600,
-                fontSize: "0.8rem",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                letterSpacing: "-0.01em",
-              }}
-              title={displayTitle}
-            >
+    <div className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+      {/* Drag zone is only the left side so the controls stay clickable */}
+      <div className="flex shrink-0 items-center px-2 pt-2">
+        <div className="drag-handle flex min-w-0 flex-1 cursor-grab items-center gap-1.5 px-1 py-1 active:cursor-grabbing">
+          <GripVertical className="size-3.5 shrink-0 text-text-faint" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[0.8125rem] font-semibold text-text" title={displayTitle}>
               {displayTitle}
-            </Typography>
+            </p>
             {widget.hostName && (
-              <Typography
-                variant="caption"
-                sx={{
-                  fontSize: "0.65rem",
-                  color: "text.secondary",
-                  display: "block",
-                  lineHeight: 1,
-                }}
-              >
-                {widget.hostName}
-              </Typography>
+              <p className="truncate text-xs leading-tight text-text-muted">{widget.hostName}</p>
             )}
-          </Box>
-        </Box>
+          </div>
+        </div>
 
-        {/* Controls — outside drag zone so clicks register */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0, pr: 0.5 }}>
+        <div className="flex shrink-0 items-center gap-0.5">
           <Select
-            variant="standard"
-            value={widget.periodIdx}
-            onChange={(e) => onUpdate({ periodIdx: Number(e.target.value) })}
-            sx={{
-              fontSize: "0.68rem",
-              color: "text.secondary",
-              "&:before, &:after": { display: "none" },
-              "& .MuiSelect-select": { py: 0, pr: "18px !important", pl: 0.5 },
-              "& .MuiSvgIcon-root": { fontSize: 14, right: 0 },
-            }}
+            value={String(widget.periodIdx)}
+            onValueChange={(v) => onUpdate({ periodIdx: Number(v) })}
           >
-            {PERIOD_OPTIONS.map((opt, i) => (
-              <MenuItem key={opt.label} value={i} sx={{ fontSize: "0.72rem" }}>
-                {opt.label}
-              </MenuItem>
-            ))}
-          </Select>
-          <Tooltip title="Configure graph">
-            <IconButton
-              size="small"
-              onClick={() => setConfigOpen(true)}
-              sx={{ color: "text.disabled", "&:hover": { color: "primary.light" }, p: 0.3 }}
+            <SelectTrigger
+              aria-label="Time range"
+              className="h-7 w-[68px] gap-1 border-0 bg-transparent px-2 text-xs text-text-muted"
             >
-              <TuneIcon sx={{ fontSize: 13 }} />
-            </IconButton>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_OPTIONS.map((opt, i) => (
+                <SelectItem key={opt.label} value={String(i)} className="text-xs">
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Configure graph"
+                onClick={() => setConfigOpen(true)}
+                className="cursor-pointer rounded p-1.5 text-text-faint opacity-0 transition-opacity hover:text-text focus-visible:opacity-100 group-hover:opacity-100"
+              >
+                <SlidersHorizontal className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Configure graph</TooltipContent>
           </Tooltip>
-          <IconButton
-            size="small"
-            onClick={onRemove}
-            sx={{
-              color: "text.disabled",
-              "&:hover": { color: "error.light" },
-              p: 0.3,
-            }}
-          >
-            <CloseIcon sx={{ fontSize: 13 }} />
-          </IconButton>
-        </Box>
-      </Box>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Remove graph"
+                onClick={onRemove}
+                className="cursor-pointer rounded p-1.5 text-text-faint opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Remove graph</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
 
-      <Box sx={{ flex: 1, minHeight: 0, p: 1.5, overflow: "hidden" }}>
+      <div className="min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-1">
         <ChartJsGraph
           key={widget.graphid}
           graphid={widget.graphid}
@@ -156,7 +109,7 @@ export const WidgetCard = ({
             })
           }
         />
-      </Box>
+      </div>
 
       <GraphConfigDialog
         open={configOpen}
@@ -164,6 +117,6 @@ export const WidgetCard = ({
         onClose={() => setConfigOpen(false)}
         onSave={(updates) => onUpdate(updates)}
       />
-    </Paper>
+    </div>
   );
 };

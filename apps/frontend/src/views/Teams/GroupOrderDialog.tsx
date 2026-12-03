@@ -1,21 +1,15 @@
 "use client";
 
-import ArrowDownwardOutlinedIcon from "@mui/icons-material/ArrowDownwardOutlined";
-import ArrowUpwardOutlinedIcon from "@mui/icons-material/ArrowUpwardOutlined";
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  List,
-  ListItem,
-  Typography,
-} from "@mui/material";
+import { ArrowDown, ArrowUp, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { type MyTeam, teamsApi } from "../../app/api/teams";
 
 type GroupOrderDialogProps = {
@@ -29,6 +23,7 @@ export const GroupOrderDialog = ({ open, onClose, showToast }: GroupOrderDialogP
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only re-fetch when the dialog opens, not on every showToast identity change
   useEffect(() => {
     if (!open) {
       return;
@@ -39,7 +34,6 @@ export const GroupOrderDialog = ({ open, onClose, showToast }: GroupOrderDialogP
       .then((r) => setTeams(r.teams))
       .catch((e) => showToast(e instanceof Error ? e.message : String(e), "error"))
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const persistOrder = async (next: MyTeam[]) => {
@@ -69,62 +63,59 @@ export const GroupOrderDialog = ({ open, onClose, showToast }: GroupOrderDialogP
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>Group Order</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xs">
+        <DialogHeader>
+          <DialogTitle>Group Order</DialogTitle>
+        </DialogHeader>
+        <p className="mb-2 text-sm text-text-muted">
           Controls the order your teams' host groups appear in the "Filter by group" pickers
           (Problems, Hosts). Only matters if you belong to more than one team.
-        </Typography>
+        </p>
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-            <CircularProgress size={24} />
-          </Box>
+          <div className="flex justify-center py-6">
+            <Loader2 className="size-6 animate-spin text-text-faint" />
+          </div>
         ) : teams.length === 0 ? (
-          <Typography variant="body2" color="text.disabled">
-            You're not a member of any team.
-          </Typography>
+          <p className="text-sm text-text-faint">You're not a member of any team.</p>
         ) : (
-          <List sx={{ border: "1px solid", borderColor: "divider" }} disablePadding>
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-border">
             {teams.map((t, i) => (
-              <ListItem
+              <div
                 key={t.id}
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  "&:not(:last-child)": { borderBottom: "1px solid", borderColor: "divider" },
-                }}
+                className="flex items-center justify-between border-b border-border px-3 py-2 last:border-0"
               >
-                <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {t.name}
-                </Typography>
-                <Box sx={{ display: "flex", gap: 0.25 }}>
-                  <IconButton
-                    size="small"
+                <p className="text-sm font-medium text-text">{t.name}</p>
+                <div className="flex gap-0.5">
+                  <button
+                    type="button"
                     aria-label={`Move ${t.name} up`}
                     disabled={i === 0 || saving}
                     onClick={() => move(i, -1)}
+                    className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <ArrowUpwardOutlinedIcon fontSize="small" />
-                  </IconButton>
-                  <IconButton
-                    size="small"
+                    <ArrowUp className="size-4" />
+                  </button>
+                  <button
+                    type="button"
                     aria-label={`Move ${t.name} down`}
                     disabled={i === teams.length - 1 || saving}
                     onClick={() => move(i, 1)}
+                    className="cursor-pointer rounded p-1 text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <ArrowDownwardOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-              </ListItem>
+                    <ArrowDown className="size-4" />
+                  </button>
+                </div>
+              </div>
             ))}
-          </List>
+          </div>
         )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
-      </DialogActions>
     </Dialog>
   );
 };
