@@ -446,26 +446,29 @@ def update_password(user_id: int, password_hash: str) -> bool:
         conn.close()
 
 
+_LIST_USERS_SELECT = """
+    SELECT u.id, u.username, u.email, u.roles, u.restrictions, u.team_id, u.source, u.display_name,
+           t.name AS team_name, COALESCE(ng.groups, '{}') AS notification_groups
+    FROM team_users u
+    LEFT JOIN teams t ON u.team_id = t.id
+    LEFT JOIN (
+        SELECT user_id, array_agg(group_name ORDER BY group_name) AS groups
+        FROM user_notification_groups
+        GROUP BY user_id
+    ) ng ON ng.user_id = u.id
+"""
+
+
 def list_users(team_id: int | None = None) -> list[dict]:
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             if team_id is not None:
                 cur.execute(
-                    """SELECT u.id, u.username, u.email, u.roles, u.restrictions, u.team_id, u.source, u.display_name, t.name AS team_name
-                       FROM team_users u
-                       LEFT JOIN teams t ON u.team_id = t.id
-                       WHERE u.team_id = %s
-                       ORDER BY u.username""",
-                    (team_id,),
+                    f"{_LIST_USERS_SELECT} WHERE u.team_id = %s ORDER BY u.username", (team_id,)
                 )
             else:
-                cur.execute(
-                    """SELECT u.id, u.username, u.email, u.roles, u.restrictions, u.team_id, u.source, u.display_name, t.name AS team_name
-                       FROM team_users u
-                       LEFT JOIN teams t ON u.team_id = t.id
-                       ORDER BY u.username"""
-                )
+                cur.execute(f"{_LIST_USERS_SELECT} ORDER BY u.username")
             return [dict(r) for r in cur.fetchall()]
     except Exception:
         logger.exception("list_users failed")
@@ -499,6 +502,48 @@ def update_user_profile(
     except Exception:
         conn.rollback()
         logger.exception("update_user_profile failed")
+        return False
+    finally:
+        conn.close()
+
+
+def list_user_notification_groups(user_id: int) -> list[str]:
+    """Zabbix host group names this user wants notifications for. Empty means
+    unrestricted — notify about every group their team(s) can already see."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT group_name FROM user_notification_groups WHERE user_id = %s ORDER BY group_name",
+                (user_id,),
+            )
+            return [row["group_name"] for row in cur.fetchall()]
+    except Exception:
+        logger.exception("list_user_notification_groups failed")
+        return []
+    finally:
+        conn.close()
+
+
+def set_user_notification_groups(user_id: int, group_names: list[str]) -> bool:
+    """Replace this user's whole notification-scope list in one transaction —
+    matches the Edit User dialog's picker+Save interaction (like restrictions),
+    not an incremental link/unlink flow (unlike team_host_groups)."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM user_notification_groups WHERE user_id = %s", (user_id,))
+            if group_names:
+                cur.executemany(
+                    """INSERT INTO user_notification_groups (user_id, group_name) VALUES (%s, %s)
+                       ON CONFLICT (user_id, group_name) DO NOTHING""",
+                    [(user_id, name) for name in group_names],
+                )
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        logger.exception("set_user_notification_groups failed")
         return False
     finally:
         conn.close()

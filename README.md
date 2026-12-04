@@ -35,7 +35,8 @@ A full-stack DevOps UI for managing Zabbix hosts, items, triggers, teams, and us
 - Desktop notifications + audible alerts, plus a notification center in the top bar, when new problems fire — with an optional "keep notifications on screen" mode (on by default) that pins the OS toast until it's dismissed instead of letting it auto-fade
 - The alert sound repeats every 5 minutes for any unacknowledged problem until it's acknowledged or snoozed — snooze (5 min – 1 h) from the toast popup to silence just that problem's repeat-ring without acknowledging it
 - Team Lead+ can unacknowledge a problem, reopening it so it re-enters the alert workflow (with an optional reason, recorded as a note)
-- Standalone notes on a problem, independent of acknowledging it — leave a comment without changing ack status, or after it's already been acknowledged
+- Standalone notes on a problem, independent of acknowledging it — leave a comment without changing ack status, or after it's already been acknowledged. A user can delete their own note; deleting someone else's needs the *Reopen acknowledged problems* permission
+- **Per-user notification scope**: in the Create/Edit User form, choose which host groups give a user popups, sound, desktop notifications and the header badge. Nothing checked means everything they can see. The Problems page is not affected
 - Consistent date/time display everywhere — dates as `DD/MM/YYYY`, times as `HH:MM:SS` on a 24-hour clock, identical for every user regardless of browser locale
 - Real-time updates via Server-Sent Events — the UI refreshes when the backend syncs with Zabbix
 - Health check for API / Zabbix connectivity with live status dots in the top bar; LDAP users see their display name (full AD name) in the user menu
@@ -241,7 +242,7 @@ Restrictions remove write access even if the user's role would otherwise grant i
 Overwatch supports two authentication methods:
 
 - **Local** — username/password stored in PostgreSQL with bcrypt hashing. The root account always uses local authentication.
-- **Portal LDAP** — users sign in with their LDAP/Active Directory credentials. Accounts are created automatically on first login (JIT provisioning) with the `operator` role. Configured in **Users Management → Authentication → Portal Login**.
+- **Portal LDAP** — users sign in with their LDAP/Active Directory credentials. Accounts are created automatically on first login (JIT provisioning) with the `operator` role. Configured in **Zabbix access → Portal login**.
 
 Users imported from Zabbix via the background sync are tagged `source='zabbix'` and can be distinguished from local (`source='local'`) and LDAP JIT-provisioned (`source='ldap'`) accounts. The sync never deletes local or LDAP users.
 
@@ -354,6 +355,7 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | POST   | `/metrics/problems/{eventid}/acknowledge` | Yes | Acknowledge a Zabbix problem |
 | POST   | `/metrics/problems/{eventid}/unacknowledge` | Team Lead+ | Unacknowledge a Zabbix problem, reopening it |
 | POST   | `/metrics/problems/{eventid}/note` | Yes | Add a note to a problem without acknowledging it |
+| DELETE | `/metrics/problems/{eventid}/note/{note_id}` | Yes | Delete a note: your own, or anyone's with `problems.unacknowledge` (Team Lead+ by default) |
 | GET    | `/metrics/acknowledgements`   | Yes  | Acknowledgement audit log |
 | GET    | `/metrics/problems/history`   | Yes  | Historical problems in a time window |
 | GET    | `/metrics/history/{itemid}`   | Yes  | Item history time-series (`?minutes=`) plus `thresholds` (alert levels of simple triggers on the item) |
@@ -394,7 +396,8 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | ------ | -------------------------- | ---------- | ----------- |
 | GET    | `/users`                   | Team Lead+ | List users (root sees all; team lead sees their team) |
 | POST   | `/users`                   | Team Lead+ | Create a new user |
-| PUT    | `/users/{user_id}`         | Team Lead+ | Update roles, restrictions, and/or team (non-root: own team only, no higher-privileged targets, can't change the team; the last root can't be demoted) |
+| GET    | `/users/me/notification-groups` | Yes   | Your own notification host-group scope (empty = unrestricted) |
+| PUT    | `/users/{user_id}`         | Team Lead+ | Update roles, restrictions, notification scope and/or team (non-root: own team only, no higher-privileged targets, can't change the team; the last root can't be demoted) |
 | PUT    | `/users/{user_id}/password`| Team Lead+ | Change a user's password (non-root: not for root/auditor accounts) |
 | DELETE | `/users/{user_id}`         | Team Lead+ | Delete a user (not yourself, not the last root, non-root: not a root/auditor) |
 
@@ -558,6 +561,8 @@ See [`PRIVATE_NETWORK.md`](PRIVATE_NETWORK.md) for the complete line-by-line che
 ---
 
 ## Documentation
+
+A browsable docs site is in `docs/` (config in `mkdocs.yml`). It needs `mkdocs-material`; run `mkdocs serve` from the repo root.
 
 - [`CLAUDE.md`](CLAUDE.md) — architectural reference and conventions
 - [`WORKFLOW.md`](WORKFLOW.md) — development + CI/CD pipeline flow

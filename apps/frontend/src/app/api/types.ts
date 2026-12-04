@@ -181,6 +181,7 @@ export type AlertEvent = {
 };
 
 export type ProblemNote = {
+  id: number;
   username: string;
   note: string;
   created_at: string;
@@ -263,6 +264,7 @@ export type UserRow = {
   email: string;
   roles: string[];
   restrictions?: string[];
+  notification_groups?: string[];
   team_id: number | null;
   team_name: string | null;
   display_name?: string;

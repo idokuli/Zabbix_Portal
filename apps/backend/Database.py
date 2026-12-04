@@ -99,6 +99,17 @@ CREATE TABLE IF NOT EXISTS team_host_groups (
     PRIMARY KEY (team_id, group_name)
 );
 
+-- Per-user notification scope: which Zabbix host group(s) this user wants toasts/sound/
+-- desktop notifications (and the header badge + notification drawer) for. Empty/no rows
+-- means unrestricted (notify about every group their team can already see) — the default
+-- for every existing user, so this needs no backfill. Set by a Team Lead via the Edit
+-- User dialog; does not affect the Problems tab, which always shows full team visibility.
+CREATE TABLE IF NOT EXISTS user_notification_groups (
+    user_id    INTEGER NOT NULL REFERENCES team_users(id) ON DELETE CASCADE,
+    group_name VARCHAR(255) NOT NULL,
+    PRIMARY KEY (user_id, group_name)
+);
+
 CREATE TABLE IF NOT EXISTS dashboard_layouts (
     id         SERIAL PRIMARY KEY,
     owner_type VARCHAR(10) NOT NULL CHECK (owner_type IN ('user', 'team')),

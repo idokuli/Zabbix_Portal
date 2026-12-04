@@ -11,6 +11,7 @@ import {
 import type { Team } from "../../app/api";
 import type { PortalRole } from "../../app/api/portalRoles";
 import { PasswordField, TeamSelect } from "./fields";
+import { NotificationScopePicker } from "./NotificationScopePicker";
 import { RestrictionPicker } from "./RestrictionPicker";
 import { RolePicker } from "./RolePicker";
 import { RESTRICTION_OPTIONS, ROLE_OPTIONS } from "./shared";
@@ -39,6 +40,8 @@ export const CreateUserWizard = ({
   teams,
   newTeamId,
   setNewTeamId,
+  newNotificationGroups,
+  setNewNotificationGroups,
   existingUsernames,
   submitting,
   onCreate,
@@ -60,6 +63,8 @@ export const CreateUserWizard = ({
   teams: Team[];
   newTeamId: number | "";
   setNewTeamId: (id: number | "") => void;
+  newNotificationGroups: string[];
+  setNewNotificationGroups: React.Dispatch<React.SetStateAction<string[]>>;
   customRoles: PortalRole[];
   /** Usernames that already exist, for the duplicate check (matched case-insensitively). */
   existingUsernames: string[];
@@ -133,6 +138,11 @@ export const CreateUserWizard = ({
               ) : (
                 "Not in any team yet."
               )}
+            </p>
+            <p className="m-0">
+              {newNotificationGroups.length > 0
+                ? `Notified only about: ${newNotificationGroups.join(", ")}.`
+                : "Notified about every host group they can see."}
             </p>
             <p className="m-0">
               Signs in with a local password. The account is also created in Zabbix.
@@ -212,6 +222,17 @@ export const CreateUserWizard = ({
               noneLabel="— No team —"
             />
           </WizardField>
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-text-muted">
+              Notifications — host groups this user gets popups, sound and badge alerts for
+            </p>
+            <NotificationScopePicker
+              selected={newNotificationGroups}
+              onChange={setNewNotificationGroups}
+              teamId={newTeamId}
+              teams={teams}
+            />
+          </div>
         </>
       )}
     </WizardDialog>

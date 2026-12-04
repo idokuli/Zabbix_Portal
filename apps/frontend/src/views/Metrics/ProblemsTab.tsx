@@ -1,5 +1,5 @@
 "use client";
-import { FileEdit, RefreshCw, Search, Server, X } from "lucide-react";
+import { FileEdit, RefreshCw, Search, Server, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -31,9 +31,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { api, type Host, type HostGroup, type Problem } from "../../app/api";
+import { api, type Host, type HostGroup, type Problem, type ProblemNote } from "../../app/api";
+import { ConfirmDelete } from "../../app/components/ConfirmDelete";
 import { TabHeader } from "../../app/components/TabHeader";
-import { useAuth } from "../../app/context/AuthContext";
+import { useAuth, useCan } from "../../app/context/AuthContext";
 import { useRefreshTick } from "../../app/context/RefreshContext";
 import { formatDateTime, formatTime } from "../../app/datetime";
 import { formatAge, SEVERITY_CONFIG } from "./shared";
@@ -188,6 +189,9 @@ const ProblemDetailDrawer = ({
   canUnacknowledge,
   unacknowledging,
   onUnackRequest,
+  currentUsername,
+  canManageAllNotes,
+  onDeleteNoteRequest,
 }: {
   problem: Problem | null;
   onClose: () => void;
@@ -197,6 +201,9 @@ const ProblemDetailDrawer = ({
   canUnacknowledge: boolean;
   unacknowledging: Set<string>;
   onUnackRequest: (p: Problem) => void;
+  currentUsername: string;
+  canManageAllNotes: boolean;
+  onDeleteNoteRequest: (problem: Problem, note: ProblemNote) => void;
 }) => {
   const sev = problem
     ? (SEVERITY_CONFIG.find((s) => s.severity === problem.severity) ?? SEVERITY_CONFIG[0])
@@ -263,16 +270,28 @@ const ProblemDetailDrawer = ({
             {problem.notes && problem.notes.length > 0 && (
               <DetailDrawerSection label={`Notes (${problem.notes.length})`}>
                 <div className="flex flex-col gap-1.5">
-                  {problem.notes.map((n, i) => (
+                  {problem.notes.map((n) => (
                     <div
-                      // biome-ignore lint/suspicious/noArrayIndexKey: notes are append-only, stable order
-                      key={i}
-                      className="rounded-[var(--radius-sm)] border border-border bg-surface-raised/60 px-2.5 py-1.5"
+                      key={n.id}
+                      className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-border bg-surface-raised/60 px-2.5 py-1.5"
                     >
-                      <p className="text-sm">{n.note}</p>
-                      <p className="mt-0.5 text-xs text-text-muted">
-                        {n.username} · {formatDateTime(n.created_at)}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm">{n.note}</p>
+                        <p className="mt-0.5 text-xs text-text-muted">
+                          {n.username} · {formatDateTime(n.created_at)}
+                        </p>
+                      </div>
+                      {(n.username === currentUsername || canManageAllNotes) && (
+                        <button
+                          type="button"
+                          aria-label={`Delete note by ${n.username}`}
+                          title="Delete note"
+                          onClick={() => onDeleteNoteRequest(problem, n)}
+                          className="shrink-0 cursor-pointer rounded p-1 text-text-faint hover:bg-danger-soft hover:text-danger"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -759,6 +778,15 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
   const [unackNote, setUnackNote] = useState("");
   const [unacknowledging, setUnacknowledging] = useState<Set<string>>(new Set());
 
+  // Anyone can delete their own note; deleting someone else's needs the same permission the
+  // backend checks.
+  const canManageAllNotes = useCan()("problems.unacknowledge");
+  const [deleteNoteTarget, setDeleteNoteTarget] = useState<{
+    problem: Problem;
+    note: ProblemNote;
+  } | null>(null);
+  const [deletingNote, setDeletingNote] = useState(false);
+
   const loadProblems = useCallback((silent = false) => {
     if (!silent) {
       setLoading(true);
@@ -826,7 +854,12 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
                 ...p,
                 notes: [
                   ...(p.notes ?? []),
-                  { username: res.username, note: res.note, created_at: res.created_at },
+                  {
+                    id: res.id,
+                    username: res.username,
+                    note: res.note,
+                    created_at: res.created_at,
+                  },
                 ],
               }
             : p,
@@ -850,7 +883,10 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
       setUnackTarget(null);
       setUnackNote("");
       try {
-        await api.unacknowledgeProblem(eventid, { hostname: problem.hostname, note });
+        const res = await api.unacknowledgeProblem(eventid, {
+          hostname: problem.hostname,
+          note,
+        });
         setProblems((prev) =>
           prev.map((p) =>
             p.eventid === eventid
@@ -863,9 +899,10 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
                   notes: [
                     ...(p.notes ?? []),
                     {
+                      id: res.id,
                       username: authUser?.username ?? "unknown",
-                      note: note ? `Unacknowledged: ${note}` : "Unacknowledged",
-                      created_at: new Date().toISOString(),
+                      note: res.note,
+                      created_at: res.created_at,
                     },
                   ],
                 }
@@ -885,6 +922,23 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
     },
     [authUser?.username],
   );
+
+  const handleDeleteNote = useCallback(async (problem: Problem, note: ProblemNote) => {
+    setDeletingNote(true);
+    const without = (p: Problem): Problem => ({
+      ...p,
+      notes: (p.notes ?? []).filter((n) => n.id !== note.id),
+    });
+    try {
+      await api.deleteProblemNote(problem.eventid, note.id);
+      setProblems((prev) => prev.map((p) => (p.eventid === problem.eventid ? without(p) : p)));
+      setDeleteNoteTarget(null);
+    } catch {
+      // no-op — dialog stays open so the user can retry
+    } finally {
+      setDeletingNote(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadProblems();
@@ -1022,6 +1076,32 @@ export const ProblemsTab = ({ initialHost = "" }: { initialHost?: string }) => {
           setUnackTarget(problem);
           setUnackNote("");
         }}
+        currentUsername={authUser?.username ?? ""}
+        canManageAllNotes={canManageAllNotes}
+        onDeleteNoteRequest={(problem, note) => {
+          setSelectedProblem(null);
+          setDeleteNoteTarget({ problem, note });
+        }}
+      />
+
+      <ConfirmDelete
+        open={deleteNoteTarget !== null}
+        name="note"
+        description={
+          deleteNoteTarget ? (
+            <>
+              Delete the note "{deleteNoteTarget.note.note}" by{" "}
+              <strong className="text-text">{deleteNoteTarget.note.username}</strong>? This cannot
+              be undone.
+            </>
+          ) : undefined
+        }
+        onConfirm={() =>
+          deleteNoteTarget &&
+          !deletingNote &&
+          void handleDeleteNote(deleteNoteTarget.problem, deleteNoteTarget.note)
+        }
+        onClose={() => setDeleteNoteTarget(null)}
       />
 
       <ProblemActionDialog

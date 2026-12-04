@@ -592,6 +592,28 @@ def test_list_users_all(mc):
     conn.close.assert_called_once()
 
 
+def test_list_users_includes_notification_groups(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    cur.fetchall.return_value = [
+        {
+            "id": 1,
+            "username": "bob",
+            "email": "",
+            "roles": ["member"],
+            "team_id": 1,
+            "source": "local",
+            "display_name": "",
+            "team_name": "ops",
+            "notification_groups": ["Applications", "Linux servers"],
+        }
+    ]
+    with _patch(conn):
+        result = um.list_users()
+    assert result[0]["notification_groups"] == ["Applications", "Linux servers"]
+
+
 def test_list_users_by_team(mc):
     import User_Management as um
 
@@ -867,6 +889,66 @@ def test_unlink_team_group_error_rolls_back(mc):
     cur.execute.side_effect = Exception("db error")
     with _patch(conn):
         result = um.unlink_team_group(1, "Applications")
+    assert result is False
+    conn.rollback.assert_called_once()
+
+
+# ── Per-user notification groups ─────────────────────────────────────────────
+
+
+def test_list_user_notification_groups_ok(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    cur.fetchall.return_value = [{"group_name": "Applications"}, {"group_name": "Linux servers"}]
+    with _patch(conn):
+        result = um.list_user_notification_groups(5)
+    assert result == ["Applications", "Linux servers"]
+    conn.close.assert_called_once()
+
+
+def test_list_user_notification_groups_error(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    cur.execute.side_effect = Exception("db error")
+    with _patch(conn):
+        result = um.list_user_notification_groups(5)
+    assert result == []
+
+
+def test_set_user_notification_groups_replaces_whole_list(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    with _patch(conn):
+        result = um.set_user_notification_groups(5, ["Applications", "Linux servers"])
+    assert result is True
+    cur.execute.assert_called_once_with(
+        "DELETE FROM user_notification_groups WHERE user_id = %s", (5,)
+    )
+    cur.executemany.assert_called_once()
+    conn.commit.assert_called_once()
+
+
+def test_set_user_notification_groups_empty_list_only_deletes(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    with _patch(conn):
+        result = um.set_user_notification_groups(5, [])
+    assert result is True
+    cur.executemany.assert_not_called()
+    conn.commit.assert_called_once()
+
+
+def test_set_user_notification_groups_error_rolls_back(mc):
+    import User_Management as um
+
+    conn, cur = mc
+    cur.execute.side_effect = Exception("db error")
+    with _patch(conn):
+        result = um.set_user_notification_groups(5, ["Applications"])
     assert result is False
     conn.rollback.assert_called_once()
 

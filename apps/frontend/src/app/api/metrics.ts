@@ -67,7 +67,7 @@ export const metricsApi = {
     eventid: string,
     meta: { problem_name?: string; hostname: string; severity?: number; note?: string },
   ) =>
-    apiFetch<{ message: string; unacknowledged_by: string }>(
+    apiFetch<{ message: string; unacknowledged_by: string } & ProblemNote>(
       `/metrics/problems/${encodeURIComponent(eventid)}/unacknowledge`,
       {
         method: "POST",
@@ -83,6 +83,11 @@ export const metricsApi = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(meta),
       },
+    ),
+  deleteProblemNote: (eventid: string, noteId: number) =>
+    apiFetch<{ message: string }>(
+      `/metrics/problems/${encodeURIComponent(eventid)}/note/${noteId}`,
+      { method: "DELETE" },
     ),
   listAcknowledgements: (limit = 200) =>
     apiFetch<{

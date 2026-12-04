@@ -400,7 +400,7 @@ footer {
 
 <div class="callout info">
   <span class="panel-title">Administrators: enabling Portal LDAP</span>
-  Portal LDAP is configured in <strong>Users Management → Authentication → Portal Login</strong>. See the <a href="#auth-portal-ldap">Portal LDAP setup guide</a> in the Users section below.
+  Portal LDAP is configured in <strong>Zabbix access → Portal login</strong>. See the <a href="#auth-portal-ldap">Portal LDAP setup guide</a> in the Users section below.
 </div>
 </section>
 
@@ -678,7 +678,7 @@ footer {
   <li><strong>Sort by</strong> — <em>Severity (default)</em> keeps the highest severity first and the most recent first within each severity; <em>Newest first</em> and <em>Oldest first</em> sort purely by when the problem started.</li>
   <li><strong>Clear filters</strong> — resets search, host, group, and severity filters in one click.</li>
 </ul>
-<p><strong>Click any row</strong> to expand it and see full host detail, duration, notes, and — if acknowledged — who acknowledged it, when, and their note.</p>
+<p><strong>Click any row</strong> to open a details panel and see full host detail, duration, notes, and — if acknowledged — who acknowledged it, when, and their note.</p>
 
 <h4>Acknowledging a problem</h4>
 <ol>
@@ -692,12 +692,12 @@ footer {
 <h4 id="unacknowledge">Unacknowledging a problem <em>(Team Lead+)</em></h4>
 <p>If a problem was acknowledged too early — the fix didn't hold, or it needs a second look — a <strong>Root</strong> or <strong>Team Lead</strong> can reopen it:</p>
 <ol>
-  <li>Find the acknowledged problem in the Problems tab.</li>
-  <li>Click <span class="ui">Unack</span> next to the green Ack'd chip.</li>
+  <li>Find the acknowledged problem in the Problems tab and click its row to open the details panel.</li>
+  <li>Click <span class="ui">Unacknowledge</span> at the bottom of the panel.</li>
   <li>Enter an optional reason.</li>
   <li>Click <span class="ui">Unacknowledge</span>.</li>
 </ol>
-<div class="callout info">Unacknowledging clears the acknowledgement in Zabbix and Overwatch, so the problem re-enters the alert workflow — including the <a href="#repeat-ring">repeat-ring</a>, if it's still unacknowledged 5 minutes later. The reason (if any) is recorded as a note on the problem, alongside who unacknowledged it and when. <span class="ui">Unack</span> only appears for Root and Team Lead accounts — Operator and Member cannot unacknowledge.</div>
+<div class="callout info">Unacknowledging clears the acknowledgement in Zabbix and Overwatch, so the problem re-enters the alert workflow — including the <a href="#repeat-ring">repeat-ring</a>, if it's still unacknowledged 5 minutes later. The reason (if any) is recorded as a note on the problem, alongside who unacknowledged it and when. The <span class="ui">Unacknowledge</span> button only appears for Root and Team Lead accounts — Operator and Member cannot unacknowledge.</div>
 
 <h4 id="hide-acked">Auto-hiding acknowledged problems</h4>
 <p>If your list fills up with problems that are already being handled, use the <strong>Hide acked after</strong> dropdown to make acknowledged problems disappear from your view after a delay: <em>Never</em> (the default), 1 minute, 5, 15, 30 minutes, 1 hour, or 4 hours.</p>
@@ -708,13 +708,15 @@ footer {
 </div>
 
 <h4>Adding a note</h4>
-<p>The note icon next to <span class="ui">Ack</span> lets you leave a note on a problem <em>without</em> acknowledging it — useful for logging what you've tried so far, or leaving a note on a problem someone else already acknowledged. Notes are independent of acknowledgement: you can add any number of them, on acknowledged or unacknowledged problems alike.</p>
+<p><span class="ui">Add note</span> lets you leave a note on a problem <em>without</em> acknowledging it — useful for logging what you've tried so far, or leaving a note on a problem someone else already acknowledged. Notes are independent of acknowledgement: you can add any number of them, on acknowledged or unacknowledged problems alike.</p>
 <ol>
-  <li>Click the note icon on the problem row.</li>
+  <li>Click the problem row to open the details panel.</li>
+  <li>Click <span class="ui">Add note</span> at the bottom of the panel.</li>
   <li>Type your note.</li>
   <li>Click <span class="ui">Add note</span>.</li>
 </ol>
-<p>A count badge appears next to <span class="ui">Ack</span> once a problem has one or more notes. Expand the row to read the full thread — each note shows who wrote it and when.</p>
+<p>A problem with notes shows a note icon with a count on its row. Open the row to read them all, with who wrote each one and when.</p>
+<p>To remove a note, click the bin icon beside it and confirm. You can always delete your own notes. Deleting someone else's needs the <em>Reopen acknowledged problems</em> permission (Root and Team Leads by default). A deleted note cannot be recovered.</p>
 
 <h3>Problem History</h3>
 <p>Shows resolved (past) problems within a selected time window. Pick a time range (1h / 6h / 24h / 7d / 30d) and optionally a minimum severity to search historical events. Unlike the Problems tab, this includes problems that have already been resolved.</p>
@@ -862,7 +864,7 @@ footer {
 <ol>
   <li>Click <span class="ui">New User</span>. A two-step form opens.</li>
   <li><strong>Account:</strong> enter a username, a password and, optionally, an email. The form warns you if the username is already taken (capital letters don't make a name different) — usernames are saved in lowercase.</li>
-  <li><strong>Access:</strong> choose one or more roles (required), any restrictions that remove write access, and optionally a team. Then click <span class="ui">Create user</span>.</li>
+  <li><strong>Access:</strong> choose one or more roles (required), any restrictions that remove write access, optionally a team, and for that team which host groups should <strong>notify</strong> them. Then click <span class="ui">Create user</span>.</li>
 </ol>
 <p>The panel on the right shows what is about to be created. The person signs in with the password you set, and a matching account is created in Zabbix.</p>
 
@@ -883,6 +885,10 @@ footer {
 <div class="callout note">
   <span class="panel-title">Restrictions</span>
   Below the role picker, a "Restrictions" section lets you remove a user's write access to Host Groups, Items, or Triggers specifically — even if their role would otherwise allow it. See <a href="#restrictions">Restrictions</a> for what each one removes.
+</div>
+<div class="callout note">
+  <span class="panel-title">Notifications</span>
+  The <strong>Notifications</strong> list (when creating or editing a user) chooses which host groups give that person popups, sound, desktop notifications and the problem count in the top bar. It offers their team's own group and the groups linked to the team. Leave everything unchecked to notify them about everything they can see (the default). This does not change what they can open: the Problems tab still lists every problem. The change applies the next time they sign in or reload the page.
 </div>
 <div class="callout info">
   <span class="panel-title">Deleting an LDAP user</span>
@@ -954,7 +960,7 @@ footer {
 <p>This allows users to sign into Overwatch with their Active Directory / LDAP credentials. Accounts are created automatically on first login with the Operator role.</p>
 
 <ol>
-  <li>Go to <strong>Users Management → Authentication → Portal Login</strong>.</li>
+  <li>Go to <strong>Zabbix access → Portal login</strong>.</li>
   <li>Toggle <span class="ui">Enable LDAP Authentication</span> on.</li>
   <li>Fill in the connection details:
     <ul>
@@ -1258,7 +1264,7 @@ footer {
   <tr>
     <td><strong>"Sign in with LDAP" button is not visible</strong></td>
     <td>Portal LDAP is not enabled.</td>
-    <td>A Root user must enable it in <strong>Users Management → Authentication → Portal Login</strong>.</td>
+    <td>A Root user must enable it in <strong>Zabbix access → Portal login</strong>.</td>
   </tr>
   <tr>
     <td><strong>Audit Log always shows the same user (e.g. "Admin"), regardless of who actually made the change</strong></td>
@@ -1286,7 +1292,12 @@ footer {
     <td>Acknowledge the problem, or click the snooze icon on its popup card to silence just that problem for a while. Turn off <strong>Alert sound</strong> in the <span class="ui">Alert settings</span> menu to stop all audible alerts.</td>
   </tr>
   <tr>
-    <td><strong>"Unack" button is missing on an acknowledged problem</strong></td>
+    <td><strong>No popup or sound for problems on some hosts</strong></td>
+    <td>Your account is set to be notified only about certain host groups, and these hosts are not in them.</td>
+    <td>The Problems tab still lists them. Ask whoever manages users to add the group under <span class="ui">Portal users</span> → your account → <strong>Notifications</strong>, or to uncheck everything. Then reload the page.</td>
+  </tr>
+  <tr>
+    <td><strong>"Unacknowledge" button is missing on an acknowledged problem</strong></td>
     <td>Unacknowledging is limited to Root and Team Lead roles.</td>
     <td>Expected for Operator, Member, and Auditor accounts. Ask a Team Lead or Root user to reopen the problem, or acknowledge/resolve it in Zabbix directly.</td>
   </tr>

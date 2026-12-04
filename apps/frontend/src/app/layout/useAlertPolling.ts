@@ -106,6 +106,14 @@ const eventsToHistoryEntries = (newEvents: AlertEvent[]): StoredNotif[] =>
     acknowledged: false,
   }));
 
+// Per-user notification scope (Team Lead-set, see NotificationScopePicker) — an empty
+// list means unrestricted (notify about every group the user's team can already see).
+// Only applies to real Zabbix problems; alert-rule events have no `groups` data and are
+// already inherently personal (a user only sees rules they created), so they're never
+// scoped by this filter.
+export const isNotifiableForUser = (p: Problem, allowedGroups: string[]): boolean =>
+  allowedGroups.length === 0 || p.groups.some((g) => allowedGroups.includes(g));
+
 // Snoozing lets a user silence the repeat-ring for one problem without acknowledging it.
 // Persisted per-browser (localStorage), keyed by eventid → snooze-until epoch ms.
 const SNOOZE_STORAGE_KEY = "problemSnoozeUntil";
@@ -259,6 +267,26 @@ export const useAlertPolling = ({
     };
   }, []);
 
+  // Fetched once at mount — a Team Lead's later change to this user's scope takes effect
+  // on their next page load/login, same as roles and restrictions already do.
+  const notificationGroupsRef = useRef<string[]>([]);
+  useEffect(() => {
+    api
+      .getMyNotificationGroups()
+      .then((r) => {
+        notificationGroupsRef.current = r.groups;
+      })
+      .catch(() => {});
+  }, []);
+
+  // Every list of active problems goes through the scope, including the refreshes AppShell
+  // does itself (notification drawer, acknowledge).
+  const setScopedProblems = useCallback((problems: Problem[]) => {
+    setActiveProblems(
+      problems.filter((p) => isNotifiableForUser(p, notificationGroupsRef.current)),
+    );
+  }, []);
+
   const snoozeProblem = useCallback((eventid: string, minutes: number) => {
     const map = { ...snoozeMapRef.current, [eventid]: Date.now() + minutes * 60_000 };
     snoozeMapRef.current = map;
@@ -367,7 +395,9 @@ export const useAlertPolling = ({
         if (cancelled) {
           return;
         }
-        const problems = res.problems;
+        const problems = res.problems.filter((p) =>
+          isNotifiableForUser(p, notificationGroupsRef.current),
+        );
         setActiveProblems(problems);
 
         const unseen = updateSeenProblemIds(problems, seenIds.current, polledSince, firstPoll);
@@ -518,7 +548,7 @@ export const useAlertPolling = ({
   return {
     health,
     activeProblems,
-    setActiveProblems,
+    setActiveProblems: setScopedProblems,
     notifications,
     setNotifications,
     dismissNotif,

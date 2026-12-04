@@ -38,6 +38,7 @@ import { useSync } from "../../app/context/SyncContext";
 import { useRoleDirectory } from "../Roles/useRoleDirectory";
 import { CreateUserWizard } from "./CreateUserWizard";
 import { PasswordField, TeamSelect } from "./fields";
+import { NotificationScopePicker } from "./NotificationScopePicker";
 import { RestrictionPicker } from "./RestrictionPicker";
 import { RolePicker } from "./RolePicker";
 import {
@@ -232,6 +233,8 @@ const EditUserDialog = ({
   setEditRoles,
   editRestrictions,
   setEditRestrictions,
+  editNotificationGroups,
+  setEditNotificationGroups,
   isRoot,
   customRoles,
   teams,
@@ -245,6 +248,8 @@ const EditUserDialog = ({
   setEditRoles: React.Dispatch<React.SetStateAction<string[]>>;
   editRestrictions: string[];
   setEditRestrictions: React.Dispatch<React.SetStateAction<string[]>>;
+  editNotificationGroups: string[];
+  setEditNotificationGroups: React.Dispatch<React.SetStateAction<string[]>>;
   isRoot: boolean;
   customRoles: PortalRole[];
   teams: Team[];
@@ -283,6 +288,17 @@ const EditUserDialog = ({
             />
           </div>
         )}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-text-muted">
+            Notifications — host groups this user gets popups, sound and badge alerts for
+          </p>
+          <NotificationScopePicker
+            selected={editNotificationGroups}
+            onChange={setEditNotificationGroups}
+            teamId={editTeamId}
+            teams={teams}
+          />
+        </div>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
@@ -361,6 +377,7 @@ export const Users = () => {
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [editRestrictions, setEditRestrictions] = useState<string[]>([]);
   const [editTeamId, setEditTeamId] = useState<number | "">("");
+  const [editNotificationGroups, setEditNotificationGroups] = useState<string[]>([]);
 
   const [pwUser, setPwUser] = useState<UserRow | null>(null);
   const [newPw, setNewPw] = useState("");
@@ -372,6 +389,7 @@ export const Users = () => {
   const [newRoles, setNewRoles] = useState<string[]>([]);
   const [newRestrictions, setNewRestrictions] = useState<string[]>([]);
   const [newTeamId, setNewTeamId] = useState<number | "">("");
+  const [newNotificationGroups, setNewNotificationGroups] = useState<string[]>([]);
   const [creatingUser, setCreatingUser] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState<UserRow | null>(null);
@@ -417,6 +435,7 @@ export const Users = () => {
     setEditRoles(u.roles ?? []);
     setEditRestrictions(u.restrictions ?? []);
     setEditTeamId(u.team_id ?? "");
+    setEditNotificationGroups(u.notification_groups ?? []);
   };
 
   const handleSaveEdit = async () => {
@@ -428,6 +447,7 @@ export const Users = () => {
         roles: editRoles,
         restrictions: editRestrictions,
         team_id: editTeamId !== "" ? editTeamId : null,
+        notification_groups: editNotificationGroups,
       });
       showToast("User updated.", "success");
       setEditUser(null);
@@ -475,6 +495,7 @@ export const Users = () => {
         roles: newRoles,
         restrictions: newRestrictions,
         team_id: newTeamId !== "" ? newTeamId : undefined,
+        notification_groups: newNotificationGroups,
       });
       showToast("User created.", "success");
       setCreateOpen(false);
@@ -484,6 +505,7 @@ export const Users = () => {
       setNewRoles([]);
       setNewRestrictions([]);
       setNewTeamId("");
+      setNewNotificationGroups([]);
       void load();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), "error");
@@ -614,6 +636,8 @@ export const Users = () => {
         setEditRoles={setEditRoles}
         editRestrictions={editRestrictions}
         setEditRestrictions={setEditRestrictions}
+        editNotificationGroups={editNotificationGroups}
+        setEditNotificationGroups={setEditNotificationGroups}
         isRoot={isRoot}
         customRoles={customRoles}
         teams={teams}
@@ -652,6 +676,8 @@ export const Users = () => {
         teams={teams}
         newTeamId={newTeamId}
         setNewTeamId={setNewTeamId}
+        newNotificationGroups={newNotificationGroups}
+        setNewNotificationGroups={setNewNotificationGroups}
         existingUsernames={users.map((u) => u.username)}
         submitting={creatingUser}
         onCreate={() => void handleCreate()}

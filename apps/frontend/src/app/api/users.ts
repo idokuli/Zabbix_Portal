@@ -8,6 +8,7 @@ export const usersApi = {
     email?: string;
     roles?: string[];
     restrictions?: string[];
+    notification_groups?: string[];
     team_id?: number;
   }) =>
     apiFetch<{ id: number; username: string; roles: string[]; team_id: number | null }>("/users", {
@@ -18,7 +19,12 @@ export const usersApi = {
   listUsers: () => apiFetch<{ users: UserRow[] }>("/users"),
   updateUser: (
     userId: number,
-    payload: { roles: string[]; restrictions?: string[]; team_id: number | null },
+    payload: {
+      roles: string[];
+      restrictions?: string[];
+      notification_groups?: string[];
+      team_id: number | null;
+    },
   ) =>
     apiFetch<{ message: string }>(`/users/${userId}`, {
       method: "PUT",
@@ -33,4 +39,5 @@ export const usersApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ new_password: newPassword }),
     }),
+  getMyNotificationGroups: () => apiFetch<{ groups: string[] }>("/users/me/notification-groups"),
 };

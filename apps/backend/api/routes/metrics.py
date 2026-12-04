@@ -5,6 +5,7 @@ from Database import get_conn
 from api.deps import live_team_id, team_hostname_filter
 from api.managers import metrics_bot
 from api.schemas import AcknowledgeRequest, AddNoteRequest
+from permissions import has_permission
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Metrics"])
@@ -78,7 +79,7 @@ def get_problems(current_user: dict = Depends(get_current_user)):
 
             # Attach the full note thread — independent of acknowledgement.
             cur.execute(
-                """SELECT eventid, username, note, created_at
+                """SELECT id, eventid, username, note, created_at
                    FROM problem_notes
                    WHERE eventid = ANY(%s)
                    ORDER BY created_at ASC""",
@@ -88,6 +89,7 @@ def get_problems(current_user: dict = Depends(get_current_user)):
             for row in cur.fetchall():
                 notes_map.setdefault(row["eventid"], []).append(
                     {
+                        "id": row["id"],
                         "username": row["username"],
                         "note": row["note"],
                         "created_at": row["created_at"].isoformat(),
@@ -163,7 +165,7 @@ def unacknowledge_problem(
             cur.execute(
                 """INSERT INTO problem_notes (eventid, hostname, username, note)
                        VALUES (%s, %s, %s, %s)
-                   RETURNING created_at""",
+                   RETURNING id, created_at""",
                 (
                     eventid,
                     body.hostname,
@@ -171,7 +173,7 @@ def unacknowledge_problem(
                     f"Unacknowledged: {body.note}" if body.note else "Unacknowledged",
                 ),
             )
-            created_at = cur.fetchone()["created_at"]
+            row = cur.fetchone()
             conn.commit()
     finally:
         conn.close()
@@ -179,8 +181,9 @@ def unacknowledge_problem(
     return {
         "message": "Problem unacknowledged.",
         "unacknowledged_by": username,
+        "id": row["id"],
         "note": f"Unacknowledged: {body.note}" if body.note else "Unacknowledged",
-        "created_at": created_at.isoformat(),
+        "created_at": row["created_at"].isoformat(),
     }
 
 
@@ -207,20 +210,59 @@ def add_problem_note(
             cur.execute(
                 """INSERT INTO problem_notes (eventid, hostname, username, note)
                    VALUES (%s, %s, %s, %s)
-                   RETURNING created_at""",
+                   RETURNING id, created_at""",
                 (eventid, body.hostname, username, body.note),
             )
-            created_at = cur.fetchone()["created_at"]
+            row = cur.fetchone()
             conn.commit()
     finally:
         conn.close()
     logger.info("Note added to problem %s by %s.", eventid, username)
     return {
         "message": "Note added.",
+        "id": row["id"],
         "username": username,
         "note": body.note,
-        "created_at": created_at.isoformat(),
+        "created_at": row["created_at"].isoformat(),
     }
+
+
+@router.delete(
+    "/metrics/problems/{eventid}/note/{note_id}",
+    tags=["Metrics"],
+    summary="Delete a note from a problem",
+)
+def delete_problem_note(
+    eventid: str,
+    note_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    """A user can delete their own note. Anyone who may unacknowledge problems (Team Lead+
+    or a custom role with that permission) can delete any note, subject to the same
+    host-access check as adding one."""
+    username = current_user.get("username", "unknown")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT hostname, username FROM problem_notes WHERE id = %s AND eventid = %s",
+                (note_id, eventid),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Note not found.")
+
+            is_own_note = row["username"] == username
+            if not is_own_note and not has_permission(current_user, "problems.unacknowledge"):
+                raise HTTPException(status_code=403, detail="You can only delete your own notes.")
+            _require_host_access(current_user, row["hostname"], "delete notes for")
+
+            cur.execute("DELETE FROM problem_notes WHERE id = %s", (note_id,))
+            conn.commit()
+    finally:
+        conn.close()
+    logger.info("Note %s deleted from problem %s by %s.", note_id, eventid, username)
+    return {"message": "Note deleted."}
 
 
 @router.get("/metrics/acknowledgements", tags=["Metrics"], summary="Acknowledgement audit log")

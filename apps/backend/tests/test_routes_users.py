@@ -46,6 +46,36 @@ def _client():
     return TestClient(make_app(router), raise_server_exceptions=True)
 
 
+def _client_as(user: dict):
+    from api.routes.users import router
+
+    app = make_app(router)
+    app.dependency_overrides[get_current_user] = lambda: user
+    return TestClient(app, raise_server_exceptions=True)
+
+
+# ── GET /users/me/notification-groups ────────────────────────────────────────
+
+
+def test_get_my_notification_groups_returns_own_scope():
+    user = {"sub": "5", "roles": ["operator"]}
+    with patch("api.routes.users.um") as um:
+        um.list_user_notification_groups.return_value = ["Applications", "Linux servers"]
+        r = _client_as(user).get("/users/me/notification-groups")
+    assert r.status_code == 200
+    assert r.json() == {"groups": ["Applications", "Linux servers"]}
+    um.list_user_notification_groups.assert_called_once_with(5)
+
+
+def test_get_my_notification_groups_no_sub_returns_empty():
+    user = {"roles": ["operator"]}
+    with patch("api.routes.users.um") as um:
+        r = _client_as(user).get("/users/me/notification-groups")
+    assert r.status_code == 200
+    assert r.json() == {"groups": []}
+    um.list_user_notification_groups.assert_not_called()
+
+
 # ── GET /users ────────────────────────────────────────────────────────────────
 
 
@@ -87,6 +117,42 @@ def test_create_user_success():
     assert r.status_code == 201
 
 
+def test_create_user_sets_notification_groups():
+    with (
+        patch("api.routes.users.um") as um,
+        patch("api.routes.users.sync_bot"),
+    ):
+        um.create_user.return_value = {"id": 10, "username": "alice"}
+        um.get_team_name.return_value = "ops"
+        r = _client().post(
+            "/users",
+            json={
+                "username": "alice",
+                "password": "secret123",
+                "roles": ["member"],
+                "team_id": 1,
+                "notification_groups": ["Applications"],
+            },
+        )
+    assert r.status_code == 201
+    um.set_user_notification_groups.assert_called_once_with(10, ["Applications"])
+
+
+def test_create_user_no_notification_groups_skips_call():
+    with (
+        patch("api.routes.users.um") as um,
+        patch("api.routes.users.sync_bot"),
+    ):
+        um.create_user.return_value = {"id": 10, "username": "alice"}
+        um.get_team_name.return_value = "ops"
+        r = _client().post(
+            "/users",
+            json={"username": "alice", "password": "secret123", "roles": ["member"]},
+        )
+    assert r.status_code == 201
+    um.set_user_notification_groups.assert_not_called()
+
+
 def test_create_user_short_password_400():
     r = _client().post(
         "/users",
@@ -121,6 +187,26 @@ def test_update_user_success():
         um.get_team_name.return_value = "ops"
         r = _client().put("/users/5", json={"roles": ["member"], "team_id": 1})
     assert r.status_code == 200
+
+
+def test_update_user_sets_notification_groups():
+    with (
+        patch("api.routes.users.um") as um,
+        patch("api.routes.users.sync_bot"),
+    ):
+        um.get_user_by_id.return_value = FAKE_USER_ROW
+        um.update_user_profile.return_value = True
+        um.get_team_name.return_value = "ops"
+        r = _client().put(
+            "/users/5",
+            json={
+                "roles": ["member"],
+                "team_id": 1,
+                "notification_groups": ["Applications", "Linux servers"],
+            },
+        )
+    assert r.status_code == 200
+    um.set_user_notification_groups.assert_called_once_with(5, ["Applications", "Linux servers"])
 
 
 def test_update_user_not_found_404():

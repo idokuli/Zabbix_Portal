@@ -179,7 +179,7 @@ def test_unacknowledge_problem_root():
     mock_bot.unacknowledge_problem.return_value = True
     fake_conn = MagicMock()
     fake_cur = MagicMock()
-    fake_cur.fetchone.return_value = {"created_at": datetime.now(UTC)}
+    fake_cur.fetchone.return_value = {"id": 3, "created_at": datetime.now(UTC)}
     fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
     fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
     with patch("api.routes.metrics.metrics_bot", mock_bot):
@@ -191,6 +191,7 @@ def test_unacknowledge_problem_root():
                 )
     assert r.status_code == 200
     assert r.json()["unacknowledged_by"] == "admin"
+    assert r.json()["id"] == 3
 
 
 def test_unacknowledge_problem_zabbix_fail():
@@ -255,6 +256,7 @@ def test_get_problems_with_notes():
     ]
     note_rows = [
         {
+            "id": 7,
             "eventid": "evt1",
             "username": "operator",
             "note": "Investigating",
@@ -270,7 +272,12 @@ def test_get_problems_with_notes():
     problems = r.json()["problems"]
     assert len(problems) == 1
     assert problems[0]["notes"] == [
-        {"username": "operator", "note": "Investigating", "created_at": "2025-01-01T00:00:00"}
+        {
+            "id": 7,
+            "username": "operator",
+            "note": "Investigating",
+            "created_at": "2025-01-01T00:00:00",
+        }
     ]
 
 
@@ -381,7 +388,10 @@ def test_add_note_root_ok():
     mock_bot.add_problem_note.return_value = True
     fake_conn = MagicMock()
     fake_cur = MagicMock()
-    fake_cur.fetchone.return_value = {"created_at": __import__("datetime").datetime(2025, 1, 1)}
+    fake_cur.fetchone.return_value = {
+        "id": 11,
+        "created_at": __import__("datetime").datetime(2025, 1, 1),
+    }
     fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
     fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
     with patch("api.routes.metrics.metrics_bot", mock_bot):
@@ -394,6 +404,7 @@ def test_add_note_root_ok():
     assert r.status_code == 200
     assert r.json()["username"] == "admin"
     assert r.json()["note"] == "Escalated"
+    assert r.json()["id"] == 11
     mock_bot.add_problem_note.assert_called_once_with("evt1", username="admin", note="Escalated")
 
 
@@ -427,3 +438,78 @@ def test_add_note_non_root_wrong_team():
                         json={"hostname": "web01", "note": "Escalated"},
                     )
     assert r.status_code == 403
+
+
+# ── delete note ───────────────────────────────────────────────────────────────
+
+
+def test_delete_note_not_found():
+    fake_conn = MagicMock()
+    fake_cur = MagicMock()
+    fake_cur.fetchone.return_value = None
+    fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
+    fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    with patch("api.routes.metrics.get_conn", return_value=fake_conn):
+        with TestClient(make_app()) as c:
+            r = c.delete("/metrics/problems/evt1/note/999")
+    assert r.status_code == 404
+
+
+def test_delete_note_own_note_ok():
+    """A user can delete their own note."""
+    fake_conn = MagicMock()
+    fake_cur = MagicMock()
+    fake_cur.fetchone.return_value = {"hostname": "web01", "username": "admin"}
+    fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
+    fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    with patch("api.routes.metrics.get_conn", return_value=fake_conn):
+        with TestClient(make_app()) as c:
+            r = c.delete("/metrics/problems/evt1/note/11")
+    assert r.status_code == 200
+    assert r.json()["message"] == "Note deleted."
+
+
+def test_delete_note_non_root_forbidden_not_own():
+    """A non-Team-Lead user cannot delete someone else's note."""
+    fake_conn = MagicMock()
+    fake_cur = MagicMock()
+    fake_cur.fetchone.return_value = {"hostname": "web01", "username": "someone_else"}
+    fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
+    fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    with patch("api.routes.metrics.get_conn", return_value=fake_conn):
+        with TestClient(make_app_non_root()) as c:
+            r = c.delete("/metrics/problems/evt1/note/11")
+    assert r.status_code == 403
+
+
+def test_delete_note_team_lead_can_delete_others():
+    """Team Lead+ can delete another user's note (still subject to host access)."""
+    fake_conn = MagicMock()
+    fake_cur = MagicMock()
+    fake_cur.fetchone.return_value = {"hostname": "web01", "username": "someone_else"}
+    fake_cur.fetchall.return_value = []  # no assignment rows — unrestricted host
+    fake_conn.cursor.return_value.__enter__ = MagicMock(return_value=fake_cur)
+    fake_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+
+    def make_app_team_lead():
+        from api.routes.metrics import router
+
+        app = FastAPI()
+        app.state.limiter = limiter
+        app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+        app.add_middleware(SlowAPIMiddleware)
+        app.include_router(router)
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": 3,
+            "sub": "3",
+            "username": "lead",
+            "roles": ["team_lead"],
+            "team_id": 5,
+            "display_name": "Lead",
+        }
+        return app
+
+    with patch("api.routes.metrics.get_conn", return_value=fake_conn):
+        with TestClient(make_app_team_lead()) as c:
+            r = c.delete("/metrics/problems/evt1/note/11")
+    assert r.status_code == 200

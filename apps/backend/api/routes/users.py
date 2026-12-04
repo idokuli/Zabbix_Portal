@@ -1,13 +1,33 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 import User_Management as um
-from Auth import RESTRICTION_TOKENS, can_grant_roles, hash_password, require_users
+from Auth import (
+    RESTRICTION_TOKENS,
+    can_grant_roles,
+    get_current_user,
+    hash_password,
+    require_users,
+)
 from api.deps import forbid_higher_privileged, live_team_id, reject_unknown_roles
 from api.managers import sync_bot
 from api.schemas import PasswordChangeRequest, UserRequest, UserUpdateRequest
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Users"])
 
 _USER_NOT_FOUND = "User not found."
+
+
+@router.get(
+    "/users/me/notification-groups",
+    tags=["Users"],
+    summary="Caller's own notification host-group scope",
+)
+def get_my_notification_groups(current_user: dict = Depends(get_current_user)):
+    """Any authenticated user can read their own scope (used by the notification-polling
+    hook) — unlike editing it, which needs users.manage via PUT /users/{id}."""
+    user_id = int(current_user.get("sub", 0) or 0)
+    return {"groups": um.list_user_notification_groups(user_id) if user_id else []}
 
 
 def _clean_restrictions(restrictions: list[str]) -> list[str]:
@@ -61,6 +81,11 @@ def update_user(user_id: int, data: UserUpdateRequest, current_user: dict = Depe
     restrictions = _clean_restrictions(data.restrictions)
     if not um.update_user_profile(user_id, data.roles, data.team_id, restrictions):
         raise HTTPException(status_code=400, detail="Failed to update user.")
+    # None = the caller didn't send the field, so leave the saved scope alone.
+    if data.notification_groups is not None and not um.set_user_notification_groups(
+        user_id, data.notification_groups
+    ):
+        raise HTTPException(status_code=400, detail="Failed to save notification groups.")
     team_name = um.get_team_name(data.team_id) if data.team_id else None
     sync_bot.push_user(target["username"], "", data.roles, team_name)
     return {"message": "User updated."}
@@ -93,6 +118,11 @@ def create_user(data: UserRequest, current_user: dict = Depends(require_users)):
         raise HTTPException(
             status_code=400, detail="Failed to create user. Username may already exist."
         )
+    if data.notification_groups and not um.set_user_notification_groups(
+        result["id"], data.notification_groups
+    ):
+        # The account exists by now, so don't fail the request: the scope stays unrestricted.
+        logger.warning("User %s created without their notification groups.", result["id"])
     team_name = um.get_team_name(data.team_id) if data.team_id else None
     sync_bot.push_user(username, data.password, roles, team_name)
     return result
