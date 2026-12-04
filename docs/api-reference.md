@@ -7,7 +7,8 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | Method | Path            | Auth | Description |
 | ------ | --------------- | ---- | ----------- |
 | POST   | `/auth/login`   | No   | Login — returns a JWT |
-| GET    | `/auth/me`      | Yes  | Decoded current user |
+| GET    | `/auth/me`      | Yes  | Decoded current user, with current permissions |
+| GET    | `/auth/ldap-status` | No | Whether LDAP sign-in is offered on the login page |
 
 ## Status & sync
 
@@ -30,6 +31,9 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | PUT    | `/hosts/{hostname}`      | Team Lead+ | Update display name, IP, proxy, or status |
 | PUT    | `/hosts/{hostname}/tags` | Operator+  | Update custom tags on a host |
 | DELETE | `/hosts/{hostname}`      | Operator+  | Delete a host |
+| GET    | `/hosts/{hostname}/templates` | Yes | Templates linked to a host |
+| POST   | `/hosts/{hostname}/templates` | Operator+ | Link a template to a host |
+| DELETE | `/hosts/{hostname}/templates/{templateid}` | Operator+ | Unlink a template |
 
 ## Items & Triggers
 
@@ -48,6 +52,10 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | POST   | `/triggers/bulk`         | Operator+ | Add the same trigger to multiple hosts |
 | PUT    | `/triggers/{triggerid}`  | Operator+ | Update name, severity, status, or expression |
 | DELETE | `/triggers/{triggerid}`  | Operator+ | Delete a trigger |
+| GET    | `/templates/{templateid}/items` | Yes | Items of a template |
+| POST   | `/templates/{templateid}/items` | Operator+ | Add a template item |
+| PUT    | `/templates/{templateid}/items/{itemid}` | Operator+ | Update a template item |
+| DELETE | `/templates/{templateid}/items/{itemid}` | Operator+ | Delete a template item |
 
 `POST /items` and its specialized siblings each add a different Zabbix item type — `/items/http`, `/items/service`, `/items/filewatch`, `/items/script`, `/items/db/odbc`, `/items/db/agent2`, `/items/snmp`, `/items/snmptrap`, `/items/internal`, `/items/trapper`, `/items/external`, `/items/ipmi`, `/items/ssh`, `/items/telnet`, `/items/jmx`, `/items/calculated`, `/items/dependent`, `/items/zabbix-script`, `/items/browser` — all `POST`, all Operator+, each with its own request body shape (see `api/schemas/items.py` for the per-type Pydantic models). Every one of these (plus `/items/process` and `/items/winsvc`, but not `/items/filewatch`, which has its own trigger model) accepts an optional `create_trigger` flag that auto-creates a trigger for the new item; see [Hosts, Items & Triggers](features/hosts-items-triggers.md).
 
@@ -76,12 +84,17 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | GET    | `/dashboard/items/recent`              | Yes  | Recently created items |
 | GET    | `/dashboard/layout`                    | Yes  | Saved widget layout (`?scope=user\|team`) |
 | PUT    | `/dashboard/layout`                    | Yes  | Save widget layout |
+| GET    | `/dashboard/pages`                     | Yes  | List named dashboard pages |
+| POST   | `/dashboard/pages`                     | Yes  | Create a page |
+| PUT    | `/dashboard/pages/{page_key}`          | Yes  | Update a page |
+| DELETE | `/dashboard/pages/{page_key}`          | Yes  | Delete a page |
 
 ## Teams
 
 | Method | Path                                | Auth       | Description |
 | ------ | ----------------------------------- | ---------- | ----------- |
 | GET    | `/teams/overview`                   | Yes        | Teams with members and assigned hosts |
+| GET    | `/teams/mine`                       | Yes        | The teams used for group ordering (root/auditor: all) |
 | GET    | `/teams`                            | Yes        | List teams (root/auditor: all; others: only their own) |
 | POST   | `/teams`                            | Root       | Create a team |
 | DELETE | `/teams/{team_id}`                  | Root       | Delete a team; also deletes the same-named Zabbix user group and host group. Response has `warnings` for any part Zabbix refused |
@@ -105,6 +118,17 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | PUT    | `/users/{user_id}/password`| Team Lead+ | Change a user's password (non-root: not for root/auditor accounts) |
 | DELETE | `/users/{user_id}`         | Team Lead+ | Delete a user (not yourself, not the last root, non-root: not a root/auditor) |
 
+## Portal roles
+
+| Method | Path | Auth | Description |
+| ------ | ---- | ---- | ----------- |
+| GET    | `/portal-roles` | Yes | Built-in and custom roles with their permissions |
+| POST   | `/portal-roles` | `roles.manage` | Create a custom role (only permissions you hold) |
+| PUT    | `/portal-roles/{key}` | `roles.manage` | Edit a role you created (root: any custom role) |
+| DELETE | `/portal-roles/{key}` | `roles.manage` | Delete a role; 409 while a user or team has it |
+| POST   | `/portal-roles/{key}/members` | `users.manage` | Give the role to users |
+| DELETE | `/portal-roles/{key}/members/{user_id}` | `users.manage` | Take the role from a user |
+
 ## Alerts (per-user threshold rules)
 
 | Method | Path                            | Auth | Description |
@@ -115,6 +139,8 @@ All paths require a `Bearer` JWT unless noted. "Operator+" = root / team_lead / 
 | DELETE | `/alerts/rules/{rule_id}`       | Yes  | Delete an alert rule |
 | PATCH  | `/alerts/rules/{rule_id}/toggle`| Yes  | Enable/disable an alert rule |
 | GET    | `/alerts/events`                | Yes  | Recent alert events for the current user |
+| GET    | `/alerts/notification-history`  | Yes  | The current user's notification-bell history |
+| POST   | `/alerts/notification-history`  | Yes  | Add to that history |
 
 ## Data Collection (`/dc/*`)
 
@@ -128,6 +154,15 @@ Template groups, host groups, templates, maintenance windows, event correlation,
 | Maintenance windows (list includes `recurring`; create takes an optional `schedule`: daily/weekly/monthly) | `GET /dc/maintenances` | `POST /dc/maintenances` | — | `DELETE /dc/maintenances/{maintenanceid}` | — |
 | Event correlations | `GET /dc/correlations` | `POST /dc/correlations` | — | `DELETE /dc/correlations/{correlationid}` | — |
 | Discovery rules | `GET /dc/discovery-rules` | `POST /dc/discovery-rules` | — | `DELETE /dc/discovery-rules/{druleid}` | — |
+
+Also:
+
+| Method | Path | Auth | Description |
+| ------ | ---- | ---- | ----------- |
+| PUT | `/dc/host-groups/{groupid}/members` | `hostgroups.write` | Set a host group's members |
+| PUT | `/dc/template-groups/{groupid}/members` | `templates.manage` | Set a template group's members |
+| GET | `/dc/templates/{templateid}` | Yes | Template detail, including the hosts using it |
+| PUT | `/dc/templates/{templateid}` | `templates.manage` | Update a template |
 
 All `GET`s require any authenticated user; all `POST`/`PUT`/`DELETE`s require Team Lead+.
 
@@ -157,6 +192,7 @@ All `GET`s require any authenticated user; all `POST`/`PUT`/`DELETE`s require Te
 | POST   | `/media-types`                 | Team Lead+| Create a media type |
 | PUT    | `/media-types/{mediatypeid}/toggle` | Team Lead+ | Enable/disable a media type |
 | DELETE | `/media-types/{mediatypeid}`   | Team Lead+| Delete a media type |
+| PUT    | `/media-types/{mediatypeid}`   | Team Lead+| Update a media type |
 | GET    | `/scripts`                     | Yes       | List scripts |
 | POST   | `/scripts`                     | Team Lead+| Create a script |
 | DELETE | `/scripts/{scriptid}`          | Team Lead+| Delete a script |
@@ -218,6 +254,10 @@ Zabbix server administration — reads and writes of proxies, proxy groups and m
 | PUT    | `/admin/housekeeping`          | Root       | Update housekeeping settings; storage periods must be a number with an optional unit (`365d`, `24h`, `2y`), else 422 |
 | GET    | `/admin/auth`                  | Root       | Read authentication settings |
 | PUT    | `/admin/auth`                  | Root       | Update authentication settings |
+| POST   | `/admin/auth/ldap/test`        | Root       | Test a Zabbix LDAP connection |
+| GET/POST | `/admin/auth/ldap/servers`   | Root       | List / add Zabbix LDAP servers |
+| GET/PUT/DELETE | `/admin/auth/ldap/servers/{userdirectoryid}` | Root | Read, update or delete one |
+| POST   | `/admin/auth/ldap/servers/{userdirectoryid}/default` | Root | Make it the default |
 | GET    | `/admin/auth/portal-ldap`      | Root       | Read Portal LDAP config |
 | PUT    | `/admin/auth/portal-ldap`      | Root       | Save Portal LDAP config |
 | POST   | `/admin/auth/portal-ldap/test` | Root       | Test a Portal LDAP connection |
@@ -232,10 +272,13 @@ CSV or XLSX with columns:
 
 ## Trigger expression format
 
-```
-{hostname:item_key.last()} operator threshold
+The syntax depends on the Zabbix version; the portal picks it for you.
 
-# Example:
+```
+# Zabbix 6.2 and newer
+last(/web-01/system.cpu.load)>5
+
+# Older versions
 {web-01:system.cpu.load.last()}>5
 ```
 

@@ -1,44 +1,40 @@
-# Deployment & CI/CD
+# Deployment
+
+## What this repository produces
+
+Two container images and nothing else:
+
+| App | Build context | Port | Health check |
+|---|---|---|---|
+| Backend | `apps/backend/` | 6769 | `/health` |
+| Frontend | `apps/frontend/` | 42069 | |
+
+PostgreSQL is shared/external and is not deployed with the app; the backend connects to it through `DATABASE_URL`.
 
 ## GitOps split
 
-This repo builds container images only — it does **not** contain Helm charts and does not deploy to any cluster itself. Helm charts, per-environment `values.yaml`, and ArgoCD `Application` manifests all live in a separate GitOps repo. On a tag push, CI builds the changed images and pushes updated image tags into that repo; ArgoCD then syncs each environment from there — staging automatically, production and DR on manual approval.
+This repository does not contain Helm charts and does not deploy to any cluster. The charts, the per-environment values and the ArgoCD `Application` manifests live in a separate GitOps repository.
 
-PostgreSQL is shared/external — it is not deployed by either repo; the backend connects to it via `DATABASE_URL`.
+## Build pipeline
 
-## Pipeline stages
+The pipeline that builds and releases the images is maintained in the environment that deploys them, so it is not described here.
 
-`.gitlab-ci.yml` declares stages `[.pre, lint, build, promote, bootstrap]`:
+## Building by hand
 
-- **`.pre` — `detect`**: diffs the current tag vs. the previous one, emits `BACKEND_CHANGED` / `FRONTEND_CHANGED` / `HELM_CHANGED` and a `CHANGED_APPS` list so downstream jobs skip untouched apps. `validate:variables` hard-fails if a required CI variable is missing.
-- **`lint`**: ruff (backend), Biome + tsc (frontend), a SonarQube scan, `yamllint`, and an optional `helm:lint` sanity check.
-- **`build`**: Kaniko builds and pushes the backend/frontend images to the private registry.
-- **`promote` — `push-image-tags`**: clones the GitOps repo, rewrites the image tag in each environment's `values.yaml`, commits, and pushes. The only job that writes to the GitOps repo; no-ops when nothing changed.
-- **`bootstrap` — `argocd:bootstrap:{staging,production,dr}`**: idempotently upserts each environment's ArgoCD `Application`. Staging auto-syncs; **production and DR are manual gates**.
+```bash
+docker build -t <your-registry>/overwatch-backend:<tag> apps/backend/     # your registry and version
+docker build -t <your-registry>/overwatch-frontend:<tag> apps/frontend/   # your registry and version
+```
 
-The pipeline fires **only on tag pushes** (or `FORCE_BUILD=1` from a branch) — branch pushes and MR merges do nothing.
-
-## Image strategy
-
-- Only `:vX.Y.Z` tags are pushed (short SHA on a `FORCE_BUILD`) — there is no `:latest` tag.
-- Every environment is pinned to an explicit tag in its `values.yaml`. Production and DR never auto-update — the tag lands in Git immediately, but ArgoCD only applies it once someone syncs those environments.
-- `push-image-tags` rewrites each changed app's tag independently — unchanged apps keep their previously committed tag.
-
-## Standard release flow
-
-1. Merge changes to `main` via MR (squash-merge), after running the same checks CI runs locally.
-2. Cut an annotated release tag (`git tag -a vX.Y.Z`) and push it — this is what fires CI.
-3. CI builds changed images, pushes tags into the GitOps repo; staging auto-syncs.
-4. Validate on staging.
-5. Promote to production: sync the ArgoCD `Application` manually (or via the `argocd:bootstrap:production` gate).
-
-See `RELEASING.md` for the full runbook, semver rules, hotfix flow, and rollback procedures.
+`apps/frontend/.env` is built into the frontend image, so set it before building.
 
 ## Logs and traces (OpenSearch)
 
-The backend can send logs and traces, and the frontend server its logs, to OpenSearch through one Data Prepper deployed with the app. It is off by default and switched on in the GitOps repo with `global.observability.enabled: true`, after filling in the settings under `helm-common.opensearch`.
+The backend and the frontend server can send logs and traces to OpenSearch through Data Prepper. It is off unless the variables are set. The GitOps chart can deploy a Data Prepper with the app (`global.observability.enabled: true`, after filling in the settings under `helm-common.opensearch`), or you can point the variables at one you already run.
 
 OpenSearch needs these first: a writer user for the team's indexes (and `otel-v1-apm-*` for traces), and a data stream index template for `*-logs-stream`. Errors in the user's browser are not collected.
+
+Traces use gRPC by default, which needs HTTP/2 on every proxy on the way. To send them over plain HTTP, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run an OpenTelemetry Collector next to Data Prepper; the manifests and steps are in `deploy/otel-collector/` in the repository.
 
 ## Private network / OpenShift
 

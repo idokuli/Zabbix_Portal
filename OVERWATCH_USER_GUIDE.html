@@ -335,7 +335,7 @@ footer {
       </ul>
     </li>
     <li><a href="#notifications">Notifications</a></li>
-    <li><a href="#cicd">Releases &amp; CI/CD</a></li>
+    <li><a href="#cicd">Releases</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
   </ol>
 </nav>
@@ -635,7 +635,7 @@ footer {
 
 <h2 id="monitoring">Monitoring</h2>
 
-<p>The Monitoring section has six tabs (Latest Data through Alert History below), plus two standalone pages reached from the same rail group: Items and Triggers.</p>
+<p>The Monitoring menu holds <strong>Problems</strong>, <strong>Latest data</strong>, <strong>Items</strong> and <strong>Triggers</strong>. Item Graphs and Problem History are not in the menu; open them by address, as shown below. Alert Rules are under the Alerts menu.</p>
 
 <h3>Latest Data</h3>
 <p>Shows the last collected value for every monitored item on a selected host. Use the search box to filter by item name or key, the <strong>Host</strong> dropdown to pick a specific host, and the <strong>Status</strong> dropdown to show only enabled or disabled items.</p>
@@ -652,6 +652,7 @@ footer {
 <div class="callout warning">A yellow banner appears at the top of the table when the host agent is unreachable. All items will show <strong>No data</strong> until the agent comes back online.</div>
 
 <h3>Item Graphs</h3>
+<p>Address: <code>/monitoring/item-graphs</code>.</p>
 <p>Time-series charts for item values. Select a host and an item, then choose a time range to view historical data — from 1 minute up to <strong>6 months</strong> (1M / 3M / 6M presets after 7d). You can zoom in by dragging on the chart.</p>
 
 <h3 id="problems-tab">Problems</h3>
@@ -719,6 +720,7 @@ footer {
 <p>To remove a note, click the bin icon beside it and confirm. You can always delete your own notes. Deleting someone else's needs the <em>Reopen acknowledged problems</em> permission (Root and Team Leads by default). A deleted note cannot be recovered.</p>
 
 <h3>Problem History</h3>
+<p>Address: <code>/monitoring/problem-history</code>.</p>
 <p>Shows resolved (past) problems within a selected time window. Pick a time range (1h / 6h / 24h / 7d / 30d) and optionally a minimum severity to search historical events. Unlike the Problems tab, this includes problems that have already been resolved.</p>
 
 <h3>Alert Rules</h3>
@@ -733,9 +735,6 @@ footer {
 </ol>
 <p>Each row shows the item's <strong>current value</strong> under the condition ("now 93.4"), whether the rule is firing, and <strong>when it last fired</strong> (or "Never fired"). The switch in the <em>Active</em> column turns the rule on or off.</p>
 <div class="callout tip">When a rule fires, a notification card appears in the bottom-right corner and is logged in the Notification Center. The rule stays active until the value drops back past the threshold.</div>
-
-<h3>Alert History</h3>
-<p>A log of all alert-rule events — when each rule fired and when it resolved.</p>
 
 <h3 id="items-page">Items</h3>
 <p>The Items page starts empty so it opens quickly: <strong>choose a host</strong> to list its items. If you really need every host's items at once, pick <span class="ui">All hosts (slower)</span> or the link under the empty table — loading them all can take a while on a large installation.</p>
@@ -848,7 +847,7 @@ footer {
 <h3>Setting up notifications step by step</h3>
 <ol>
   <li><strong>Create the channel.</strong> Under <span class="ui">Alerts → Zabbix actions → Delivery → Media types</span>, add or import a media type: <em>Email</em> for an SMTP server (for Outlook, your Exchange or Microsoft 365 SMTP relay), or a <em>Webhook</em> for chat tools such as Rocket.Chat. For Rocket.Chat, importing Zabbix's own Rocket.Chat template in the Zabbix web interface is the most reliable way, since webhooks need parameters.</li>
-  <li><strong>Say where each person is reached.</strong> Under <span class="ui">Users → Notification media</span>, open a person and add the channel with their address (an email address, or a chat handle such as <code>@name</code> or <code>#channel</code>, as the media type expects). Someone with no media can't be notified.</li>
+  <li><strong>Say where each person is reached.</strong> Under <span class="ui">Zabbix access → Notification media</span>, open a person and add the channel with their address (an email address, or a chat handle such as <code>@name</code> or <code>#channel</code>, as the media type expects). Someone with no media can't be notified.</li>
   <li><strong>Create the action.</strong> Under <span class="ui">Alerts → Zabbix actions → Actions → Trigger</span>, click <span class="ui">Add</span> and choose the severity, the people or groups, and the channel.</li>
   <li><strong>Test it.</strong> In Zabbix, use the media type's <span class="ui">Test</span> button to send a message to one person before relying on it, then watch <span class="ui">Reports → Notifications</span> for the next real problem.</li>
 </ol>
@@ -1113,105 +1112,13 @@ footer {
 
 <!-- ══════════════════════════════════════════════════════════════════════ -->
 <section class="chapter" id="cicd">
-<h1><span class="num">7</span> Releases and CI/CD Pipeline</h1>
+<h1><span class="num">7</span> Releases</h1>
 
 <p>This section explains how Overwatch is built, tested, and deployed. It is relevant to team leads and operators who want to understand what version is currently running, how updates get promoted to production, and how to tell if an environment is out of date.</p>
 
 <h2>How releases work</h2>
 
-<p>Overwatch is deployed from a GitLab CI/CD pipeline. The pipeline runs <strong>only when a version tag is pushed</strong> (e.g. <code>v1.4.0</code>). Branch pushes and merge requests do nothing in CI — they are code review steps only.</p>
-
-<p>This means:</p>
-<ul>
-  <li>Every deployment is traceable to an exact tag with a release note.</li>
-  <li>No code reaches staging or production without an intentional tag.</li>
-  <li>Rolling back is always possible — every deployed version is a known image tag.</li>
-</ul>
-
-<div class="callout info">
-  <span class="panel-title">Two repositories</span>
-  The application repo holds the code and builds the container images. A separate <strong>GitOps repo</strong> holds the Helm charts, the per-environment <code>values.yaml</code> files, and the ArgoCD <code>Application</code> manifests. The application pipeline never deploys to a cluster directly — it writes new image tags into the GitOps repo, and ArgoCD applies them.
-</div>
-
-<h2>Pipeline stages</h2>
-
-<p>When a tag is pushed, the pipeline runs through these stages in order:</p>
-
-<div class="table-wrap">
-<table>
-  <thead><tr><th>Stage</th><th>What happens</th><th>Automatic or manual?</th></tr></thead>
-  <tbody>
-  <tr>
-    <td><strong>Detect</strong></td>
-    <td>Compares the new tag against the previous tag to determine which apps actually changed (backend and/or frontend). If nothing in an app changed, its build and promote work is skipped. Also validates that all required CI variables are set — fails immediately if any are missing.</td>
-    <td>Automatic</td>
-  </tr>
-  <tr>
-    <td><strong>Lint</strong></td>
-    <td>Static checks: YAML lint (yamllint) on all pipeline files; Python lint (ruff), Python type-check (mypy), JavaScript lint (Biome), and TypeScript type-check (tsc) for changed apps only; plus a SonarQube scan.</td>
-    <td>Automatic</td>
-  </tr>
-  <tr>
-    <td><strong>Build</strong></td>
-    <td>Docker images are built using Kaniko (rootless, daemonless) and pushed to the private container registry tagged with the release version (e.g. <code>:v1.4.0</code>). Only changed apps are built — an unchanged backend is never rebuilt.</td>
-    <td>Automatic</td>
-  </tr>
-  <tr>
-    <td><strong>Promote</strong></td>
-    <td>The <code>push-image-tags</code> job clones the GitOps repo, updates the image tag in <code>environments/{staging,production,dr}/values.yaml</code> for each changed app, then commits and pushes. This is the only job that writes to the GitOps repo.</td>
-    <td>Automatic</td>
-  </tr>
-  <tr>
-    <td><strong>Bootstrap: staging</strong></td>
-    <td>Idempotently creates or updates the staging ArgoCD <code>Application</code> via the ArgoCD API, so the app is registered without anyone clicking through the ArgoCD UI.</td>
-    <td>Automatic</td>
-  </tr>
-  <tr>
-    <td><strong>Bootstrap: production / DR</strong></td>
-    <td>Same for production and DR — but each is a <strong>manual gate</strong> in the pipeline. Someone has to press play.</td>
-    <td><strong>Manual (GitLab)</strong></td>
-  </tr>
-  </tbody>
-</table>
-</div>
-
-<h2>Who actually rolls out the new version</h2>
-
-<p>ArgoCD does, not the pipeline. Once the new image tag is committed to the GitOps repo:</p>
-<div class="table-wrap">
-<table>
-  <thead><tr><th>Environment</th><th>Purpose</th><th>Rollout</th></tr></thead>
-  <tbody>
-  <tr>
-    <td><strong>Staging</strong></td>
-    <td>Test every tag before it reaches users. Fully functional; data is isolated from production.</td>
-    <td>Automatic — ArgoCD auto-syncs when the GitOps repo changes</td>
-  </tr>
-  <tr>
-    <td><strong>Production</strong></td>
-    <td>The live environment users access.</td>
-    <td>Manual — ArgoCD shows <em>OutOfSync</em>; an operator clicks <span class="ui">Sync</span> after validating staging</td>
-  </tr>
-  <tr>
-    <td><strong>DR (Disaster Recovery)</strong></td>
-    <td>A standby deployment on a <strong>separate cluster</strong>, used to fail over if the production cluster is unavailable.</td>
-    <td>Manual — click <span class="ui">Sync</span> in ArgoCD after production is confirmed healthy</td>
-  </tr>
-  </tbody>
-</table>
-</div>
-
-<h2>What "changed" means</h2>
-
-<p>The detect stage compares which files changed between the previous release tag and the current tag:</p>
-<ul>
-  <li>Only <code>apps/frontend/</code> changed → only the frontend image is built and re-tagged. The backend keeps its current tag.</li>
-  <li>Only <code>apps/backend/</code> changed → only the backend is rebuilt. The frontend is untouched.</li>
-  <li>Both changed → both are rebuilt.</li>
-  <li>Nothing changed → the promote job exits as a no-op.</li>
-</ul>
-
-<p>This means a frontend change never forces an unnecessary backend restart, and vice versa.</p>
+<p>Overwatch is two container images, a backend and a frontend. Your organisation's own pipeline builds and deploys them; ask your platform team how a release is made and when it reaches each environment.</p>
 
 <h2>How to know what version is running</h2>
 
@@ -1223,14 +1130,7 @@ footer {
 
 <h2>Rollback</h2>
 
-<p>If a deployment causes a problem, administrators can roll back to the previous version without touching the code. In the ArgoCD UI: open the Application → <strong>History and Rollback</strong> → select the last known-good revision → click <span class="ui">Rollback</span>. ArgoCD re-applies the chart and image tags from that Git revision immediately.</p>
-
-<p>Alternatively, edit the image tag directly in the GitOps repo's <code>environments/&lt;env&gt;/values.yaml</code> and push — ArgoCD picks up the change (staging auto-syncs; production and DR require a manual Sync click).</p>
-
-<div class="callout tip">
-  <span class="panel-title">How to check what was previously deployed</span>
-  In the ArgoCD UI, the <strong>History and Rollback</strong> tab for each Application lists every sync with its Git revision, timestamp, and status. Pick the last <strong>Succeeded</strong> entry before the problem started.
-</div>
+<p>If a new version causes a problem, administrators can go back to the previous image version without changing any code. If you deploy with ArgoCD: open the Application → <strong>History and Rollback</strong> → select the last known-good revision → click <span class="ui">Rollback</span>.</p>
 </section>
 
 <!-- ══════════════════════════════════════════════════════════════════════ -->
@@ -1259,7 +1159,7 @@ footer {
   <tr>
     <td><strong>LDAP login fails — "Authentication failed"</strong></td>
     <td>Wrong LDAP credentials, or Portal LDAP is misconfigured.</td>
-    <td>Confirm you are using your network/AD username (not your email address). Ask an admin to check the Portal LDAP config in Users Management → Authentication → Portal Login, and use <span class="ui">Test Connection</span> to verify the settings.</td>
+    <td>Confirm you are using your network/AD username (not your email address). Ask an admin to check the Portal LDAP config in Zabbix access → Portal login, and use <span class="ui">Test Connection</span> to verify the settings.</td>
   </tr>
   <tr>
     <td><strong>"Sign in with LDAP" button is not visible</strong></td>

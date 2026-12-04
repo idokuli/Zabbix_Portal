@@ -15,7 +15,7 @@ Needs the `zabbix.access` permission.
 
 - **Proxies**, **proxy groups** (Zabbix 7.x) and **global macros**: need `zabbix.infrastructure`.
 - **Housekeeping**: data retention. If a long-range graph is empty or partial, check the trend retention here.
-- **Zabbix auth**: how people sign in to Zabbix itself.
+- **Zabbix auth**: how people sign in to Zabbix itself, including its LDAP servers.
 
 The item queue has no page, because Zabbix 7 removed the API it needed.
 

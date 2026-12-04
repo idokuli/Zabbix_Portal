@@ -2,6 +2,12 @@
 
 Teams group users and host assignments together. A user can belong to multiple teams simultaneously and sees the union of all their teams' hosts.
 
+## Who can change a team
+
+Only root can create or delete a team. Someone with `teams.manage` (Team Lead by default) can change their own team's members, hosts, linked groups and extra roles.
+
+**Extra roles apply everywhere.** A role given to a team is added to each member's roles in every team they belong to, not only that one. It takes effect at their next sign-in.
+
 ## Auto-created host groups
 
 Every portal team automatically gets a same-named Zabbix host group, kept in sync: creating a team creates (or reuses) the group, and assigning/removing a host from a team adds/removes it from that group too (alongside a parallel `team:<name>` Zabbix host tag used for filtering).

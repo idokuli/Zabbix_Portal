@@ -56,5 +56,5 @@ nav:
       - Data Collection, Actions & Reports: features/data-actions-reports.md
       - Administration: features/administration.md
   - API Reference: api-reference.md
-  - Deployment & CI/CD: deployment.md
+  - Deployment: deployment.md
   - End-User Guide: user-guide.md

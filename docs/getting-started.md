@@ -3,7 +3,7 @@
 ## Requirements
 
 - **Python** 3.12+
-- **Node.js** 22+
+- **Node.js** 24 (the version the frontend image uses)
 - **PostgreSQL** 14+ (shared user/team database)
 - **Docker** for local containers
 - **Helm** 3.17+ and **kubectl** for cluster work
@@ -48,6 +48,7 @@ ALERT_CHECK_INTERVAL=15
 # DATA_PREPPER_URL=http://<data-prepper-host>:2021/log/ingest   # your Data Prepper's log address
 # OTEL_EXPORTER_OTLP_ENDPOINT=http://<data-prepper-host>:21890  # your Data Prepper's trace port (gRPC)
 # OTEL_SERVICE_NAME=<your-team>-overwatch-backend               # name shown in Trace Analytics
+# OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf                     # send traces over HTTP instead of gRPC
 ```
 
 | Variable | Required | Description |
@@ -61,6 +62,12 @@ ALERT_CHECK_INTERVAL=15
 | `BACKEND_URL` | No | Read by the frontend proxy; defaults to `http://localhost:6769` |
 | `ALLOWED_ORIGINS` | No | CORS allow-list, comma-separated; defaults to `*` |
 | `ALERT_CHECK_INTERVAL` | No | Alert-rule evaluation interval in seconds; default `15`, minimum `5` |
+| `ZABBIX_SYNC_INTERVAL` | No | How often users and groups are synced with Zabbix, in seconds; default `60` |
+| `LOG_LEVEL` | No | Backend log level; default `INFO` |
+| `DATA_PREPPER_URL` | No | Send logs to this Data Prepper address; unset = console only |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | Send traces here; unset = no tracing |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | No | `grpc` (default) or `http/protobuf` |
+| `OTEL_SERVICE_NAME` | No | Name shown in Trace Analytics |
 
 The backend creates the schema and runs migrations automatically on every startup — no manual migration step. **Change the seed root password immediately after the first login.**
 
@@ -71,6 +78,13 @@ Baked into the Docker image at build time — update it before building the imag
 ```env
 BACKEND_URL=http://host.docker.internal:6769
 REFRESH_INTERVAL=10
+
+# Optional: logs and traces from the frontend server (unset = off)
+# DATA_PREPPER_URL=http://<data-prepper-host>:2021/log/ingest   # your Data Prepper's log address
+# OTEL_EXPORTER_OTLP_ENDPOINT=http://<data-prepper-host>:21890  # your Data Prepper's trace port (gRPC)
+# OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf                     # send traces over HTTP instead of gRPC
+# OTEL_SERVICE_NAME=<your-team>-overwatch-frontend              # name shown in Trace Analytics
+# OTEL_TRACES_SAMPLER_ARG=1                                     # share of requests traced, 0 to 1
 ```
 
 ## Quick start (local development)

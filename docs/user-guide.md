@@ -9,7 +9,7 @@ The full, self-contained operator guide lives at [`OVERWATCH_USER_GUIDE.html`](O
 - Alert settings, desktop notifications, the repeat-ring, and per-user notification scope
 - Managing teams, users, and linked host groups (Team Lead+)
 - Data Collection, Alerts, and Administration sections
-- How releases work and how to tell what version is running
+- How to tell what version is running, and how to roll back
 - A troubleshooting table for common "why is it doing that?" questions
 
 ## Quick orientation

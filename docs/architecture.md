@@ -42,8 +42,8 @@ flowchart LR
 - **`ReportManager`** — read-only: top triggers, Zabbix's own audit log, action log, notification history, per-host-group availability. Zabbix's audit log always attributes writes to one shared service account — the separate portal-side `Audit_Log.py` (surfaced as "Portal Actions") is what actually attributes changes to the logged-in user.
 - **`ActionsManager`** — trigger/service/discovery/autoregistration/internal actions, media types, scripts.
 - **`ZabbixAdminManager`** — Zabbix server administration: user groups, roles, API tokens, proxies, proxy groups, global macros, authentication settings, the item queue, housekeeping.
-- **`ServicesManager`** — business services, SLAs with SLA reports, "health monitor" checks.
-- **`Database.py`** — owns a `psycopg2` connection pool, creates the schema, and runs idempotent migrations on every startup. Key tables: `teams`, `team_users`, `user_team_memberships` (multi-team membership), `host_assignments`, `team_host_groups` (extra Zabbix groups linked to a team), `user_notification_groups` (per-user notification scope), `dashboard_layouts`, `alert_rules` / `alert_events`, `problem_acknowledgements`, `problem_notes`.
+- **`ServicesManager`** — business services, SLAs with SLA reports, "health monitor" checks. The portal has no page for these; alert rules only list the health monitors.
+- **`Database.py`** — owns a `psycopg2` connection pool, creates the schema, and runs idempotent migrations on every startup. Key tables: `teams`, `team_users`, `user_team_memberships` (multi-team membership), `host_assignments`, `team_host_groups` (extra Zabbix groups linked to a team), `user_notification_groups` (per-user notification scope), `dashboard_layouts` / `dashboard_pages`, `portal_roles`, `portal_settings`, `portal_audit_log`, `notification_history`, `alert_rules` / `alert_events`, `problem_acknowledgements`, `problem_notes`.
 - **`Auth.py`** — password hashing (bcrypt), JWT creation/validation, and permission-based route dependencies, plus restriction-aware wrappers. The permission catalog and role resolution are in `permissions.py`.
 - **`Audit_Log.py`**: the portal-side log of every change, written by request middleware.
 - **`Observability.py`**: optional logs and traces to Data Prepper / OpenSearch.
@@ -57,7 +57,7 @@ FastAPI runs on port **6769**, with 4 workers in the container image. Background
 - All API calls go through a thin client in `src/app/api.ts`, prefixed with `/api` and proxied by a Next.js catch-all route handler to `BACKEND_URL`. The client holds the JWT in `localStorage`.
 - Routing is the Next.js App Router (`src/app/`), with thin page files re-exporting view components from `src/views/`. Tabbed sections use one path per tab (for example `/reports/top-triggers`); old `?tab=` links redirect.
 - Navigation is an icon rail plus a section panel, collapsible, with a drawer on narrow screens. Menu entries are hidden when the user lacks the permission; the API checks every request itself.
-- UI components are Tailwind CSS with a shadcn-style set under `src/components/ui/`; some parts are still MUI.
+- UI components are Tailwind CSS with a shadcn-style set under `src/components/ui/`; a few parts, such as the command palette, are still MUI.
 - No global state manager — components call the API client directly.
 - All dates/times render through a shared `datetime.ts` module (`DD/MM/YYYY`, 24-hour `HH:MM:SS`) rather than locale-dependent `toLocaleString`.
 - Per-browser preferences (theme, sound settings, desktop-notification toggles, Problems tab sort/hide preferences) live in `localStorage`, not the database — they're per-device by design. Org-wide settings instead live in a `portal_settings` table with a route in front of it.

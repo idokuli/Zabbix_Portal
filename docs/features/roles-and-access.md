@@ -14,7 +14,7 @@ A user can hold several roles. Choosing a higher built-in role in the UI also se
 
 ## Permissions and custom roles
 
-Every protected action maps to a permission key (`hosts.create`, `items.write`, `users.manage`, `scope.all_teams`, ...). The catalog is in `apps/backend/permissions.py` and is shown on **Users → Roles & permissions**. The built-in roles are fixed sets of permissions. Anyone with `roles.manage` (root and team lead by default) can create custom roles from permissions they hold, and give them to users or whole teams. Reading needs no permission.
+Every protected action maps to a permission key (`hosts.create`, `items.write`, `users.manage`, `scope.all_teams`, ...). The catalog is in `apps/backend/permissions.py` and is shown on **Users → Roles & permissions**. Only root can create or delete teams. The built-in roles are fixed sets of permissions. Anyone with `roles.manage` (root and team lead by default) can create custom roles from permissions they hold, and give them to users or whole teams. Most reading needs no permission; the exceptions are the audit logs and the Zabbix access and server pages.
 
 ## Restrictions
 

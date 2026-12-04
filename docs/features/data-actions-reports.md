@@ -2,11 +2,11 @@
 
 ## Data Collection
 
-Manage template groups, host groups, templates, maintenance windows, event correlation rules, and discovery rules. All list operations are open to any authenticated user; changes need the matching permission (Team Lead and root by default).
+Manage template groups, host groups, templates, maintenance windows (one-off or repeating), event correlation rules, and discovery rules. All list operations are open to any authenticated user; changes need the matching permission (Team Lead and root by default).
 
 ## Health monitors
 
-Simple URL or host checks that alert rules can target. The `/services` and `/sla` API routes still exist, but the portal has no Business Services or SLA page.
+Simple URL or host checks that alert rules can target. They are created through the API (`POST /health-monitors`); the portal has no page for creating them, and no Business Services or SLA page.
 
 ## Actions, Media Types & Scripts
 
@@ -14,11 +14,13 @@ Under **Alerts → Zabbix actions**: trigger, service, discovery, autoregistrati
 
 ## Reports (read-only)
 
+Every report can be exported to CSV.
+
 | Report | Notes |
 |---|---|
 | Availability | Per host group, preset windows up to 30 days or a custom range up to 6 months |
 | Top triggers | By problem count, with severity and time filters |
-| Notifications | What Zabbix sent, with delivery status; message text needs `reports.audit` |
+| Notifications | What Zabbix sent, with delivery status; message text needs `reports.audit`. Replaces the old Action Log page |
 | Audit log | Zabbix's own log, needs `reports.audit`. Every write shows the shared Zabbix service account |
 | Portal actions | Needs `reports.audit`. The accurate per-user log of changes |
 

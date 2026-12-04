@@ -7,7 +7,7 @@
 | **Backend** | Python 3.12 / FastAPI (`apps/backend/`) |
 | **Frontend** | React 19 / Next.js 16 App Router / TypeScript / Tailwind CSS (parts still MUI) (`apps/frontend/`) |
 | **Database** | PostgreSQL (shared / external — not deployed by this repo) |
-| **Deployment** | GitOps — CI pushes image tags to a separate GitOps repo; ArgoCD syncs each cluster from there |
+| **Deployment** | Container images; charts and ArgoCD manifests live in a separate GitOps repo |
 
 ## What it does
 
@@ -19,16 +19,16 @@
 - Live problems view with acknowledgement, notes, and custom per-user alert rules
 - Per-user notification scope — narrow which host groups actually interrupt a given user
 - Data collection management — template/host groups, templates, maintenance windows, event correlation, discovery rules
-- Health-monitor checks, Zabbix actions, media types and scripts
+- Zabbix actions, media types and scripts
 - Reports — top triggers, availability, portal actions log, and more
-- Zabbix server administration — user groups, roles, API tokens, proxies, global macros, housekeeping
+- Zabbix server administration — user groups, roles, API tokens, notification media, proxies and proxy groups, global macros, housekeeping
 
 ## Where to go next
 
 - **New to the codebase?** Start with [Getting Started](getting-started.md) to run it locally, then [Architecture](architecture.md) for how the pieces fit together.
 - **Looking for a specific capability?** See the [Features](features/roles-and-access.md) section.
 - **Integrating with the API?** See [API Reference](api-reference.md).
-- **Shipping a change?** See [Deployment & CI/CD](deployment.md).
+- **Shipping a change?** See [Deployment](deployment.md).
 - **Just want to use the portal?** See the [End-User Guide](user-guide.md).
 
 ## Repository layout
@@ -37,8 +37,9 @@
 apps/
   backend/          Python 3.12 / FastAPI — Zabbix wrapper + PostgreSQL user/team DB
   frontend/         React 19 / Next.js 16 App Router / TypeScript / Tailwind CSS (parts still MUI)
-.gitlab/ci/         modular GitLab CI pipeline
+deploy/             hand-applied manifests (OpenTelemetry Collector)
+docs/               this documentation
 docker-compose.yml  local orchestration (backend + frontend)
 ```
 
-There is no `helm/` or `argocd/` directory in this repo — Helm charts and ArgoCD `Application` manifests live in a separate GitOps repo. This repo's CI only builds images and writes new image tags into that repo. PostgreSQL is a shared/external database; it is not deployed by either repo.
+There is no `helm/` or `argocd/` directory in this repo — Helm charts and ArgoCD `Application` manifests live in a separate GitOps repo. This repo only produces the two container images; the build pipeline is maintained in the environment that deploys them. PostgreSQL is a shared/external database; it is not deployed by either repo.
