@@ -105,12 +105,6 @@ def create_host(data: HostRequest, current_user: dict = Depends(require_hosts_cr
     return {"message": "Host created successfully.", "hostid": result}
 
 
-@router.post(
-    "/hosts/bulk",
-    tags=["Hosts"],
-    summary="Bulk Create Hosts from CSV/XLSX",
-    status_code=201,
-)
 def _validate_bulk_upload_size(content: bytes) -> None:
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
@@ -160,6 +154,8 @@ def _create_bulk_host_row(
     hostname = str(row.get(hostname_col, "")).strip()
     ip = str(row.get(ip_col, "")).strip()
     template = str(row.get(template_col, "")).strip() if template_col else ""
+    if template.lower() == "nan":  # how pandas reads an empty cell
+        template = ""
     if not hostname or hostname.lower() == "nan" or not ip or ip.lower() == "nan":
         return False, {"row": int(idx) + 2, "reason": "Missing hostname/ip"}
 
@@ -175,6 +171,12 @@ def _create_bulk_host_row(
     return True, {"row": int(idx) + 2, "hostname": hostname, "hostid": hostid}
 
 
+@router.post(
+    "/hosts/bulk",
+    tags=["Hosts"],
+    summary="Bulk Create Hosts from CSV/XLSX",
+    status_code=201,
+)
 async def bulk_create_hosts(
     file: UploadFile = File(...),
     apply_team_tag: bool = Form(True),

@@ -223,3 +223,60 @@ def test_download_inventory_csv():
         m.export_hosts_to_csv_bytes.return_value = b"hostname,ip\nserver1,1.2.3.4"
         r = _client().get("/hosts/download?format=csv")
     assert r.status_code == 200
+
+
+# ── POST /hosts/bulk ──────────────────────────────────────────────────────────
+
+
+def _upload(client, text: str, name: str = "hosts.csv"):
+    return client.post("/hosts/bulk", files={"file": (name, text.encode(), "text/csv")})
+
+
+def test_bulk_upload_creates_every_row():
+    csv = "hostname,ip,template\nweb-01,10.0.0.1,Custom\nweb-02,10.0.0.2,\n"
+    with (
+        patch("api.routes.hosts.host_bot") as m,
+        patch("api.routes.hosts.um"),
+        patch("api.routes.hosts.live_team_id", return_value=None),
+    ):
+        m.create_server.return_value = ("10001", None)
+        r = _upload(_client(), csv)
+    assert r.status_code == 201
+    assert r.json()["created_count"] == 2
+    assert [c.args for c in m.create_server.call_args_list] == [
+        ("web-01", "10.0.0.1"),
+        ("web-02", "10.0.0.2"),
+    ]
+    # An empty template cell means the default one, not the text "nan".
+    assert [c.kwargs["template_name"] for c in m.create_server.call_args_list] == [
+        "Custom",
+        "Linux by Zabbix agent",
+    ]
+
+
+def test_bulk_upload_rejects_an_empty_file():
+    with patch("api.routes.hosts.host_bot"):
+        r = _upload(_client(), "")
+    assert r.status_code == 400
+
+
+def test_bulk_upload_needs_a_signed_in_user():
+    from api.routes.hosts import router
+
+    app = make_app(router)
+    app.dependency_overrides.clear()
+    with patch("api.routes.hosts.host_bot") as m:
+        r = _upload(TestClient(app), "hostname,ip\nweb-01,10.0.0.1\n")
+    assert r.status_code == 401
+    m.create_server.assert_not_called()
+
+
+def test_bulk_upload_needs_permission_to_create_hosts():
+    from api.routes.hosts import router
+
+    app = make_app(router)
+    app.dependency_overrides[get_current_user] = lambda: {**FAKE_ROOT, "roles": ["member"]}
+    with patch("api.routes.hosts.host_bot") as m:
+        r = _upload(TestClient(app), "hostname,ip\nweb-01,10.0.0.1\n")
+    assert r.status_code == 403
+    m.create_server.assert_not_called()
