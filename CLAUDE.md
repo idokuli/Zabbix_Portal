@@ -572,6 +572,7 @@ The pipeline fires **only on tag pushes** (or `FORCE_BUILD=1` from a branch). Br
 
 ## Things to know before editing
 
+- **Never put `key={pathname}` on anything that wraps `AppShell`.** It rebuilds the top bar, menu and polling hooks on every navigation and blanks the screen for a moment. The per-page error reset lives inside `AppShell`, on the `ErrorBoundary` around `{children}`. Because the shell now stays mounted, its state survives navigation: anything opened from it has to close itself, and its mount-only effects run once per full page load.
 - **What the backend logs leaves the pod** when `DATA_PREPPER_URL` / `OTEL_EXPORTER_OTLP_ENDPOINT` are set. Never put a token or password in a log message or a URL: traces record the full URL including the query string, and the platform's trace indexes are shared by all teams. Existing auth and sync log lines include usernames and client IPs.
 - **Keep log fields' types stable.** An OpenSearch index fixes each field's type from the first event; a later event that disagrees is rejected even though Data Prepper answered `200`.
 - **Call `configure_logging()` before anything that logs at import time, and keep `basicConfig()` first inside it.** The managers log their Zabbix connection result while being imported, and `basicConfig()` silently does nothing (no console output) once the root logger has a handler.

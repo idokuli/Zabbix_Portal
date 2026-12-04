@@ -52,13 +52,9 @@ const ThemedApp = ({ children }: PropsWithChildren) => {
           <CircularProgress />
         </Box>
       ) : (
-        // key={pathname} remounts the boundary (clearing any tripped error state) on
-        // navigation, so a crash on one page doesn't permanently freeze the whole app —
-        // see CLAUDE.md's note on the MUI Autocomplete null-ref bug for why a crash here
-        // is still possible even with the mitigations in place.
-        <ErrorBoundary key={pathname}>
-          {isLogin ? children : <AppShell>{children}</AppShell>}
-        </ErrorBoundary>
+        // Never key this on the pathname: that rebuilds the whole AppShell on every
+        // navigation, which blanks the screen. AppShell has its own per-page boundary.
+        <ErrorBoundary>{isLogin ? children : <AppShell>{children}</AppShell>}</ErrorBoundary>
       )}
     </ThemeProvider>
   );

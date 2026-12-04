@@ -36,6 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, type Problem, type StoredNotif } from "../api";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useAuth } from "../context/AuthContext";
 import { useThemeMode } from "../context/ThemeContext";
 import { SOUND_PRESETS } from "./alertSounds";
@@ -1168,7 +1169,11 @@ const AppShellInner = ({ children }: PropsWithChildren) => {
             )}
           </div>
 
-          <main className="min-w-0 flex-1 px-4 pb-10 pt-4 sm:px-6 sm:pt-5">{children}</main>
+          <main className="min-w-0 flex-1 px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
+            {/* Keyed on the page only, so a crashed page recovers on navigation
+                while the top bar and menu stay mounted. */}
+            <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
+          </main>
         </div>
 
         <MobileNavDrawer
