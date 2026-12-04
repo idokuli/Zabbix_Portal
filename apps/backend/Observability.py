@@ -3,7 +3,8 @@
 Each signal is off unless its environment variable is set, so local runs are unchanged:
 
   DATA_PREPPER_URL             logs: an HTTP POST of a JSON array
-  OTEL_EXPORTER_OTLP_ENDPOINT  traces: OTLP over gRPC
+  OTEL_EXPORTER_OTLP_ENDPOINT  traces: OTLP over gRPC, or over plain HTTP with
+                               OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 
 Data Prepper does not read console output, so the logs have to be sent from here.
 Console logging keeps working alongside.
@@ -27,13 +28,16 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+    OTLPSpanExporter as OTLPHttpSpanExporter,
+)
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.instrumentation.urllib import URLLibInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 
 APP_NAME = "overwatch-backend"
 _BATCH_SIZE = 100
@@ -187,11 +191,25 @@ def configure_logging() -> None:
         _setup_log_shipping(log_url)
 
 
+def _span_exporter() -> SpanExporter:
+    """gRPC unless HTTP is asked for: gRPC needs HTTP/2 on every hop to the receiver."""
+    protocol = (
+        os.getenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
+        or os.getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
+        or "grpc"
+    )
+    if protocol == "http/protobuf":
+        return OTLPHttpSpanExporter()
+    if protocol != "grpc":
+        logging.getLogger(__name__).warning("Unknown OTLP protocol %r, using grpc", protocol)
+    return OTLPSpanExporter()
+
+
 def _setup_tracing(app: FastAPI) -> None:
     # Resource.create() reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES; the
     # exporter and sampler read their own standard OTEL_* variables.
     provider = TracerProvider(resource=Resource.create())
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    provider.add_span_processor(BatchSpanProcessor(_span_exporter()))
     trace.set_tracer_provider(provider)
     # Anchored so that only the probe endpoint is skipped, not paths containing "health".
     # One span per request: the per-message "http send"/"receive" spans only add noise.

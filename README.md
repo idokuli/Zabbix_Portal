@@ -130,7 +130,8 @@ ALERT_CHECK_INTERVAL=15
 | `ALLOWED_ORIGINS`       | No  | CORS allow-list, comma-separated; defaults to `*` |
 | `ALERT_CHECK_INTERVAL`  | No  | Alert-rule evaluation interval in seconds; defaults to `15` (min `5`) |
 | `DATA_PREPPER_URL`      | No  | Send backend logs to this Data Prepper `/log/ingest` address; unset = console only |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | Send backend traces here (OTLP over gRPC, e.g. `http://<data-prepper-host>:21890`); unset = no tracing |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | Send backend traces here (OTLP over gRPC by default, e.g. `http://<data-prepper-host>:21890`); unset = no tracing |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | No | `grpc` (default) or `http/protobuf` for proxies that only pass ordinary HTTP; see [`deploy/otel-collector/`](./deploy/otel-collector/README.md) |
 | `OTEL_SERVICE_NAME`     | No  | Service name shown in Trace Analytics; start it with your team name |
 
 On first startup the backend creates the schema and seeds a root user (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). **Change this password immediately after the first login.**
@@ -152,9 +153,10 @@ REFRESH_INTERVAL=10
 
 # Optional: send the frontend server's console output to Data Prepper. Unset = console only.
 # DATA_PREPPER_URL=http://<data-prepper-host>:2021/log/ingest   # your Data Prepper's log address
-# Optional: trace the frontend server (OTLP over gRPC). Unset = no tracing.
+# Optional: trace the frontend server (OTLP over gRPC by default). Unset = no tracing.
 # OTEL_EXPORTER_OTLP_ENDPOINT=http://<data-prepper-host>:21890   # your Data Prepper's trace port
 # OTEL_SERVICE_NAME=<your-team>-overwatch-frontend               # name shown in Trace Analytics
+# OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf                      # send over HTTP instead of gRPC
 ```
 
 In local development (`npm run dev`) Next.js loads this file automatically. In the Docker image it is loaded once at server startup via `src/instrumentation.ts`. When running with `docker compose`, `BACKEND_URL` is injected at runtime via the `environment:` block in `docker-compose.yml`. In-cluster the Route handles `/api/*`, so `BACKEND_URL` is unused there; `REFRESH_INTERVAL` however is always read at runtime via the `/api/config` endpoint and can be set in the OpenShift Secret.
@@ -164,6 +166,8 @@ In local development (`npm run dev`) Next.js loads this file automatically. In t
 ### Logs and traces to OpenSearch
 
 The backend and the frontend server can send their logs and traces to OpenSearch through Data Prepper. All are off unless the variables above are set. In the cluster they are switched on in the GitOps repo with `global.observability.enabled: true` (see the comments in `helm-charts/overwatch/values.yaml` there). Both apps write to one index and are told apart by `app_name` (`overwatch-backend`, `overwatch-frontend`). The backend sends only what is at `LOG_LEVEL` or above. The frontend sends its server's console output and traces; a request is one trace from the frontend to the backend. Nothing is collected from the user's browser.
+
+Traces use gRPC, which needs HTTP/2 on every proxy between the app and Data Prepper. If a proxy can't do that, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run the collector in [`deploy/otel-collector/`](./deploy/otel-collector/README.md) next to Data Prepper. A failed trace send is reported in the app's log.
 
 ---
 

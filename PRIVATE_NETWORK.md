@@ -96,6 +96,10 @@ Per-environment overrides (image tags, replica counts, resource limits) are in `
 
 In `helm-charts/overwatch/values.yaml` (GitOps repo), set `helm-common.opensearch.image.repository` and `tag` to your mirrored Data Prepper image. The backend's `opentelemetry-*` packages must also be available from your PyPI proxy, and the frontend's `@opentelemetry/*` packages from your npm proxy.
 
+### OpenTelemetry Collector image (only if traces go over HTTP)
+
+In `deploy/otel-collector/collector.yaml`, replace `<your-otel-collector-image>` with your mirrored `otel/opentelemetry-collector-contrib` image, and fill in the other `<...>` values. See [`deploy/otel-collector/README.md`](./deploy/otel-collector/README.md).
+
 ---
 
 ## 6. GitLab CI/CD variables & secrets

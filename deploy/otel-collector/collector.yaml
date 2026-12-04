@@ -1,0 +1,134 @@
+# OpenTelemetry Collector: takes traces over HTTP and sends them to Data Prepper over gRPC.
+# Apply it in the cluster where Data Prepper runs; see README.md in this folder.
+# Everything in <angle brackets> must be replaced before applying.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector
+data:
+  config.yaml: |
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 25
+      batch: {}
+
+    exporters:
+      otlp:
+        # <data-prepper-host>: the Data Prepper Service name or address, as reached from this cluster.
+        # 21890 is Data Prepper's default trace port; change it if yours differs. No http:// here.
+        endpoint: "<data-prepper-host>:21890"
+        tls:
+          # true = Data Prepper's trace source has `ssl: false`. If it uses TLS (its default),
+          # set false, and for a private CA also set ca_file to a mounted CA certificate.
+          insecure: true
+        # Only if Data Prepper asks for a username and password: uncomment these two lines and
+        # the `env` block in the Deployment below.
+        # headers:
+        #   authorization: "Basic ${env:DATA_PREPPER_AUTH}"
+
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  labels:
+    app: otel-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      containers:
+        - name: otel-collector
+          # PRIVATE NETWORK: your mirrored copy of otel/opentelemetry-collector-contrib, e.g.
+          # <your-artifactory-registry>/opentelemetry-collector-contrib:<tag>
+          image: <your-otel-collector-image>
+          args: ["--config=/etc/otelcol/config.yaml"]
+          ports:
+            - name: otlp-http
+              containerPort: 4318
+          # env:
+          #   - name: DATA_PREPPER_AUTH          # base64 of "<user>:<password>"
+          #     valueFrom:
+          #       secretKeyRef:
+          #         name: <your-data-prepper-secret>   # a Secret you create in this namespace
+          #         key: auth
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+spec:
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+---
+# Only if the second cluster's Kong reaches this cluster through a Route. Plain HTTP traffic,
+# so an ordinary edge Route is enough (no HTTP/2 settings needed).
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: otel-collector
+spec:
+  host: <otel-collector-hostname>   # the DNS name Kong will call, e.g. otel.apps.<third-cluster-domain>
+  to:
+    kind: Service
+    name: otel-collector
+  port:
+    targetPort: otlp-http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: None

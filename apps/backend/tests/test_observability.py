@@ -167,6 +167,32 @@ def test_tracing_instruments_the_app_and_clients(monkeypatch):
         mocks[name].return_value.instrument.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("general", "traces", "expected"),
+    [
+        (None, None, "OTLPSpanExporter"),
+        ("grpc", None, "OTLPSpanExporter"),
+        ("http/protobuf", None, "OTLPHttpSpanExporter"),
+        ("grpc", "http/protobuf", "OTLPHttpSpanExporter"),
+        ("http/json", None, "OTLPSpanExporter"),
+    ],
+)
+def test_exporter_follows_the_protocol_setting(monkeypatch, general, traces, expected):
+    for name, value in (
+        ("OTEL_EXPORTER_OTLP_PROTOCOL", general),
+        ("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", traces),
+    ):
+        monkeypatch.setenv(name, value or "")
+    with (
+        patch.object(Observability, "OTLPSpanExporter") as grpc_exporter,
+        patch.object(Observability, "OTLPHttpSpanExporter") as http_exporter,
+    ):
+        Observability._span_exporter()
+    chosen = {"OTLPSpanExporter": grpc_exporter, "OTLPHttpSpanExporter": http_exporter}
+    for name, mock in chosen.items():
+        assert mock.called is (name == expected)
+
+
 def test_crashed_request_is_logged_with_status_500(caplog):
     import Zabbix_Main
     from fastapi.testclient import TestClient
