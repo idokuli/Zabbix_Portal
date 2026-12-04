@@ -13,7 +13,7 @@ PostgreSQL is shared/external and is not deployed with the app; the backend conn
 
 ## GitOps split
 
-This repository does not contain Helm charts and does not deploy to any cluster. The charts, the per-environment values and the ArgoCD `Application` manifests live in a separate GitOps repository.
+This repository does not contain Helm charts and does not deploy to any cluster. The chart, the per-environment values and the ArgoCD `Application` manifests live in a separate GitOps repository. The app is one chart, `helm-charts/overwatch/`, rendered by the shared `helm-common` chart from its values.
 
 ## Build pipeline
 
@@ -30,11 +30,11 @@ docker build -t <your-registry>/overwatch-frontend:<tag> apps/frontend/   # your
 
 ## Logs and traces (OpenSearch)
 
-The backend and the frontend server can send logs and traces to OpenSearch through Data Prepper. It is off unless the variables are set. The GitOps chart can deploy a Data Prepper with the app (`global.observability.enabled: true`, after filling in the settings under `helm-common.opensearch`), or you can point the variables at one you already run.
+The backend and the frontend server can send logs and traces to OpenSearch through Data Prepper. It is off unless the variables are set. The GitOps chart sets this up: the backend and the frontend each get their own Data Prepper and OpenTelemetry Collector and their own log index, after you fill in the settings under `helm-common.opensearch`. Outside that chart, point the variables at a Data Prepper you already run.
 
 OpenSearch needs these first: a writer user for the team's indexes (and `otel-v1-apm-*` for traces), and a data stream index template for `*-logs-stream`. Errors in the user's browser are not collected.
 
-Traces use gRPC by default, which needs HTTP/2 on every proxy on the way. To send them over plain HTTP, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run an OpenTelemetry Collector next to Data Prepper; the manifests and steps are in `deploy/otel-collector/` in the repository.
+In that case, traces use gRPC by default, which needs HTTP/2 on every proxy on the way. To send them over plain HTTP, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run an OpenTelemetry Collector next to Data Prepper; the manifests and steps are in `deploy/otel-collector/` in the repository.
 
 ## Private network / OpenShift
 

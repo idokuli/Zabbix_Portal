@@ -104,7 +104,7 @@ Whatever tool you use, the moment a tag lands on the remote, CI starts.
 1. **`detect`** (`.pre` stage) — compares the new tag against the previous ancestor tag and emits per-app `BACKEND_CHANGED` / `FRONTEND_CHANGED` flags. `validate:variables` checks required CI variables are set.
 2. **`lint` stage** — yamllint, ruff, mypy, Biome, tsc run (yamllint always; app checks only for apps that changed).
 3. **`build` stage** — Kaniko builds Docker images for changed apps and pushes them tagged `:<git-tag>`.
-4. **`promote` stage** — `push-image-tags` clones the GitOps repo, updates `tag:` in `environments/{staging,production,dr}/values.yaml` for each changed app, and commits + pushes. ArgoCD detects the change and syncs each environment.
+4. **`promote` stage** — `push-image-tags` clones the GitOps repo, updates `tag:` in `helm-charts/overwatch/values-{staging,production,dr}.yaml` for each changed app, and commits + pushes. ArgoCD detects the change and syncs each environment.
 
 After the pipeline finishes:
 - **Staging** — ArgoCD auto-syncs within seconds of the commit landing in the GitOps repo.
@@ -152,9 +152,7 @@ Helm charts now live in the `zabbix-portal-gitops` repo under `helm-charts/`. Tw
 
 When you cut release `v1.4.0`, update `appVersion: "1.4.0"` and bump `version:` in:
 
-- `helm-charts/backend/Chart.yaml`
-- `helm-charts/frontend/Chart.yaml`
-- `helm-charts/zabbix-portal/Chart.yaml`
+- `helm-charts/overwatch/Chart.yaml`
 
 Commit those changes directly to the GitOps repo — no app tag push needed.
 
@@ -217,7 +215,7 @@ Pin the old image tag directly in the GitOps repo:
 
 ```bash
 # In zabbix-portal-gitops:
-# Edit environments/production/values.yaml
+# Edit helm-charts/overwatch/values-production.yaml
 # Set backend.image.tag and/or frontend.image.tag to the known-good version
 git commit -am "revert: pin backend to v1.3.0 after bad deploy"
 git push
@@ -238,7 +236,7 @@ In ArgoCD, use History and Rollback on the staging Application, or push a correc
 - [ ] `ruff check . && mypy . --ignore-missing-imports` passes in `apps/backend/`
 - [ ] Helm chart changes (if any) are already committed to the GitOps repo and pass its pipeline
 - [ ] `Chart.yaml` `version:` and `appVersion:` are bumped in the GitOps repo (if charts changed)
-- [ ] Any new Helm values are documented in `helm-charts/zabbix-portal/values.yaml` with comments
+- [ ] Any new Helm values are documented in `helm-charts/overwatch/values.yaml` with comments
 - [ ] Breaking changes are flagged in the tag annotation message
 - [ ] At least one other maintainer has reviewed the diff against the previous tag:
 

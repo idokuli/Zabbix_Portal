@@ -165,9 +165,9 @@ In local development (`npm run dev`) Next.js loads this file automatically. In t
 
 ### Logs and traces to OpenSearch
 
-The backend and the frontend server can send their logs and traces to OpenSearch through Data Prepper. All are off unless the variables above are set. In the cluster they are switched on in the GitOps repo with `global.observability.enabled: true` (see the comments in `helm-charts/overwatch/values.yaml` there). Both apps write to one index and are told apart by `app_name` (`overwatch-backend`, `overwatch-frontend`). The backend sends only what is at `LOG_LEVEL` or above. The frontend sends its server's console output and traces; a request is one trace from the frontend to the backend. Nothing is collected from the user's browser.
+The backend and the frontend server can send their logs and traces to OpenSearch through Data Prepper. All are off unless the variables above are set. In the cluster the GitOps chart sets this up: each app gets its own Data Prepper and OpenTelemetry Collector (`opensearch` settings in `helm-charts/overwatch/values.yaml` there) and writes to its own index. `app_name` (`overwatch-backend`, `overwatch-frontend`) names the sender. The backend sends only what is at `LOG_LEVEL` or above. The frontend sends its server's console output and traces; a request is one trace from the frontend to the backend. Nothing is collected from the user's browser.
 
-Traces use gRPC, which needs HTTP/2 on every proxy between the app and Data Prepper. If a proxy can't do that, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run the collector in [`deploy/otel-collector/`](./deploy/otel-collector/README.md) next to Data Prepper. A failed trace send is reported in the app's log.
+Outside that chart: traces use gRPC by default, which needs HTTP/2 on every proxy between the app and Data Prepper. If a proxy can't do that, set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on both apps and run the collector in [`deploy/otel-collector/`](./deploy/otel-collector/README.md) next to Data Prepper. A failed trace send is reported in the app's log.
 
 ---
 
@@ -545,7 +545,7 @@ CSV or XLSX with columns:
 
 ### GitOps via ArgoCD
 
-Deployments are managed by ArgoCD using Helm charts from the `zabbix-portal-gitops` repo. The CI pipeline here builds images and updates image tags in that repo; ArgoCD syncs each environment automatically (staging) or on manual approval (production, DR).
+Deployments are managed by ArgoCD using the `helm-charts/overwatch` chart from the `zabbix-portal-gitops` repo, which is rendered by the shared `helm-common` chart. The CI pipeline here builds images and updates image tags in that repo; ArgoCD syncs each environment automatically (staging) or on manual approval (production, DR).
 
 Sensitive credentials (`ZABBIX_PASS`, `SECRET_KEY`, the DB connection string) belong in a Kubernetes Secret referenced via `existingSecret` in Helm values — never baked into images or stored in plain ConfigMaps. See [`RELEASING.md`](RELEASING.md) for the full release runbook.
 

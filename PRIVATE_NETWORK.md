@@ -77,26 +77,24 @@ Replace with your actual registry path (e.g. `artifactory.company.com/docker-loc
 
 ## 5. Helm image repositories (GitOps repo)
 
-Helm charts now live in the **`zabbix-portal-gitops`** repo under `helm-charts/`. Replace `your-registry` in the values files there.
+The app chart is `helm-charts/overwatch/` in the **`zabbix-portal-gitops`** repo. All its images are set in `values.yaml`, under `helm-common:`.
 
 > PostgreSQL is NOT deployed by Helm — it is a shared/external database reached via `DATABASE_URL`. There is no postgres image to mirror.
 
-### `helm-charts/zabbix-portal/values.yaml` (in the GitOps repo)
-| Key | Current value | Replace with |
-|-----|---------------|--------------|
-| `backend.image.repository` | `your-registry/backend` | `<your-artifactory-registry>/backend` |
-| `frontend.image.repository` | `your-registry/frontend` | `<your-artifactory-registry>/frontend` |
-| `frontend.backendUrl` | `http://<your-backend-service-name>:6769` | The backend Service name in-cluster, e.g. `http://<release-name>-backend:6769` |
+| Key (under `helm-common:`) | Replace with |
+|-----|--------------|
+| `components.workloads.deployment.backend.image.repository` | `<your-artifactory-registry>/backend` |
+| `components.workloads.deployment.frontend.image.repository` | `<your-artifactory-registry>/frontend` |
+| `opensearch.image.repository` / `tag` | your mirrored Data Prepper image |
+| `opensearch.otelCollector.image.repository` / `tag` | your mirrored OpenTelemetry Collector image |
 
-Per-environment overrides (image tags, replica counts, resource limits) are in `environments/{staging,production,dr}/values.yaml` in the GitOps repo. Image tags in those files are updated automatically by the CI pipeline — do not edit them manually.
+Per-environment overrides (image tags, replica counts, log level) are in `helm-charts/overwatch/values-{staging,production,dr}.yaml`.
 
----
+The documentation site's image is set the same way in `overwatch-mkdocs-gitops`.
 
-### Data Prepper image (only if observability is enabled)
+The backend's `opentelemetry-*` packages must also be available from your PyPI proxy, and the frontend's `@opentelemetry/*` packages from your npm proxy.
 
-In `helm-charts/overwatch/values.yaml` (GitOps repo), set `helm-common.opensearch.image.repository` and `tag` to your mirrored Data Prepper image. The backend's `opentelemetry-*` packages must also be available from your PyPI proxy, and the frontend's `@opentelemetry/*` packages from your npm proxy.
-
-### OpenTelemetry Collector image (only if traces go over HTTP)
+### OpenTelemetry Collector applied by hand (only without the chart's collector)
 
 In `deploy/otel-collector/collector.yaml`, replace `<your-otel-collector-image>` with your mirrored `otel/opentelemetry-collector-contrib` image, and fill in the other `<...>` values. See [`deploy/otel-collector/README.md`](./deploy/otel-collector/README.md).
 

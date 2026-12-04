@@ -208,7 +208,7 @@ Kaniko layer caching is enabled (`--cache=true --cache-ttl=1440h`).
 
 ### 4.4 Stage `promote` — update image tags in the GitOps repo
 
-`push-image-tags` clones the GitOps repo over HTTPS (authenticating with `GITOPS_TOKEN`, a GitLab access token with `write_repository` scope), updates the `tag:` line in `environments/{staging,production,dr}/values.yaml` for each changed app, then commits and pushes back to `main`. The commit message references the pipeline URL, commit SHA, and changed apps. If `CHANGED_APPS` is empty the job exits early as a no-op.
+`push-image-tags` clones the GitOps repo over HTTPS (authenticating with `GITOPS_TOKEN`, a GitLab access token with `write_repository` scope), updates the `tag:` line in `helm-charts/overwatch/values-{staging,production,dr}.yaml` for each changed app, then commits and pushes back to `main`. The commit message references the pipeline URL, commit SHA, and changed apps. If `CHANGED_APPS` is empty the job exits early as a no-op.
 
 Only changed apps get a new tag — unchanged apps stay pinned to whatever was already in the values file. If neither app changed, the job exits cleanly with no commit.
 
@@ -266,7 +266,7 @@ sequenceDiagram
     participant K8s as Kubernetes
 
     CI->>Reg: kaniko push :vX.Y.Z
-    CI->>GitOps: push updated image tags (environments/*/values.yaml)
+    CI->>GitOps: push updated image tags (helm-charts/overwatch/values-*.yaml)
     GitOps-->>ArgoCD: webhook / poll detects change
     ArgoCD->>K8s: apply rendered Helm manifests (staging: auto, prod/DR: manual sync)
     K8s->>Reg: pull image:vX.Y.Z

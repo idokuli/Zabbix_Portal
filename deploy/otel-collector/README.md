@@ -1,5 +1,8 @@
 # Traces over HTTP through an OpenTelemetry Collector
 
+The GitOps chart already runs a collector next to each app (`opensearch.otelCollector`). Use these
+files only when Data Prepper is somewhere else, for example in another cluster behind proxies.
+
 Use this when traces have to cross proxies that only pass ordinary HTTP. gRPC needs HTTP/2 on
 every hop; this keeps gRPC to the last step, next to Data Prepper.
 
