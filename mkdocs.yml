@@ -1,0 +1,60 @@
+site_name: Overwatch Docs
+site_description: A full-stack DevOps UI for managing a Zabbix monitoring server
+docs_dir: docs
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: amber
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: amber
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - toc.integrate
+  icon:
+    repo: fontawesome/brands/gitlab
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Overview: index.md
+  - Getting Started: getting-started.md
+  - Architecture: architecture.md
+  - Features:
+      - Roles & Access Control: features/roles-and-access.md
+      - Teams & Host Groups: features/teams-and-host-groups.md
+      - Hosts, Items & Triggers: features/hosts-items-triggers.md
+      - Dashboards & Metrics: features/dashboards-and-metrics.md
+      - Alerts & Notifications: features/alerts-and-notifications.md
+      - Data Collection, Actions & Reports: features/data-actions-reports.md
+      - Administration: features/administration.md
+  - API Reference: api-reference.md
+  - Deployment & CI/CD: deployment.md
+  - End-User Guide: user-guide.md
