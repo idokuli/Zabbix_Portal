@@ -80,7 +80,9 @@ export const NotifCard = ({
   // to snooze — the repeat-ring only tracks real Zabbix problems.
   const canSnooze = !!onSnooze && !problem.eventid.startsWith("rule-");
   return (
-    <div className="flex w-80 animate-in fade-in slide-in-from-right-8 flex-col overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface shadow-2xl duration-200">
+    // shrink-0: the stack is height-capped, and without it a full stack squashes the cards
+    // (cutting off the reason line) instead of scrolling.
+    <div className="flex w-80 shrink-0 animate-in fade-in slide-in-from-right-8 flex-col overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface shadow-2xl duration-200">
       <div className="flex items-center gap-2 px-3 pt-2.5">
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: sev.color }} />
         <span className="flex-1 truncate text-xs font-semibold">{sev.label}</span>
@@ -122,7 +124,7 @@ export const NotifCard = ({
       </div>
       <div className="px-3 pb-2.5 pt-1.5">
         <p className="truncate text-[0.8rem] font-semibold">{problem.hostname}</p>
-        <p className="mt-0.5 truncate text-xs text-text-muted">{problem.name}</p>
+        <p className="mt-0.5 line-clamp-3 break-words text-xs text-text-muted">{problem.name}</p>
       </div>
     </div>
   );
